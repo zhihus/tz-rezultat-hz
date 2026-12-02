@@ -1,6 +1,6 @@
 # Project Boundaries and Publication Policy
 
-> **Status:** draft · **Type:** policy · **Version:** 1.0.0 · **Updated:** 2026-11-26
+> **Status:** active · **Type:** policy · **Version:** 1.0.0 · **Updated:** 2026-12-03
 
 Authoritative policy for **independent development** and **publication**.
 The GitHub repository is public: every pushed branch, commit, and tracked file
