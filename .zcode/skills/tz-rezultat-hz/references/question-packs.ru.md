@@ -2,6 +2,22 @@
 
 Source of truth for question wording. Re-read the relevant section before EVERY pack. Changing wording, order, or options is FORBIDDEN (defects E-03, E-21, E-24, E-26, E-38). Question text and options below are RUSSIAN user-facing content — never translate or paraphrase.
 
+## ZCode representation
+
+Before every ZCode call, follow `references/zcode-harness.ru.md`. Each item
+below becomes one `AskUserQuestion` question. Preserve its wording and stated
+options. Each call contains at most four questions; larger packs are split
+into consecutive calls in the same order, without intervening analysis or work.
+Free-text items use the designated text-entry option and the UI's automatic
+free-text/Other input. A pure free-text item with no choices (for example,
+§2 п.4) uses «Указать значение» and «Не могу указать сейчас» as the two
+schema-required options; the latter stops the workflow. Do not omit the required
+2–4 options or invent defaults.
+
+For Self-Grill, a logical round with more than four questions is split into
+consecutive ZCode sub-batches. Collect all answers in that round before
+starting another round; do not treat each sub-batch as a new round.
+
 ONE CONTENT INTERVIEW (Rule 4 of SKILL.md): model→user questions are §1 (Step 1) and §2 (Step 2) only. After Step 2 — zero questions; §3 and §3а are reactions to the user's own actions, not model initiative.
 
 ## §1. Step 1 — preflight pack (one call, after the environment report)
@@ -16,7 +32,7 @@ The description is input #1; no description → no work. The link is needed at f
 
 Order: п.0 (grilling) → grilling rounds → structural questions (п.1–3). One tool call = one round; п.1–3 questions may be combined into ONE call (each with its own field — Rule 3).
 
-- п.0: «Провести прожарку?» — «Да, задавай вопросы» (recommended) / «Пропустить». «Да» → self-grilling via the grilling skill: wording is FREE (the only non-verbatim questions) — contradictions, ambiguities, missed cases, scope boundaries; rounds until the pool is exhausted. «Пропустить» → straight to structural questions; unclear later — «уточнить по конфигурации» marks in the ТЗ, the user deals with the consequences. grilling UNAVAILABLE (preflight reports it — `[WARN]`: the full component set was declined, or the set is unknown/legacy; `[FAIL]`: the set is declared FULL but the component is missing or damaged → restore the full set FIRST, never work on a broken full set) → do NOT ask п.0; tell the user the «прожарка» step is unavailable and ANALYTICS IS INCOMPLETE (this is NOT normal work), then go straight to structural questions (п.1–3).
+- п.0: «Провести прожарку?» — «Да, задавай вопросы» (recommended) / «Пропустить». «Да» → self-grilling via the grilling skill: wording is FREE (the only non-verbatim questions) — contradictions, ambiguities, missed cases, scope boundaries; rounds until the pool is exhausted. «Пропустить» → straight to structural questions; unclear later — «уточнить по конфигурации» marks in the ТЗ, the user deals with the consequences.
 - п.1 (type): «Какой документ нужно подготовить?»
   - «Бизнес-ТЗ» — a filled ТЗ from the change description (samples in references/business/).
   - «Техническое-ТЗ» — a filled tech-ТЗ from the change description (samples in references/tech/).
