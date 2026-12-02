@@ -1,0 +1,30 @@
+# Generated from deps.template.ru.yaml by scripts/gen_deps.py -- do not edit by hand
+unica:
+- name: unica MCP plugin
+  enabled: true
+- name: unica runtime (unica.exe)
+  enabled: true
+- name: v8project.yaml (work folder)
+  enabled: true
+skills:
+- name: grilling
+  enabled: true
+- name: tz-1c-style
+  enabled: true
+- name: tz-rezultat-hz
+  enabled: true
+runtime:
+- name: tz-rezultat-hz bootstrap (python runtime)
+  enabled: true
+- name: 'pinned packages: python-docx, PyYAML, PyMuPDF, lxml, pywin32'
+  enabled: true
+rendering:
+- name: word COM
+  enabled: true
+- name: libreoffice
+  enabled: true
+tools:
+- name: powershell
+  enabled: true
+- name: wscript
+  enabled: true

@@ -1,0 +1,18 @@
+# Dependency Manifest
+unica:
+  - unica MCP plugin
+  - unica runtime (unica.exe)
+  - v8project.yaml (work folder)
+skills:
+  - grilling
+  - tz-1c-style
+  - tz-rezultat-hz
+runtime:
+  - tz-rezultat-hz bootstrap (python runtime)
+  - pinned packages: python-docx, PyYAML, PyMuPDF, lxml, pywin32
+rendering:
+  - word COM
+  - libreoffice
+tools:
+  - powershell
+  - wscript
