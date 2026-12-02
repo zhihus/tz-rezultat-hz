@@ -25,10 +25,13 @@ import sys
 
 KOOD_RE = re.compile(r"^(?:Приложение к ТЗ |.+?_ТЗ_)(.+?)_V(\d+)")
 KITCHEN = {"draft.md", "figs.json", "obj-map.json", "plan.json", "plan.md",
-           "spec.json", "miniprofiles.md", "oneshots",
+           "spec.json", "spec_synonyms.json", "miniprofiles.md", "oneshots",
            "шаблон_ТЗ_1С.docx",  # Б10-5.4: шаблон живёт в кухне версии
            "overrides.json",     # Б9: решения рядом со spec.json
            "исследование.md"}    # методология аналитика: фаза исследования Шага 2
+# Б-T3b: spec_synonyms.json лежит рядом со spec.json; описание доработки —
+# файл версии-1 (T3/T3a), оба не итог, а штатные кухонные файлы.
+KITCHEN_RE = re.compile(r"^описание_доработки.*\.md$", re.IGNORECASE)
 ROOT_DIRS = {"references", "profiles", "версии", "тз"}
 OUT = []
 
@@ -85,7 +88,7 @@ def check_version_dir(vd, tz, name, rel):
                  for m in [KOOD_RE.match(f)] if m] or [0])
     for f in os.listdir(vd):
         p = os.path.join(vd, f)
-        if f in KITCHEN or f == "temp" or os.path.isdir(p):
+        if f in KITCHEN or KITCHEN_RE.match(f) or f == "temp" or os.path.isdir(p):
             continue
         m = KOOD_RE.match(f)
         if m and f.lower().endswith(".docx"):

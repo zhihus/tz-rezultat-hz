@@ -1,0 +1,168 @@
+# -*- coding: utf-8 -*-
+"""Тесты 1.1/1.2: закрытие процессов Unica (handshake/index).
+
+Негатив/позитив:
+- handshake без ответа → [FAIL] + terminate/wait вызваны (нет зависших);
+- index без ответа → [FAIL] + terminate/wait вызваны;
+- BrokenPipeError при write не должен оставлять процесс зависшим;
+- Proc-leak при исключении внутри тела — finally всё равно завершает.
+"""
+import os
+import sys
+import io
+import contextlib
+from unittest import mock
+from unittest.mock import patch, MagicMock
+import tempfile
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+ROOT = os.path.dirname(HERE)
+sys.path.insert(0, os.path.join(ROOT, ".zcode", "skills",
+                                "tz-rezultat-hz", "scripts"))
+
+import preflight  # noqa: E402
+
+if hasattr(sys.stdout, "reconfigure"):
+    sys.stdout.reconfigure(encoding="utf-8", errors="replace")
+
+results = []
+
+
+def run(name, cond):
+    results.append((name, bool(cond)))
+    print(f"[{'PASS' if cond else 'FAIL'}] {name}")
+
+
+class FakeProc:
+    def __init__(self, *a, **k):
+        self.stdin = MagicMock()
+        self.stdin.write.return_value = None
+        self.stdout = io.BytesIO(b"")
+        self.stderr = MagicMock()
+        self.terminated = False
+        self.killed = False
+        self.waited = False
+        self.wait = MagicMock(side_effect=self._wait)
+
+    def _wait(self, *a, **k):
+        self.waited = True
+        return 0
+
+    def terminate(self):
+        self.terminated = True
+
+
+    def kill(self):
+        self.killed = True
+
+    def close(self):
+        pass
+
+
+# --- handshake: нет ответа → FAIL + закрытие процессов ---
+fake = FakeProc()
+with patch("subprocess.Popen", lambda *a, **k: fake),      patch.object(preflight, "_unica_bootstrap", lambda *a, **k: __file__):
+    with contextlib.redirect_stdout(io.StringIO()):
+        lines = preflight._check_unica_handshake("root", "win-x64", timeout=1)
+joined = "\n".join(lines)
+run("handshake-timeout-fail", any("[FAIL]" in l for l in lines))
+run("handshake-proc-killed", fake.terminated and fake.waited)
+
+# --- handshake: исключение внутри тела → finally закрывает ---
+fake2 = FakeProc()
+
+
+def boom(*a, **k):
+    raise RuntimeError("boom")
+
+
+with patch("subprocess.Popen", boom):
+    with contextlib.redirect_stdout(io.StringIO()):
+        lines = preflight._check_unica_handshake("root", "win-x64", timeout=1)
+run("handshake-exception-fail", any("[FAIL]" in l for l in lines))
+
+# --- index: нет ответа → FAIL + закрытие процессов ---
+fake3 = FakeProc()
+with patch("subprocess.Popen", lambda *a, **k: fake3):
+    buf = io.StringIO()
+    with contextlib.redirect_stdout(buf):
+        lines = preflight._check_unica_index("root", "win-x64", "work",
+                                             timeout=2, progress_every=1)
+joined = "\n".join(lines)
+run("index-timeout-fail", any("[FAIL]" in l for l in lines))
+run("index-proc-killed", fake3.terminated and fake3.waited)
+
+# --- index: BrokenPipeError при write → FAIL + закрытие процессов ---
+fake4 = FakeProc()
+fake4.stdin.write.side_effect = BrokenPipeError(32, "pipe")
+with patch("subprocess.Popen", lambda *a, **k: fake4):
+    buf = io.StringIO()
+    with contextlib.redirect_stdout(buf):
+        lines = preflight._check_unica_index("root", "win-x64", "work",
+                                             timeout=2, progress_every=1)
+run("index-brokenpipe-fail", any("[FAIL]" in l for l in lines))
+run("index-brokenpipe-killed", fake4.terminated and fake4.waited)
+
+# --- handshake: BrokenPipeError при write → FAIL + закрытие процессов ---
+fake5 = FakeProc()
+fake5.stdin.write.side_effect = BrokenPipeError(32, "pipe")
+with patch("subprocess.Popen", lambda *a, **k: fake5),      patch.object(preflight, "_unica_bootstrap", lambda *a, **k: __file__):
+    with contextlib.redirect_stdout(io.StringIO()):
+        lines = preflight._check_unica_handshake("root", "win-x64", timeout=1)
+run("handshake-brokenpipe-fail", any("[FAIL]" in l for l in lines))
+run("handshake-brokenpipe-killed", fake5.terminated and fake5.waited)
+
+# --- _run_bootstrap_proc: wait(5) таймаут → kill fallback ---
+fake6 = FakeProc()
+fake6.wait.side_effect = [Exception("timeout"), None]  # первый wait — таймаут, второй — после kill
+with patch("subprocess.Popen", lambda *a, **k: fake6):
+    with contextlib.redirect_stdout(io.StringIO()):
+        with preflight._run_bootstrap_proc(["x", "run"]):
+            pass
+run("bootstrap-kill-fallback", fake6.killed and fake6.terminated)
+
+# --- 3.1 Word COM: quit-failure не должен виснуть и не должен OK ---
+import types
+
+
+def _fake_word_module(quit_raises):
+    m = types.ModuleType("win32com")
+    c = types.ModuleType("win32com.client")
+    class FakeWord:
+        def Quit(self):
+            if quit_raises:
+                raise RuntimeError("quit boom")
+    c.DispatchEx = lambda name: FakeWord()
+    m.client = c
+    return m, c
+
+
+with tempfile.TemporaryDirectory() as td:
+    wm, wc = _fake_word_module(True)
+    import preflight as _pf
+    buf_lines = []
+    orig_line = _pf._line
+    _pf._line = lambda *a, **k: buf_lines.append("[%s] %s" % (a[0], a[1])) or "x"
+    try:
+        with mock.patch.dict(sys.modules, {"win32com": wm, "win32com.client": wc}):
+            _pf.check_word_com(td)
+    finally:
+        _pf._line = orig_line
+    joined_wq = " ".join(buf_lines)
+    run("word-quit-failure-no-ok", "[OK  ]" not in joined_wq)
+
+    # success case: DispatchEx OK + Quit OK → OK
+    wm2, wc2 = _fake_word_module(False)
+    buf2 = []
+    _pf._line = lambda *a, **k: buf2.append("[%s] %s" % (a[0], a[1])) or "x"
+    try:
+        with mock.patch.dict(sys.modules, {"win32com": wm2, "win32com.client": wc2}):
+            _pf.check_word_com(td)
+    finally:
+        _pf._line = orig_line
+    joined_ok = " ".join(buf2)
+    run("word-ok", "[OK  ] Word COM" in joined_ok)
+
+fails = [n for n, ok in results if not ok]
+print(f"ИТОГ: {'PASS' if not fails else 'FAIL'} ({len(results) - len(fails)}/{len(results)})")
+sys.exit(1 if fails else 0)

@@ -13,6 +13,7 @@ OK/FAIL по каждой позиции + готовые действия. Мо
 """
 
 import argparse
+import contextlib
 import hashlib
 import json
 import os
@@ -30,8 +31,17 @@ _SKILL_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 # Обязательные импорты рантайма — единый источник (scripts/tz_common.py,
 # рядом с preflight.py в каноне и в зеркале конвейер/).
 _SCRIPTS_DIR = os.path.dirname(os.path.abspath(__file__))
-if _SCRIPTS_DIR not in sys.path:
-    sys.path.insert(0, _SCRIPTS_DIR)
+
+
+def _ensure_skill_path():
+    """Идемпотентно добавляет _SKILL_DIR в sys.path (по одному разу)."""
+    if _SKILL_DIR not in sys.path:
+        sys.path.insert(0, _SKILL_DIR)
+    if _SCRIPTS_DIR not in sys.path:
+        sys.path.insert(0, _SCRIPTS_DIR)
+
+
+_ensure_skill_path()
 from tz_common import required_imports_probe  # noqa: E402
 
 _OK = "OK  "
@@ -77,11 +87,28 @@ def check_harness(harness):
     return line or ""
 
 
-def check_runtime():
-    """Активный рантайм — из манифеста Bootstrap. Preflight НЕ ставит
-    Python/библиотеки сам: при отсутствии валидного рантайма указывает
-    запустить Bootstrap (bootstrap.ps1 / bootstrap.sh / bootstrap.py)."""
-    sys.path.insert(0, _SKILL_DIR)
+_PINNED_IMPORT = {
+    "python-docx": "docx",
+    "pyyaml": "yaml",
+    "pymupdf": "pymupdf",
+    "lxml": "lxml",
+    "pywin32": "win32com",
+}
+_PINNED_DEFAULT = ("python-docx", "PyYAML", "PyMuPDF", "lxml", "pywin32")
+
+
+def _pinned_modules(packages):
+    mods = []
+    for p in packages:
+        key = str(p).strip().lower()
+        mods.append(_PINNED_IMPORT.get(key, key))
+    return "import " + ", ".join(mods)
+
+
+def _runtime_python_slice():
+    """Фрагмент рантайма: валидный python из манифеста Bootstrap, запуск.
+    Preflight НЕ ставит Python сам — при отсутствии даёт ДЕЙСТВИЕ."""
+    _ensure_skill_path()
     import bootstrap
     root = bootstrap._resolve_root()
     m = bootstrap.read_manifest(root)
@@ -90,22 +117,40 @@ def check_runtime():
         _line(_FAIL, "runtime", "валидный рантайм отсутствует (нет манифеста/интерпретатора)")
         _line("ДЕЙСТВИЕ", "",
               "агент: запустите Bootstrap — bootstrap.ps1 (Windows) / bootstrap.sh (Linux)")
-        return
-    # Импорты проверяем в АКТИВНОМ интерпретаторе (не в host-питоне).
-    mods = required_imports_probe(bootstrap._target())
+        return None
+    _line(_OK, "runtime", py)
+    return py
+
+
+def _pinned_probe_slice(py=None, packages=None):
+    """Фрагмент pinned packages: пробный импорт именно перечисленных пакетов."""
+    packages = packages or _PINNED_DEFAULT
+    if py is None:
+        py = _runtime_python_slice()
+        if py is None:
+            return None
+    mods = _pinned_modules(packages)
     try:
         r = subprocess.run([py, "-c", mods], capture_output=True, text=True, timeout=60)
         if r.returncode != 0:
-            _line(_FAIL, "runtime",
-                  "обязательные зависимости не установлены — импорт не прошёл "
-                  "(нет PyYAML/сторонней библиотеки)")
+            _line(_FAIL, "pinned packages",
+                  "импорт не прошёл: %s" % (r.stderr or "")[:120])
             _line("ДЕЙСТВИЕ", "", "агент: запустите Bootstrap --rebuild")
-            return
+            return None
     except Exception as e:
-        _line(_FAIL, "runtime", "проверка не удалась: %s" % str(e)[:120])
+        _line(_FAIL, "pinned packages", "проверка не удалась: %s" % str(e)[:120])
         _line("ДЕЙСТВИЕ", "", "агент: запустите Bootstrap --rebuild")
-        return
-    _line(_OK, "runtime", py)
+        return None
+    _line(_OK, "pinned packages", "; ".join(packages))
+    return py
+
+
+def check_runtime():
+    """Активный рантайм — из манифеста Bootstrap (совместимость: python +
+    pinned packages одной проверкой)."""
+    py = _runtime_python_slice()
+    if py:
+        _pinned_probe_slice(py)
 
 
 def _gen_py_root():
@@ -168,22 +213,31 @@ def check_word_com(gen_py_root=None):
     if corrupt:
         _repair_gen_py_cache(corrupt, gen_py_root)
     try:
-        import win32com.client  # noqa: F401
-        have_pywin32 = True
+        import win32com.client
     except ImportError:
-        have_pywin32 = False
-    if not have_pywin32:
         _line(_WARN, "Word COM", "pywin32 не установлен — проверить Word не могу")
         _line("ДЕЙСТВИЕ", "", "агент: проверить Word вручную (COM-рендер) или продолжить с LibreOffice")
         return
+    word = None
+    launch_err = None
+    quit_err = None
     try:
-        import win32com.client
         word = win32com.client.DispatchEx("Word.Application")
-        word.Quit()
-        _line(_OK, "Word COM", "запуск/закрытие Word.Application прошёл")
     except Exception as e:
-        _line(_WARN, "Word COM", "не запустился: %s" % str(e)[:120])
+        launch_err = e
+    finally:
+        if word is not None:
+            try:
+                word.Quit()
+            except Exception as e:
+                quit_err = e
+    if launch_err is not None:
+        _line(_WARN, "Word COM", "не запустился: %s" % str(launch_err)[:120])
         _line("ДЕЙСТВИЕ", "", "агент: проверить LibreOffice; отсутствие И Word, И LibreOffice — доложить")
+    elif quit_err is not None:
+        _line(_WARN, "Word COM", "не закрылся: %s" % str(quit_err)[:120])
+    else:
+        _line(_OK, "Word COM", "запуск/закрытие Word.Application прошёл")
 
 
 def _soffice_candidates(env="TZ_SOFFICE", home=None, program_files=None,
@@ -277,7 +331,7 @@ def check_format_agent(work):
     if os.path.isdir(dst):
         _line(_OK, "format-agent", dst)
         return
-    sys.path.insert(0, _SKILL_DIR)
+    _ensure_skill_path()
     import bootstrap
     root = bootstrap._resolve_root()
     m = bootstrap.read_manifest(root)
@@ -371,7 +425,7 @@ def check_write(work):
     if not os.path.isdir(work):
         _line(_FAIL, "рабочая папка", "не существует: %s" % work)
         _line("ДЕЙСТВИЕ", "", "уточнить у пользователя путь к рабочей папке")
-        return
+        return False
     try:
         with tempfile.NamedTemporaryFile(dir=work, prefix=".pf_", delete=True):
             pass
@@ -411,88 +465,135 @@ def _load_dep_template(template_path=None):
     return path, names, None
 
 
-def check_deps(work, template_path=None, instance_path=None):
-    """Проверка зависимостей конвейера (шаблон vs экземпляр).
+_DEFAULT_READY = os.path.join(_SKILL_DIR, "references", "deps.yaml")
 
-    Шаблон — продуктовый файл (references/deps.template.ru.yaml),
-    экземпляр — <work>/deps.yaml (never committed). Плоский отчёт
-    [OK]/[WARN]/[FAIL] как у check_skills."""
-    if hasattr(sys.stdout, "reconfigure"):
-        # печать «→» при разворачивании из bundle падает в cp1251-пайп
-        sys.stdout.reconfigure(encoding="utf-8", errors="replace")
-    path, template_names, err = _load_dep_template(template_path)
-    out = []
-    if err is not None:
-        out.append(_line(_FAIL, "deps", "шаблон не читается: %s" % str(err)[:120]))
-        out.append(_line("ДЕЙСТВИЕ", "", "агент: проверить references/deps.template.ru.yaml"))
-        return out
-    ipath = instance_path or os.path.join(work, "deps.yaml")
-    if not os.path.isfile(ipath):
-        out.append(_line(_WARN, "deps", "нет deps.yaml — заполнить по шаблону"))
-        out.append(_line("ДЕЙСТВИЕ", "",
-                         "агент: скопировать references/deps.template.ru.yaml → "
-                         "deps.yaml в рабочей папке и заполнить статусы/пути"))
-        return out
+# Порядок — порядок в готовом файле; dispatch по имени записи.
+def check_powershell():
+    """powershell: доступен в PATH (powershell или pwsh)."""
+    for cand in ("powershell", "pwsh", "powershell.exe"):
+        found = shutil.which(cand)
+        if found:
+            _line(_OK, "powershell", found)
+            return
+    _line(_FAIL, "powershell", "не найден в PATH (powershell/pwsh)")
+    _line("ДЕЙСТВИЕ", "", "агент: установить PowerShell (или выполнить проверки Windows вручную)")
+
+
+def check_wscript():
+    """wscript: системный wscript.exe (Win) — используется для автозапуска."""
+    found = shutil.which("wscript.exe") or shutil.which("wscript")
+    if found:
+        _line(_OK, "wscript", found)
+    else:
+        _line(_FAIL, "wscript", "не найден в PATH")
+        _line("ДЕЙСТВИЕ", "", "агент: проверить установку Windows Script Host")
+
+
+def _parse_pinned_row(name):
+    """«pinned packages: python-docx, PyYAML» → ["python-docx", "PyYAML"]."""
+    _, _, tail = name.partition(":")
+    return [p.strip() for p in tail.split(",") if p.strip()]
+
+
+def _load_ready_file(path):
+    """Читает готовый файл — список (секция, имя, enabled)."""
     try:
         from yaml import safe_load
-        with open(ipath, encoding="utf-8") as f:
+        with open(path, encoding="utf-8") as f:
             data = safe_load(f)
     except Exception as e:
-        out.append(_line(_FAIL, "deps", "экземпляр не читается: %s" % str(e)[:120]))
-        out.append(_line("ДЕЙСТВИЕ", "", "агент: привести deps.yaml к схеме списка записей"))
-        return out
-    if isinstance(data, list):
-        entries = data
-    elif isinstance(data, dict):
-        entries = data.get("dependencies")
-    else:
-        entries = None
-    if not isinstance(entries, list):
-        out.append(_line(_FAIL, "deps", "экземпляр не похож на список записей"))
-        out.append(_line("ДЕЙСТВИЕ", "", "агент: привести deps.yaml к списку записей {name, severity, status, path}"))
-        return out
-    for idx, e in enumerate(entries):
-        where = "запись %d" % (idx + 1)
-        if not isinstance(e, dict):
-            out.append(_line(_FAIL, "deps", "%s: не словарь {name, severity, status, path}" % where))
-            continue
-        name = str(e.get("name") or "").strip()
-        if not name:
-            out.append(_line(_FAIL, "deps", "%s: нет name" % where))
-            continue
-        severity = str(e.get("severity") or "").strip().lower()
-        if severity not in ("blocker", "warning"):
-            out.append(_line(_FAIL, "deps", "%s (%s): severity «%s» — ожидалось blocker|warning" % (name, where, severity or "?")))
-            out.append(_line("ДЕЙСТВИЕ", "", "агент: привести severity к blocker|warning"))
+        return None, str(e)
+    if not isinstance(data, dict):
+        return None, "файл не похож на секции списка записей"
+    rows = []
+    for section, items in data.items():
+        for it in (items or []):
+            if isinstance(it, dict):
+                name = str(it.get("name") or "").strip()
+                enabled = it.get("enabled", True)
+                if isinstance(enabled, bool):
+                    pass
+                else:
+                    enabled = str(enabled).strip().lower() in ("true", "1", "yes", "да", "on")
+            else:
+                name = _norm_dep_item(it)
+                enabled = True
+            if name:
+                rows.append((section, name, enabled))
+    return rows, None
+
+
+def check_deps(work, ready_path=None, template_path=None, dispatch=None,
+               _ctx=None):
+    """Обход записей готового файла (references/deps.yaml) — порядок файла =
+    порядок проверок. enabled: false → [SKIP] и пропуск ТОЛЬКО этого фрагмента.
+    Записи, которых нет в шаблоне, → [FAIL] (version-consistency)."""
+    if hasattr(sys.stdout, "reconfigure"):
+        sys.stdout.reconfigure(encoding="utf-8", errors="replace")
+    ready = ready_path or _DEFAULT_READY
+    rows, err = _load_ready_file(ready)
+    if err is not None:
+        return [_line(_FAIL, "deps", "готовый файл не читается: %s" % str(err)[:120]),
+                _line("ДЕЙСТВИЕ", "", "агент: пересоздать references/deps.yaml (gen_deps.py)")]
+    _, template_names, t_err = _load_dep_template(template_path)
+    if t_err is not None:
+        template_names = set()
+    dispatch = dispatch or _deps_dispatch
+    ctx = _ctx if _ctx is not None else {"runtime_py": None}
+    out = []
+    for section, name, enabled in rows:
+        where = "[%s] %s" % (section, name)
+        if not enabled:
+            out.append(_line("SKIP", "deps", "%s: отключена" % where))
             continue
         if name not in template_names:
             out.append(_line(_FAIL, "deps",
-                             "%s: не задана в шаблоне (version-consistency)" % name))
-            out.append(_line("ДЕЙСТВИЕ", "", "агент: привести deps.yaml к шаблону (или обновить шаблон через скилл-правку)"))
+                             "%s: не задана в шаблоне (version-consistency)" % where))
+            out.append(_line("ДЕЙСТВИЕ", "", "агент: привести deps.yaml к шаблону"))
             continue
-        p = e.get("path")
-        status = str(e.get("status") or "").strip().lower()
-        if not p:
-            out.append(_line(_WARN, "deps", "%s: путь не задан — статус декларативный" % name))
-            continue
-        if not os.path.exists(os.path.expanduser(str(p))):
-            if severity == "blocker":
-                out.append(_line(_FAIL, "deps", "%s: путь отсутствует: %s" % (name, p)))
-                out.append(_line("ДЕЙСТВИЕ", "", "агент: починить путь/статус (блокер)"))
-            else:
-                out.append(_line(_WARN, "deps", "%s: путь отсутствует: %s" % (name, p)))
-                out.append(_line("ДЕЙСТВИЕ", "", "агент: починить путь/статус (предупреждение)"))
-            continue
-        if status in ("missing", "absent", "fail", "not installed", "not-installed"):
-            sev = _FAIL if severity == "blocker" else _WARN
-            out.append(_line(sev, "deps", "%s: статус «%s» противоречит факту (путь есть: %s)" % (name, status, p)))
-            out.append(_line("ДЕЙСТВИЕ", "", "агент: привести статус к факту (путь существует)"))
-        elif status in ("ok", "installed", "present", "ready"):
-            out.append(_line(_OK, "deps", "%s: %s" % (name, p)))
-        else:
-            out.append(_line(_WARN, "deps", "%s: неопознанный статус «%s» (путь есть)" % (name, status or "?")))
+        try:
+            lines = dispatch(name, work, ctx)
+            if lines:
+                out.extend(lines)
+        except Exception as e:
+            out.append(_line(_FAIL, "deps", "%s: проверка не удалась: %s" % (where, str(e)[:120])))
     return out
 
+
+def _deps_dispatch(name, work, ctx):
+    """Диспетчер по имени записи готового файла."""
+    if name == "unica MCP plugin":
+        return _check_unica_plugin_row(work)
+    if name == "unica runtime (unica.exe)":
+        return _check_unica_runtime_row(work)
+    if name == "v8project.yaml (work folder)":
+        return _check_unica_v8project_row(work)
+    if name == "grilling" or name == "tz-1c-style":
+        return _skill_check(name, work)
+    if name == "tz-rezultat-hz":
+        return _check_self_skill()
+    if name == "tz-rezultat-hz bootstrap (python runtime)":
+        py = _runtime_python_slice()
+        ctx["runtime_py"] = py
+        return []
+    if name.startswith("pinned packages:"):
+        packages = _parse_pinned_row(name)
+        py = ctx.get("runtime_py") or _runtime_python_slice()
+        res = _pinned_probe_slice(py=py, packages=packages)
+        ctx["runtime_py"] = res
+        return []
+    if name == "word COM":
+        check_word_com()
+        return []
+    if name == "libreoffice":
+        return check_libreoffice()
+    if name == "powershell":
+        check_powershell()
+        return []
+    if name == "wscript":
+        check_wscript()
+        return []
+    return [_line(_FAIL, "deps", "неизвестная запись: %s" % name)]
 
 
 def check_projects(work):
@@ -574,7 +675,8 @@ def check_settings(work):
                 _line("ДЕЙСТВИЕ", "", "записать: settings: { verify_report: off }")]
     try:
         from yaml import safe_load
-        data = safe_load(open(path, encoding="utf-8")) or {}
+        with open(path, encoding="utf-8") as f:
+            data = safe_load(f) or {}
         st = data.get("settings") or {}
         return [_line(_OK, "settings", "verify_report=%s (отчёт_проверки.md %s)"
                       % (st.get("verify_report", "off"),
@@ -583,14 +685,8 @@ def check_settings(work):
         return [_line(_WARN, "settings", "не читается: %s" % str(e)[:120])]
 
 
-def check_skills(work, extra_bases=None, bundle_dir=None):
-    """Скиллы, от которых конвейер зависит ЖЁСТКО, но которые не входят:
-    grilling (самопрожарка Шага 2), tz-1c-style (база тона). Unica —
-    MCP-плагин: диагностируется отдельно в check_unica (кэш, рантайм,
-    сеть, handshake).
-    Портативность (урок 2026-11-19): отсутствующий скилл разворачивается
-    САМ из bundle скилла в первую базу (рабочую папку) — рабочая папка
-    самодостаточна, глобальные установки не нужны."""
+def _skill_check(name, work, extra_bases=None, bundle_dir=None):
+    """Одна строка skills: наличие скилла (авто-развёртывание из bundle)."""
     if hasattr(sys.stdout, "reconfigure"):
         # печать «→» при разворачивании из bundle падает в cp1251-пайп
         sys.stdout.reconfigure(encoding="utf-8", errors="replace")
@@ -604,33 +700,59 @@ def check_skills(work, extra_bases=None, bundle_dir=None):
     if bundle_dir is None:
         bundle_dir = os.path.join(_SKILL_DIR, "bundle")
     out = []
-    for name in ("grilling", "tz-1c-style"):
-        found = next((b for b in bases
-                      if os.path.isfile(os.path.join(b, name, "SKILL.md"))), None)
-        if found:
-            out.append(_line(_OK, "skills", "%s: %s" % (name, found)))
-            continue
-        src = os.path.join(bundle_dir, name)
-        if os.path.isdir(src):
-            try:
-                dst = os.path.join(bases[0], name)
-                shutil.copytree(src, dst)
-                out.append(_line("ИСПРАВЛЕНО", "skills",
-                                 "%s: развёрнут из bundle → %s" % (name, dst)))
-            except Exception as e:
-                out.append(_line(_FAIL, "skills",
-                                 "%s: копирование из bundle не удалось: %s"
-                                 % (name, str(e)[:120])))
-                out.append(_line("ДЕЙСТВИЕ", "",
-                                 "агент: скопировать %s → %s вручную" % (src, bases[0])))
-            continue
-        out.append(_line(_FAIL, "skills",
-                         "%s: не найден ни в одной установке (.zcode/skills, "
-                         "~/.zcode/skills, ~/.agents/skills) и нет в bundle" % name))
-        out.append(_line("ДЕЙСТВИЕ", "",
-                         "агент: установить скилл %s (папкой в .zcode/skills или "
-                         "~/.agents/skills) до Шага 2" % name))
+    found = next((b for b in bases
+                  if os.path.isfile(os.path.join(b, name, "SKILL.md"))), None)
+    if found:
+        out.append(_line(_OK, "skills", "%s: %s" % (name, found)))
+        return out
+    src = os.path.join(bundle_dir, name)
+    if os.path.isdir(src):
+        try:
+            dst = os.path.join(bases[0], name)
+            shutil.copytree(src, dst)
+            out.append(_line("ИСПРАВЛЕНО", "skills",
+                             "%s: развёрнут из bundle → %s" % (name, dst)))
+        except Exception as e:
+            out.append(_line(_FAIL, "skills",
+                             "%s: копирование из bundle не удалось: %s"
+                             % (name, str(e)[:120])))
+            out.append(_line("ДЕЙСТВИЕ", "",
+                             "агент: скопировать %s → %s вручную" % (src, bases[0])))
+        return out
+    out.append(_line(_FAIL, "skills",
+                     "%s: не найден ни в одной установке (.zcode/skills, "
+                     "~/.zcode/skills, ~/.agents/skills) и нет в bundle" % name))
+    out.append(_line("ДЕЙСТВИЕ", "",
+                     "агент: установить скилл %s (папкой в .zcode/skills или "
+                     "~/.agents/skills) до Шага 2" % name))
     return out
+
+
+def check_skills(work, extra_bases=None, bundle_dir=None):
+    """Скиллы, от которых конвейер зависит ЖЁСТКО, но которые не входят:
+    grilling (самопрожарка Шага 2), tz-1c-style (база тона). Unica —
+    MCP-плагин: диагностируется отдельно в check_unica (кэш, рантайм,
+    сеть, handshake).
+    Портативность (урок 2026-11-19): отсутствующий скилл разворачивается
+    САМ из bundle скилла в первую базу (рабочую папку) — рабочая папка
+    самодостаточна, глобальные установки не нужны."""
+    out = []
+    for name in ("grilling", "tz-1c-style"):
+        out.extend(_skill_check(name, work, extra_bases=extra_bases,
+                                bundle_dir=bundle_dir))
+    return out
+
+
+def _check_self_skill(skill_dir=None):
+    """tz-rezultat-hz: скилл сам присутствует (SKILL.md + папка)."""
+    d = skill_dir or _SKILL_DIR
+    md = os.path.join(d, "SKILL.md")
+    if os.path.isfile(md):
+        _line(_OK, "skills", "tz-rezultat-hz: %s" % d)
+    else:
+        _line(_FAIL, "skills", "tz-rezultat-hz: нет SKILL.md в %s" % d)
+        _line("ДЕЙСТВИЕ", "", "агент: переустановить скилл tz-rezultat-hz")
+    return []
 
 
 # --- Unica (MCP-плагин): диагностика кэша, рантайма, сети, handshake ------
@@ -686,17 +808,53 @@ def _sha256(path):
     return h.hexdigest()
 
 
+_PROXY_HOST_RE = re.compile(r"^[A-Za-z0-9]([A-Za-z0-9.-]*[A-Za-z0-9])?$")
+
+
 def _proxy_host_port(proxy):
-    p = proxy
-    for pre in ("http://", "https://"):
-        if p.lower().startswith(pre):
-            p = p[len(pre):]
-    host, _, port = p.partition(":")
+    """Парсит ProxyServer/env-значение → (host, port).
+    Форматы: host:port, http=host:port, http=host:port;https=host:port,
+    scheme://host:port. Хост есть, порт отсутствует/невалиден — (host, 443).
+    Хост не определился — значения-заглушки, пригодные для TCP-пробы."""
+    if not proxy:
+        return "127.0.0.1", 443
+    p = proxy.strip()
+    m_scheme = re.match(r"^[a-zA-Z][\w+.-]*://", p)
+    if m_scheme:
+        p = p[m_scheme.end():]
+    first = p.split(";", 1)[0].strip()
+    m = re.match(r"^[a-zA-Z][\w+.-]*=", first)
+    if m:
+        first = first[m.end():].strip()
+    if not first:
+        return "127.0.0.1", 443
+    host, sep, port = first.rpartition(":")
+    host = host.strip()
+    if not sep:
+        return (first, 443) if _PROXY_HOST_RE.match(first) else ("127.0.0.1", 443)
+    if not host or not _PROXY_HOST_RE.match(host):
+        return "127.0.0.1", 443
     try:
-        port = int(port)
-    except ValueError:
-        port = 443
+        port = int(port.strip().split("/")[0])
+    except (ValueError, AttributeError):
+        return host, 443
     return host, port
+
+
+def _proxy_scheme(value):
+    """Схема прокси из значения (env/реестр): http/https/socks5/socks4 и т.п.
+    Registry-формат `http=host:port` распознаётся так же, как `http://host:port`.
+    Неизвестная/отсутствующая схема — «http» (дефолт)."""
+    if not value:
+        return "http"
+    v = value.strip()
+    m = re.match(r"^([a-zA-Z][\w+.-]*)://", v)
+    if m:
+        return m.group(1).lower()
+    m = re.match(r"^([a-zA-Z][\w+.-]*)=", v)
+    if m:
+        return m.group(1).lower()
+    return "http"
 
 
 def _check_unica_network(timeout=8):
@@ -728,13 +886,15 @@ def _check_unica_network(timeout=8):
                                r"Software\Microsoft\Windows\CurrentVersion\Internet Settings")
             ps = winreg.QueryValueEx(k, "ProxyServer")[0]
             if ps:
-                proxy, src = "http://" + ps, "реестр ProxyServer"
+                proxy, src = ps, "реестр ProxyServer"
         except Exception:
             pass
     if proxy is None:
         lines.append(_line(_FAIL, "Unica network", "прокси не найден (env и реестр)"))
         return None, lines
+    scheme = _proxy_scheme(proxy)
     host, port = _proxy_host_port(proxy)
+    proxy_url = scheme + "://" + host + ":" + str(port)
     tcp_ok = False
     try:
         s = socket.create_connection((host, port), timeout=timeout)
@@ -743,27 +903,32 @@ def _check_unica_network(timeout=8):
     except Exception:
         pass
     https_ok = False
-    try:
-        op = urllib.request.build_opener(urllib.request.ProxyHandler(
-            {"http": proxy, "https": proxy}))
-        op.open(probe, timeout=timeout)
-        https_ok = True
-    except Exception:
-        pass
+    if scheme in ("http", "https"):
+        # urllib поддерживает только http/https; для socks — TCP-check only.
+        try:
+            op = urllib.request.build_opener(urllib.request.ProxyHandler(
+                {"http": proxy_url, "https": proxy_url}))
+            op.open(probe, timeout=timeout)
+            https_ok = True
+        except Exception:
+            pass
     if https_ok:
-        lines.append(_line(_OK, "Unica network", "прокси жив: %s (%s)" % (proxy, src)))
+        lines.append(_line(_OK, "Unica network", "прокси жив: %s (%s)" % (proxy_url, src)))
     elif tcp_ok:
-        lines.append(_line(_WARN, "Unica network",
-                           "прокси TCP-достижим, TLS не подтверждён: %s (%s)" % (proxy, src)))
+        if scheme in ("http", "https"):
+            detail = "прокси TCP-достижим, TLS не подтверждён: %s (%s)" % (proxy_url, src)
+        else:
+            detail = "прокси TCP-достижим (TLS не проверялся для %s-схемы): %s (%s)" % (scheme, proxy_url, src)
+        lines.append(_line(_WARN, "Unica network", detail))
     else:
         # Прокси не отвечает даже по TCP — состояние СРЕДЫ, не блокер:
         # шаблон ТЗ строится из локальных образцов, сеть нужна только
         # для докачки рантайма Unica (отдельный шаг со своим отчётом).
         lines.append(_line(_WARN, "Unica network",
                            "прокси недоступен: %s (%s) — не блокер для сборки "
-                           "шаблона" % (proxy, src)))
+                           "шаблона" % (proxy_url, src)))
         return None, lines
-    return proxy, lines
+    return proxy_url, lines
 
 
 def _unica_bootstrap(plugin_root, target):
@@ -789,6 +954,52 @@ def _unica_prefetch(plugin_root, target, proxy, timeout=300):
         return False
 
 
+def _run_bootstrap_proc(args, cwd=None):
+    """Popen с гарантией освобождения: finally — закрытие stdin
+    (BrokenPipeError-guard), terminate(), wait(timeout=5), kill()-fallback.
+    Возвращает контекстный менеджер, дающий proc."""
+    @contextlib.contextmanager
+    def _ctx():
+        proc = subprocess.Popen(args, stdin=subprocess.PIPE,
+                                stdout=subprocess.PIPE,
+                                stderr=subprocess.PIPE, cwd=cwd)
+        try:
+            yield proc
+        finally:
+            try:
+                proc.stdin.close()
+            except Exception:
+                pass
+            try:
+                proc.terminate()
+            except Exception:
+                pass
+            try:
+                proc.wait(timeout=5)
+            except Exception:
+                try:
+                    proc.kill()
+                except Exception:
+                    pass
+                try:
+                    proc.wait(timeout=5)
+                except Exception:
+                    pass
+    return _ctx()
+
+
+def _proc_write(proc, text):
+    """Пишет в stdin с guard на BrokenPipeError. Возвращает True при успехе."""
+    try:
+        proc.stdin.write((text + chr(10)).encode("utf-8"))
+        proc.stdin.flush()
+        return True
+    except BrokenPipeError:
+        return False
+    except Exception:
+        return False
+
+
 def _check_unica_handshake(plugin_root, target, timeout=45):
     """Живой handshake MCP-сервера: bootstrap run + initialize (таймаут,
     preflight не должен вешаться). Возвращает [строки отчёта]."""
@@ -800,22 +1011,19 @@ def _check_unica_handshake(plugin_root, target, timeout=45):
                                  "clientInfo": {"name": "preflight", "version": "1.0"}}})
     try:
         import threading
-        proc = subprocess.Popen([boot, "run", "--plugin-root", plugin_root],
-                                stdin=subprocess.PIPE, stdout=subprocess.PIPE,
-                                stderr=subprocess.PIPE)
         first = []
 
-        def _read():
+        def _read(proc):
             line = proc.stdout.readline()
             if line:
                 first.append(line)
-        proc.stdin.write((req + "\n").encode("utf-8"))
-        proc.stdin.flush()
-        t = threading.Thread(target=_read, daemon=True)
-        t.start()
-        t.join(timeout=timeout)
-        proc.stdin.close()
-        proc.terminate()
+
+        with _run_bootstrap_proc([boot, "run", "--plugin-root", plugin_root]) as proc:
+            if not _proc_write(proc, req):
+                return [_line(_FAIL, "Unica handshake", "запуск не удался: stdin закрыт")]
+            t = threading.Thread(target=_read, args=(proc,), daemon=True)
+            t.start()
+            t.join(timeout=timeout)
         if first:
             try:
                 resp = json.loads(first[0].decode("utf-8"))
@@ -878,37 +1086,34 @@ def _check_unica_index(plugin_root, target, work, timeout=900, progress_every=30
                    "arguments": {"query": "Конфигурация", "limit": 1}}})
     try:
         import threading
-        proc = subprocess.Popen(
-            [exe, "run", "--plugin-root", plugin_root],
-            stdin=subprocess.PIPE, stdout=subprocess.PIPE,
-            stderr=subprocess.PIPE, cwd=work)
         resp = {}
 
-        def _read(want_id):
-            for line in proc.stdout:
-                try:
-                    msg = json.loads(line.decode("utf-8"))
-                except Exception:
-                    continue
-                if msg.get("id") == want_id:
-                    resp[want_id] = msg
-                    return
+        with _run_bootstrap_proc([exe, "run", "--plugin-root", plugin_root],
+                                 cwd=work) as proc:
+            def _read(want_id):
+                for line in proc.stdout:
+                    try:
+                        msg = json.loads(line.decode("utf-8"))
+                    except Exception:
+                        continue
+                    if msg.get("id") == want_id:
+                        resp[want_id] = msg
+                        return
 
-        proc.stdin.write((init_req + "\n").encode("utf-8"))
-        proc.stdin.flush()
-        t1 = threading.Thread(target=_read, args=(1,), daemon=True)
-        t1.start()
-        if not _wait_for_response(resp, 1, min(60, timeout), progress_every):
-            proc.stdin.close(); proc.terminate()
-            return [_line(_FAIL, "Unica index",
-                          "initialize не ответил — сервер Unica не вышел; проверь кэш плагина/рантайм, сеть и v8project.yaml")]
-        proc.stdin.write((search_req + "\n").encode("utf-8"))
-        proc.stdin.flush()
-        t2 = threading.Thread(target=_read, args=(2,), daemon=True)
-        t2.start()
-        got = _wait_for_response(resp, 2, timeout, progress_every)
-        proc.stdin.close()
-        proc.terminate()
+            if not _proc_write(proc, init_req):
+                return [_line(_FAIL, "Unica index",
+                              "initialize не ответил — сервер Unica не вышел; проверь кэш плагина/рантайм, сеть и v8project.yaml")]
+            t1 = threading.Thread(target=_read, args=(1,), daemon=True)
+            t1.start()
+            if not _wait_for_response(resp, 1, min(60, timeout), progress_every):
+                return [_line(_FAIL, "Unica index",
+                              "initialize не ответил — сервер Unica не вышел; проверь кэш плагина/рантайм, сеть и v8project.yaml")]
+            if not _proc_write(proc, search_req):
+                return [_line(_FAIL, "Unica index",
+                              "индекс не сформировался за %d с — проверь v8project.yaml, cf/cfe, кэш Unica, сеть; починить нельзя — ждать индекса больше нет; агент СТОП" % timeout)]
+            t2 = threading.Thread(target=_read, args=(2,), daemon=True)
+            t2.start()
+            got = _wait_for_response(resp, 2, timeout, progress_every)
         if not got:
             return [_line(_FAIL, "Unica index",
                           "индекс не сформировался за %d с — проверь v8project.yaml, cf/cfe, кэш Unica, сеть; починить нельзя — ждать индекса больше нет; агент СТОП" % timeout)]
@@ -930,7 +1135,8 @@ def _check_unica_v8project(work):
         return [_line(_WARN, "Unica v8project", "нет v8project.yaml — создаст find_config (Шаг 1 п.4)")]
     try:
         from yaml import safe_load
-        data = safe_load(open(path, encoding="utf-8")) or {}
+        with open(path, encoding="utf-8") as f:
+            data = safe_load(f) or {}
     except Exception as e:
         return [_line(_WARN, "Unica v8project", "не читается: %s" % str(e)[:120])]
     out = []
@@ -976,7 +1182,8 @@ def _check_unica_plugin_link(plugin_base=None, config_path=None):
     declared_version = None
     enabled = False
     try:
-        cfg = _json.load(open(cfg_path, encoding="utf-8"))
+        with open(cfg_path, encoding="utf-8") as f:
+            cfg = _json.load(f)
     except Exception as e:
         lines.append(_line(_FAIL, "Unica link",
                            "config.json клиента не читается: %s" % str(e)[:100]))
@@ -1027,7 +1234,135 @@ def _check_unica_plugin_link(plugin_base=None, config_path=None):
     return lines, True
 
 
-def check_unica(work, plugin_base=None, runtime_base=None, proxy=None,
+def _unica_plugin_block(work, plugin_base=None, do_handshake=True):
+    """Фрагмент «unica MCP plugin»: связка с клиентом → кэш плагина →
+    компоненты/bootstrap → живой handshake → прогрев индекса в памяти (блокирующий)."""
+    lines = []
+    link_lines, _link_ok = _check_unica_plugin_link(plugin_base)
+    lines.extend(link_lines)
+    plugin_root, manifest = _unica_plugin_root(plugin_base)
+    if plugin_root is None:
+        lines.append(_line(_FAIL, "Unica", "кэш плагина не найден: %s" % os.path.expanduser(_UNICA_PLUGIN_BASE)))
+        lines.append(_line("ДЕЙСТВИЕ", "", "агент: установить плагин Unica (marketplace) и перезапустить сессию"))
+        return lines
+    target = _unica_target()
+    version = (manifest or {}).get("pluginVersion", "?")
+    lines.append(_line(_OK, "Unica", "кэш плагина: %s (v%s, target %s)" % (plugin_root, version, target)))
+    if manifest is None:
+        lines.append(_line(_FAIL, "Unica", "runtime-manifest.json не читается"))
+        lines.append(_line("ДЕЙСТВИЕ", "", "агент: переустановить плагин Unica"))
+        return lines
+    for comp, desc in ((".mcp.json", "MCP-конфиг"), ("bootstrap", "bootstrap"),
+                       ("runtime-manifest.json", "манифест")):
+        p = os.path.join(plugin_root, comp)
+        if os.path.exists(p):
+            lines.append(_line(_OK, "Unica plugin", "%s: %s" % (desc, p)))
+        else:
+            lines.append(_line(_FAIL, "Unica plugin", "%s отсутствует: %s" % (desc, p)))
+    boot = _unica_bootstrap(plugin_root, target)
+    if os.path.isfile(boot):
+        lines.append(_line(_OK, "Unica bootstrap", boot))
+    else:
+        lines.append(_line(_FAIL, "Unica bootstrap", "бинарник для %s отсутствует: %s" % (target, boot)))
+        lines.append(_line("ДЕЙСТВИЕ", "", "агент: переустановить плагин Unica"))
+        return lines
+    if do_handshake:
+        lines.extend(_check_unica_handshake(plugin_root, target))
+    if os.path.isfile(os.path.join(work, "v8project.yaml")):
+        lines.extend(_check_unica_index(plugin_root, target, work))
+    return lines
+
+
+def _runtime_cache_slice(plugin_root, manifest, runtime_base=None,
+                         network=None, extra_lines=None):
+    """Единый фрагмент «unica runtime (unica.exe)»: целостность кэша
+    рантайма (файлы + sha256), незавершённые докачки, дополнительные строки
+    (v8project.yaml — только в check_unica), сеть/прокси и авто-исправление."""
+    lines = []
+    target = _unica_target()
+    rbase = os.path.expanduser(runtime_base or _UNICA_RUNTIME_BASE)
+    missing = []
+    for artifact, art in (manifest.get("artifacts") or {}).items():
+        t = (art.get("targets") or {}).get(target)
+        if not t:
+            continue
+        ver = art.get("version")
+        sha = (t.get("asset") or {}).get("sha256")
+        art_dir = os.path.join(rbase, artifact, "%s--%s" % (ver, sha), target)
+        ready = os.path.join(art_dir, ".ready.json")
+        bad = None
+        for f in (t.get("files") or []):
+            fp = os.path.join(art_dir, f["path"])
+            if not os.path.isfile(fp):
+                bad = ("рассинхрон: .ready.json заявляет готовность, но %s нет" % f["path"]
+                       if os.path.exists(ready) else "%s отсутствует" % f["path"])
+                break
+            if _sha256(fp) != f.get("sha256"):
+                bad = "%s: хеш не совпадает" % f["path"]
+                break
+        if bad:
+            missing.append(artifact)
+            lines.append(_line(_FAIL, "Unica runtime", "%s: %s" % (artifact, bad)))
+        else:
+            lines.append(_line(_OK, "Unica runtime",
+                               "%s v%s: %d файл(ов) проверено" % (artifact, ver, len(t.get("files") or []))))
+    partial = os.path.join(rbase, ".partial")
+    if os.path.isdir(partial):
+        for sub in sorted(os.listdir(partial)):
+            sp = os.path.join(partial, sub)
+            if os.path.isdir(sp) and os.listdir(sp):
+                lines.append(_line(_WARN, "Unica runtime",
+                                   "незавершённая докачка: .partial/%s" % sub))
+    if extra_lines:
+        lines.extend(extra_lines)
+    if network is not None:
+        proxied, net_lines = network
+    else:
+        proxied, net_lines = _check_unica_network()
+    lines.extend(net_lines)
+    if missing:
+        if proxied:
+            lines.append(_line("ДЕЙСТВИЕ", "",
+                               "докачиваю рантайм через прокси %s (bootstrap prefetch)…" % proxied))
+            if _unica_prefetch(plugin_root, target, proxied):
+                lines.append(_line("ИСПРАВЛЕНО", "Unica runtime",
+                                   "рантайм докачан через прокси %s" % proxied))
+            else:
+                lines.append(_line(_FAIL, "Unica runtime", "докачка через прокси не удалась"))
+                lines.append(_line("ДЕЙСТВИЕ", "", "агент: доложить пользователю (прокси не докачал)"))
+        else:
+            lines.append(_line("ДЕЙСТВИЕ", "",
+                               "агент: рантайм отсутствует, живого прокси нет — доложить пользователю"))
+    return lines
+
+
+def _unica_runtime_cache_slice(plugin_root, manifest, runtime_base=None,
+                               network=None):
+    return _runtime_cache_slice(plugin_root, manifest, runtime_base, network)
+
+
+def _check_unica_runtime_row(work, plugin_base=None, runtime_base=None, network=None):
+    """Фрагмент строки «unica runtime (unica.exe)»."""
+    plugin_root, manifest = _unica_plugin_root(plugin_base)
+    if plugin_root is None:
+        return [_line(_FAIL, "Unica", "кэш плагина не найден: %s" % os.path.expanduser(_UNICA_PLUGIN_BASE)),
+                _line("ДЕЙСТВИЕ", "", "агент: установить плагин Unica (marketplace) и перезапустить сессию")]
+    if manifest is None:
+        return [_line(_FAIL, "Unica runtime", "runtime-manifest.json не читается"),
+                _line("ДЕЙСТВИЕ", "", "агент: переустановить плагин Unica")]
+    return _unica_runtime_cache_slice(plugin_root, manifest, runtime_base, network)
+
+
+def _check_unica_plugin_row(work, plugin_base=None, do_handshake=True):
+    """Фрагмент строки «unica MCP plugin»."""
+    return _unica_plugin_block(work, plugin_base, do_handshake=do_handshake)
+
+
+def _check_unica_v8project_row(work):
+    return _check_unica_v8project(work)
+
+
+def check_unica(work, plugin_base=None, runtime_base=None,
                 do_handshake=True, network=None):
     """Диагностика Unica (MCP-плагин) одним вызовом: кэш плагина, кэш
     рантайма (целостность + рассинхрон .ready.json), v8project.yaml,
@@ -1065,63 +1400,11 @@ def check_unica(work, plugin_base=None, runtime_base=None, proxy=None,
         lines.append(_line(_FAIL, "Unica bootstrap", "бинарник для %s отсутствует: %s" % (target, boot)))
         lines.append(_line("ДЕЙСТВИЕ", "", "агент: переустановить плагин Unica"))
         return lines
-    # кэш рантайма: бинарники по манифесту + целостность + рассинхрон
-    rbase = os.path.expanduser(runtime_base or _UNICA_RUNTIME_BASE)
-    missing = []
-    for artifact, art in (manifest.get("artifacts") or {}).items():
-        t = (art.get("targets") or {}).get(target)
-        if not t:
-            continue
-        ver = art.get("version")
-        sha = (t.get("asset") or {}).get("sha256")
-        art_dir = os.path.join(rbase, artifact, "%s--%s" % (ver, sha), target)
-        ready = os.path.join(art_dir, ".ready.json")
-        bad = None
-        for f in (t.get("files") or []):
-            fp = os.path.join(art_dir, f["path"])
-            if not os.path.isfile(fp):
-                bad = ("рассинхрон: .ready.json заявляет готовность, но %s нет" % f["path"]
-                       if os.path.exists(ready) else "%s отсутствует" % f["path"])
-                break
-            if _sha256(fp) != f.get("sha256"):
-                bad = "%s: хеш не совпадает" % f["path"]
-                break
-        if bad:
-            missing.append(artifact)
-            lines.append(_line(_FAIL, "Unica runtime", "%s: %s" % (artifact, bad)))
-        else:
-            lines.append(_line(_OK, "Unica runtime",
-                               "%s v%s: %d файл(ов) проверено" % (artifact, ver, len(t.get("files") or []))))
-    # незавершённые докачки (.partial с содержимым)
-    partial = os.path.join(rbase, ".partial")
-    if os.path.isdir(partial):
-        for sub in sorted(os.listdir(partial)):
-            sp = os.path.join(partial, sub)
-            if os.path.isdir(sp) and os.listdir(sp):
-                lines.append(_line(_WARN, "Unica runtime",
-                                   "незавершённая докачка: .partial/%s" % sub))
-    # v8project.yaml
-    lines.extend(_check_unica_v8project(work))
-    # сеть/прокси
-    if network is not None:
-        proxy, net_lines = network
-    else:
-        proxy, net_lines = _check_unica_network()
-    lines.extend(net_lines)
-    # авто-исправление: рантайм отсутствует + живой прокси → докачка
-    if missing:
-        if proxy:
-            lines.append(_line("ДЕЙСТВИЕ", "",
-                               "докачиваю рантайм через прокси %s (bootstrap prefetch)…" % proxy))
-            if _unica_prefetch(plugin_root, target, proxy):
-                lines.append(_line("ИСПРАВЛЕНО", "Unica runtime",
-                                   "рантайм докачан через прокси %s" % proxy))
-            else:
-                lines.append(_line(_FAIL, "Unica runtime", "докачка через прокси не удалась"))
-                lines.append(_line("ДЕЙСТВИЕ", "", "агент: доложить пользователю (прокси не докачал)"))
-        else:
-            lines.append(_line("ДЕЙСТВИЕ", "",
-                               "агент: рантайм отсутствует, живого прокси нет — доложить пользователю"))
+    # кэш рантайма: бинарники по манифесту + целостность + рассинхрон,
+    # незавершённые докачки, сеть/прокси, авто-исправление — единым фрагментом
+    lines.extend(_runtime_cache_slice(plugin_root, manifest, runtime_base,
+                                      network,
+                                      extra_lines=_check_unica_v8project(work)))
     # живой handshake (финальная проверка «Unica работает»)
     if do_handshake:
         lines.extend(_check_unica_handshake(plugin_root, target))
@@ -1160,36 +1443,34 @@ def main():
             sys.exit(42)
     except Exception as e:
         print("[ДЕЙСТВИЕ] find_config не выполнен: %s — Шаг 1 п.4 запустит его сам" % str(e)[:80])
-    # Индекс Unica — самое первое большое дело: блокирующий прогрев ДО
-    # остальных проверок (Word COM, LibreOffice и т.д. идут только после
-    # [OK] «индекс готов»).
-    check_unica(args.work)
+    # R1: проверка доступности рабочей папки ДО тяжёлых проверок —
+    # при неудаче тяжёлые проверки (Unica/сеть) не выполняются.
     ok = check_write(args.work)
-    if ok:
-        check_runtime()
-        check_word_com()
-        check_libreoffice()
-        check_settings(args.work)
-        check_skills(args.work)
-        check_deps(args.work)
-        check_format_agent(args.work)
-        check_projects(args.work)
-        # раскладка образцов: строки уже напечатаны внутри (_line печатает
-        # сразу); раньше здесь было обращение к несуществующему OUT —
-        # NameError в конце отчёта (дефект 2026-11-20, живой прогон)
-        check_samples_layout(args.work)
-        # раскладка проектов (урок 2026-11-19): исправимое скрипт делает сам
-        import sys as _sys
-        _sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-        import check_layout
-        if os.path.exists(os.path.join(args.work, "projects")):
-            check_layout.OUT.clear()
-            for name in sorted(os.listdir(os.path.join(args.work, "projects"))):
-                p = os.path.join(args.work, "projects", name)
-                if os.path.isdir(p):
-                    check_layout.check_project(p, args.work)
-            for _ln in check_layout.OUT:
-                print(_ln)
+    if not ok:
+        print("== КОНЕЦ ОТЧЁТА: рабочая папка недоступна — тяжёлые проверки пропущены ==")
+        return
+    # В1: обход зависимостей из готового файла (references/deps.yaml) —
+    # порядок файла = порядок проверок; первую строку — unica MCP plugin —
+    # проверяем первым: связка + handshake + прогрев индекса в памяти.
+    check_deps(args.work)
+    check_settings(args.work)
+    check_format_agent(args.work)
+    check_projects(args.work)
+    # раскладка образцов: строки уже напечатаны внутри (_line печатает
+    # сразу); раньше здесь было обращение к несуществующему OUT —
+    # NameError в конце отчёта (дефект 2026-11-20, живой прогон)
+    check_samples_layout(args.work)
+    # раскладка проектов (урок 2026-11-19): исправимое скрипт делает сам
+    _ensure_skill_path()
+    import check_layout
+    if os.path.exists(os.path.join(args.work, "projects")):
+        check_layout.OUT.clear()
+        for name in sorted(os.listdir(os.path.join(args.work, "projects"))):
+            p = os.path.join(args.work, "projects", name)
+            if os.path.isdir(p):
+                check_layout.check_project(p, args.work)
+        for _ln in check_layout.OUT:
+            print(_ln)
     print("== КОНЕЦ ОТЧЁТА: действуй по строкам [FAIL]/[ДЕЙСТВИЕ]; "
           "все устранимые — сам, остальные — вопрос пользователю; "
           "итоговый отчёт — в первом сообщении ==")
