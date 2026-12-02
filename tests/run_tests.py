@@ -243,7 +243,7 @@ def main():
     stamp = datetime.now().strftime("%Y%m%d-%H%M%S")
     if not samples:
         # Элементные тесты — data-driven: без образцов проверять нечего.
-        # Отсутствие образцов — условие среды, не регрессия → SKIP (exit 0).
+        # Без --require-samples это мягкий SKIP; полный прогон требует образцы.
         msg = (f"[SKIP] element tests: no samples in {SAMPLES} — "
                "drop your own DOCX there to run the golden checks")
         open(os.path.join(out, f"run-{stamp}.md"), "w", encoding="utf-8").write(msg + "\n")
