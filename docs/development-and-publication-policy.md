@@ -50,19 +50,17 @@ GitHub but excluded from the product release export.
 - No additional **private** GitHub repositories or mirrors are created for
   development.
 
-## 5. Single public repository & this repository
+## 5. Repository ownership and branches
 
 - The **single** public repository for `tz-rezultat-hz` is
-  `https://github.com/zhihus/tz-rezultat-hz` (branch `main`); private
-  repositories and mirrors are **not** used.
-- `dev-репозиторий` is an **independent** development repository — **not** part
-  of `tz-rezultat-hz` or any other project. It may host several products in
-  development (the `tz-rezultat-hz` skill, the Nakidka Agent Harness in
-  [`docs/architecture/`](architecture/)); each stays independent (§1), none is a
-  dependency of another.
-- The development repository has **no** remote to the public repository and is
-  never pushed directly; publication runs only through the approved export
-  procedure ([`PUBLISHING.md`](../PUBLISHING.md)).
+  `https://github.com/zhihus/tz-rezultat-hz`.
+- `develop` is the integration/development branch; `main` is the release
+  baseline. Changes reach `develop` through reviewed PRs; release changes
+  reach `main` through a separately reviewed PR.
+- No additional private GitHub repository or public mirror is created for
+  development. Local worktrees and branches are permitted.
+- Other products or experiments in the local workspace remain independent
+  (§1) and must not be added to this repository unless explicitly approved.
 
 ## 6. Local vs public — the dividing line
 
