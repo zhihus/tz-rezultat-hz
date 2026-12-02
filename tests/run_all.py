@@ -145,7 +145,8 @@ def main():
                      f"INCOMPLETE={counts['INCOMPLETE']}\n")
         stream.write(f"elapsed_seconds={total_time:.1f}\n")
         for label, item_status, duration in results:
-            stream.write(f"{item_status}\t{duration:.3f}\t{label}\n")    print(f"Отчёт: {os.path.relpath(report, ROOT)}")
+            stream.write(f"{item_status}\t{duration:.3f}\t{label}\n")
+    print(f"Отчёт: {os.path.relpath(report, ROOT)}")
     sys.exit(1 if status == "FAIL" else 2 if status == "INCOMPLETE" else 0)
 
 
