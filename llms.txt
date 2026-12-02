@@ -1,0 +1,80 @@
+# LLM Navigation Map
+
+## Project
+
+**tz-rezultat-hz** — a skill for 1С analysts: a data-driven pipeline —
+TZ samples → `spec.json` → dense DOCX template → two gates (structural +
+visual). Entry point: `AGENTS.md`.
+
+Note: this project produces Russian-language 1С specification (ТЗ)
+documents; all generated artifacts and skill reference material stay in
+Russian. Only the context/navigation files (llms.txt, AGENTS.md,
+README.md, commit-rules.md) are in English.
+
+## Directories
+
+* `.zcode/skills/tz-rezultat-hz/` — the product: SKILL.md, `scripts/`
+  (pipeline), `references/` (document model, writer profiles, process),
+  `bundle/` (bundled style layer).
+* `конвейер/` — flat mirror of the skill's `scripts/` for the quick
+  start. Entry: `конвейер/README.md`. Main tool: `конвейер/tz_tool.py`.
+* `references/business-tz/`, `references/tech-tz/` — empty slots: drop
+  your own filled ТЗ DOCX here to run the pipeline and the golden
+  element checks (`tests/run_tests.py`); empty by default → the checks
+  SKIP. No sample document is shipped with the repository.
+* `docs/` — user-facing process mirror (`process-ru.md`, Russian);
+  `docs/architecture/tz-rezultat-hz/` — the product's local architecture
+  roadmap and audit reports (dev-only, never published; another product's
+  docs live flat in `docs/architecture/`).
+* `portable/` — zero-install runtime (`setup_portable.bat|sh` downloads
+  python-build-standalone and installs `конвейер/requirements.txt`); not
+  committed.
+* `tests/` — element tests and standalone contract tests.
+
+## Process
+
+Canonical step-by-step protocol lives in the skill (`tz-rezultat-hz`,
+read automatically); this is only the outline:
+
+1. Goal question first: "template only" or "template + filled TZ text".
+2. Classify the samples folder into document types (detection → element
+   profiles → split); user confirms the naming of types.
+3. Collect all inputs before work: task + (TZ text) + classified samples.
+4. Stage 1: samples of one type → `spec.json` → dense DOCX template → gate.
+   One template per type; mixing types is forbidden.
+5. Stage 2: 1C configuration link (the Unica plugin config
+   `v8project.yaml` is NOT part of this project; never hardcoded) → writer
+   mini-profiles per type (`writer-profiles.ru.md`, base layer Style Card
+   `tz-1c-style`) → Markdown draft → `render_md.py` → DOCX → gate;
+   technical TZ when needed.
+
+## Build
+
+```
+portable/python/python.exe конвейер/tz_tool.py run --folder references/business-tz -o итерации/итерация-N
+```
+
+All gate checks PASS — template accepted.
+
+## Rules
+
+* Workflow: `AGENTS.md`
+* Manifest/OpenSpec/Todoing connection (local, dev-only):
+  `.manifest/connected-agent.ru.md` — spec/task creation, one-change-one-task,
+  authority, lifecycle, recovery
+* Skill (production route): `.zcode/skills/tz-rezultat-hz/`
+* Commits: `commit-rules.md`
+* Git workflow (develop-first): new work starts from `develop`; per-change
+  task branches (`spec/`/`feature/`/`fix/`); `main` stays unchanged — a
+  `develop` → `main` transfer is a separate release action on explicit user
+  request (see AGENTS.md §Git workflow).
+* Publishing: read `PUBLISHING.md` (project root) BEFORE any publish,
+  export or GitHub sync. The dev repo is NEVER published directly; the
+  public copy is `tz-rezultat-hz-export` (GitHub
+  `zhihus/tz-rezultat-hz`, branch `main`); publish ONLY via the approved
+  export procedure.
+* Project boundaries & publication policy:
+  `docs/development-and-publication-policy.md` (independent projects; local
+  development is unrestricted, GitHub gets only the distilled product).
+* Document model: `.zcode/skills/tz-rezultat-hz/references/document-model.ru.md`
+* Access boundaries: `.llmignore` (read first)
