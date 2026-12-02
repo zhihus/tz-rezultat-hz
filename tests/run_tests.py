@@ -226,6 +226,8 @@ def main():
     ap.add_argument("--all", action="store_true", help="все тесты по порядку")
     ap.add_argument("--random", type=int, metavar="N", help="N случайных тестов в случайном порядке")
     ap.add_argument("--seed", type=int, default=None)
+    ap.add_argument("--require-samples", action="store_true",
+                    help="завершиться с кодом 2, если нет DOCX-образцов")
     args = ap.parse_args()
 
     if args.random:
@@ -246,8 +248,8 @@ def main():
                "drop your own DOCX there to run the golden checks")
         open(os.path.join(out, f"run-{stamp}.md"), "w", encoding="utf-8").write(msg + "\n")
         print(msg)
-        print("ИТОГ: SKIP (0/0)")
-        sys.exit(0)
+        print("ИТОГ: INCOMPLETE (0/0)")
+        sys.exit(2 if args.require_samples else 0)
 
     spec, doc, _ = spec_and_doc()
     text = all_text(doc)
