@@ -510,11 +510,25 @@ def _load_ready_file(path):
         for it in (items or []):
             if isinstance(it, dict):
                 name = str(it.get("name") or "").strip()
-                enabled = it.get("enabled", True)
-                if isinstance(enabled, bool):
-                    pass
+                enabled_value = it.get("enabled", True)
+                if isinstance(enabled_value, bool):
+                    enabled = enabled_value
+                elif isinstance(enabled_value, int) and enabled_value in (0, 1):
+                    enabled = bool(enabled_value)
+                elif isinstance(enabled_value, str):
+                    normalized = enabled_value.strip().lower()
+                    if normalized in ("true", "1", "yes", "да", "on"):
+                        enabled = True
+                    elif normalized in ("false", "0", "no", "нет", "off"):
+                        enabled = False
+                    else:
+                        return None, ("некорректное значение enabled в секции %r, "
+                                      "записи %r: %r (допустимы true/false)"
+                                      % (section, name, enabled_value))
                 else:
-                    enabled = str(enabled).strip().lower() in ("true", "1", "yes", "да", "on")
+                    return None, ("некорректный тип enabled в секции %r, "
+                                  "записи %r: %s (ожидается boolean)"
+                                  % (section, name, type(enabled_value).__name__))
             else:
                 name = _norm_dep_item(it)
                 enabled = True
