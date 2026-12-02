@@ -68,6 +68,9 @@ Universal:
   reports, or foreign materials. A file of unclear public status stays local
   until the user decides. Full policy —
   `docs/development-and-publication-policy.md`.
+* ⚠ READ BEFORE PUBLIC RELEASES — read `docs/project-boundaries-and-publication.md`
+  before preparing or changing public releases. Do not adapt this project to
+  another project's internal needs.
 * ⚠ PUBLISHING — read `PUBLISHING.md` (project root) BEFORE any publishing,
   export, GitHub sync, or change to the public skill copy. The dev
   repository is NEVER published directly; the public copy lives in
@@ -122,7 +125,9 @@ Artifacts (presentations and any document the agent writes for the user):
   `spec/<name>`, `feature/<name>`, `fix/<name>`). Do not develop new work
   directly on `main`.
 * When a working branch is complete, reviewed and validated, merge it back
-  into `develop` only after review — never automatically into `main`.
+  into `develop` **through a pull request** — never automatically into
+  `main`. Keep local and remote branch histories aligned; push working
+  branches to GitHub when remote review or backup is needed.
 * A transfer `develop` → `main` is a separate **release** action and requires
   the user's explicit request and approval. The dev repository is NEVER
   published directly — publication runs only through the export procedure
