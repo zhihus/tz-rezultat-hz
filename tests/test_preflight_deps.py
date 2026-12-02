@@ -115,6 +115,33 @@ except ImportError:
     run("generated-ready-matches-template", False)
     run("generated-ready-all-enabled", False)
 
+# --- некорректное enabled не должно молча превращаться в disabled
+for invalid in ("tru", "enabled", "", "2"):
+    ready = mk_ready(TMP, [("tools", "powershell", True)])
+    with open(ready, encoding="utf-8") as f:
+        raw = f.read()
+    # safe_dump may quote strings; replace the generated boolean explicitly.
+    raw = raw.replace("enabled: true", "enabled: " + repr(invalid))
+    with open(ready, "w", encoding="utf-8") as f:
+        f.write(raw)
+    out = " ".join(preflight.check_deps(
+        TMP, ready_path=ready, template_path=TEMPLATE, dispatch=fake_dispatch))
+    run("invalid-enabled-%r-fails" % invalid,
+        "[FAIL]" in out and "некорректное значение enabled" in out)
+
+# --- допустимые строковые значения false/true сохраняют ожидаемую семантику
+for value, expected_skip in (("false", True), ("true", False), ("off", True), ("on", False)):
+    ready = mk_ready(TMP, [("tools", "powershell", True)])
+    with open(ready, encoding="utf-8") as f:
+        raw = f.read()
+    raw = raw.replace("enabled: true", "enabled: " + value)
+    with open(ready, "w", encoding="utf-8") as f:
+        f.write(raw)
+    out = " ".join(preflight.check_deps(
+        TMP, ready_path=ready, template_path=TEMPLATE, dispatch=fake_dispatch))
+    run("enabled-%s-semantics" % value,
+        ("[SKIP]" in out) == expected_skip)
+
 fails = [n for n, ok in results if not ok]
 print(f"ИТОГ: {'PASS' if not fails else 'FAIL'} ({len(results) - len(fails)}/{len(results)})")
 sys.exit(1 if fails else 0)
