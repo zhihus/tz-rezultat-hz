@@ -4,15 +4,19 @@
 # Запуск: python tests/run_stage2_tests.py
 # Каждый тест — негатив (ломаный вход → ожидаемая реакция) или позитив
 # (корректный вход → чисто). Фикстуры — синтетические, в temp/.
+import glob
 import json
 import os
 import re
 import subprocess
 import sys
+import tempfile
 
 ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
 SCRIPTS = os.path.join(ROOT, "конвейер")
-FIX = os.path.join(ROOT, "temp", "stage2-tests")
+TEMP_ROOT = os.path.join(ROOT, "temp")
+os.makedirs(TEMP_ROOT, exist_ok=True)
+FIX = tempfile.mkdtemp(prefix="stage2-tests-", dir=TEMP_ROOT)
 sys.path.insert(0, SCRIPTS)
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 sys.stdout.reconfigure(encoding="utf-8", errors="replace")
@@ -513,15 +517,27 @@ TESTS = [
 
 
 def main():
-    failed = 0
+    samples = [f for f in sorted(glob.glob(os.path.join(RT.SAMPLES, "*.docx")))
+               if not os.path.basename(f).startswith("~$")]
+    sample_required = {
+        "single-sample", "render-figs", "render-set", "render-cantsplit",
+        "render-sources", "render-no-caption", "final-gate-neg",
+    }
+    failed = skipped = passed = 0
     for name, fn in TESTS:
+        if name in sample_required and not samples:
+            skipped += 1
+            print(f"[SKIP] {name}: отсутствуют DOCX-образцы в {RT.SAMPLES}")
+            continue
         try:
             ok, msg = fn()
         except Exception as e:
             ok, msg = False, f"исключение: {type(e).__name__}: {e}"
         failed += (not ok)
+        passed += bool(ok)
         print(f"[{'PASS' if ok else 'FAIL'}] {name}: {msg}")
-    print(f"ИТОГ: {'PASS' if failed == 0 else 'FAIL'} ({len(TESTS) - failed}/{len(TESTS)})")
+    status = "FAIL" if failed else ("INCOMPLETE" if skipped else "PASS")
+    print(f"ИТОГ: {status} ({passed}/{len(TESTS)}; пропущено: {skipped})")
     sys.exit(1 if failed else 0)
 
 
