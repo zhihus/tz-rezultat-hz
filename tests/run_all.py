@@ -132,10 +132,6 @@ def main():
           f"время={total_time:.1f}s")
     if slowest:
         print("Медленные этапы:")
-        for (item_status, duration), label in zip(
-                sorted(results, key=lambda item: item[1], reverse=True)[:5],
-                [None] * min(5, len(results))):
-            pass
         for duration_status, duration in slowest:
             print(f"  {duration:.1f}s [{duration_status}]")
 
