@@ -104,25 +104,25 @@ def main():
 
     for path in standalone:
         label = os.path.basename(path)
-        results.append(run(label, [PY, "-I", path], args.timeout))
+        results.append((label, *run(label, [PY, "-I", path], args.timeout)))
 
     if args.mode in ("regression", "full"):
-        results.append(run(
+        results.append(("run_stage2_tests.py", *run(
             "run_stage2_tests.py",
             [PY, os.path.join(HERE, "run_stage2_tests.py")],
-            args.timeout))
+            args.timeout)))
 
     if args.mode == "full":
-        results.append(run(
+        results.append(("run_tests.py --all --require-samples", *run(
             "run_tests.py --all --require-samples",
             [PY, os.path.join(HERE, "run_tests.py"), "--all",
              "--require-samples"],
-            args.element_timeout))
+            args.element_timeout)))
 
-    counts = {key: sum(1 for status, _ in results if status == key)
+    counts = {key: sum(1 for _, status, _ in results if status == key)
               for key in ("PASS", "FAIL", "INCOMPLETE")}
-    total_time = sum(duration for _, duration in results)
-    slowest = sorted(results, key=lambda item: item[1], reverse=True)[:5]
+    total_time = sum(duration for _, _, duration in results)
+    slowest = sorted(results, key=lambda item: item[2], reverse=True)[:5]
     status = ("FAIL" if counts["FAIL"] else
               "INCOMPLETE" if counts["INCOMPLETE"] else "PASS")
 
@@ -132,8 +132,8 @@ def main():
           f"время={total_time:.1f}s")
     if slowest:
         print("Медленные этапы:")
-        for duration_status, duration in slowest:
-            print(f"  {duration:.1f}s [{duration_status}]")
+        for label, duration_status, duration in slowest:
+            print(f"  {duration:.1f}s [{duration_status}] {label}")
 
     report_dir = os.path.join(ROOT, "temp")
     os.makedirs(report_dir, exist_ok=True)
@@ -144,12 +144,8 @@ def main():
         stream.write(f"PASS={counts['PASS']} FAIL={counts['FAIL']} "
                      f"INCOMPLETE={counts['INCOMPLETE']}\n")
         stream.write(f"elapsed_seconds={total_time:.1f}\n")
-        for (item_status, duration), label in zip(results, [
-                os.path.basename(p) for p in standalone] +
-                (["run_stage2_tests.py"] if args.mode in ("regression", "full") else []) +
-                (["run_tests.py --all --require-samples"] if args.mode == "full" else [])):
-            stream.write(f"{item_status}\t{duration:.3f}\t{label}\n")
-    print(f"Отчёт: {os.path.relpath(report, ROOT)}")
+        for label, item_status, duration in results:
+            stream.write(f"{item_status}\t{duration:.3f}\t{label}\n")    print(f"Отчёт: {os.path.relpath(report, ROOT)}")
     sys.exit(1 if status == "FAIL" else 2 if status == "INCOMPLETE" else 0)
 
 
