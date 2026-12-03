@@ -40,9 +40,9 @@ class UserMessageProtocolTests(unittest.TestCase):
 
     def test_recoverable_warning_emits_message_and_keeps_zero_exit(self):
         output = self.capture(
-            lambda: preflight._line(preflight._WARN, "проект",
-                                    "манифеста нет — проект появится позже"))
-        self.assertIn("[USER_MESSAGE] Описание проекта отсутствует.", output)
+            lambda: preflight._line(preflight._WARN, "grilling",
+                                    "optional component is not installed"))
+        self.assertIn("[USER_MESSAGE] Инструмент для дополнительной проверки полноты требований", output)
         self.assertEqual(preflight._final_exit_code(), 0)
 
     def test_only_final_renderer_outcome_is_reported(self):
