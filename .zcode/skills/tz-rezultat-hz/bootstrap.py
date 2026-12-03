@@ -1149,7 +1149,6 @@ def main():
             return 1
         print("[OK  ] %s" % detail)
         print("[WARN] %s" % msg)
-        emit_user_message("grilling_optional")
         print("[ДЕЙСТВИЕ] полный комплект: bootstrap --full")
         return 0
 
@@ -1166,7 +1165,6 @@ def main():
             if sev == "warn":
                 print("[OK  ] %s" % detail)
                 print("[WARN] %s" % msg)
-                emit_user_message("grilling_optional")
                 print("[ДЕЙСТВИЕ] полный комплект: bootstrap --full")
                 return 0
         print_plan()
@@ -1259,7 +1257,6 @@ def main():
             print("[WARN] установлено БЕЗ grilling (осознанный отказ) — "
                   "самопроверка Шага 2 недоступна, АНАЛИТИКА НЕПОЛНОЦЕННА; "
                   "это НЕ полноценная установка (штатный режим: --full)")
-            emit_user_message("grilling_optional")
         elif mode != "full":
             print("  grilling сохранён из прежнего рантайма — комплект полный")
         return 0
