@@ -26,7 +26,7 @@ def run(name, cond):
     print(f"[{'PASS' if cond else 'FAIL'}] {name}")
 
 
-SAMPLES = os.path.join(ROOT, "references", "business-tz")
+SAMPLES = os.path.join(ROOT, "references", "business")
 
 # Без образцов проверять нечего: отсутствие образцов — условие среды,
 # не регрессия → SKIP (exit 0), чтобы свежий клон оставался зелёным.

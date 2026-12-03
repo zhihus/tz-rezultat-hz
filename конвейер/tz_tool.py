@@ -9,14 +9,14 @@ tz_tool.py — единая точка входа конвейера (v4 §16).
     run       полный конвейер: extract → build → verify
 
 Использование (запуск из корня проекта; -o — полный путь к файлу результата):
-    python tz_tool.py extract --folder references/business-tz -o версии/версия-4/spec.json
+    python tz_tool.py extract --folder references/business -o версии/версия-4/spec.json
     python tz_tool.py build версии/версия-4/spec.json -o версии/версия-4/шаблон_ТЗ_1С.docx
     python tz_tool.py verify версии/версия-4/spec.json версии/версия-4/шаблон_ТЗ_1С.docx -o версии/версия-4/отчёт_проверки.md
-    python tz_tool.py run --folder references/business-tz -o версии/версия-4
+    python tz_tool.py run --folder references/business -o версии/версия-4
 
 Тот же вход используется для сборки one-file бинарника (Nuitka --onefile,
 см. build_binary.bat / build_binary.sh):
-    tz-tool.exe run --folder references/business-tz -o версии/версия-4
+    tz-tool.exe run --folder references/business -o версии/версия-4
 """
 import argparse
 import importlib

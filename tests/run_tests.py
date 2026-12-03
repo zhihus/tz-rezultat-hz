@@ -7,7 +7,7 @@ from datetime import datetime
 
 ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
 sys.path.insert(0, os.path.join(ROOT, "конвейер"))
-SAMPLES = os.path.join(ROOT, "references", "business-tz")
+SAMPLES = os.path.join(ROOT, "references", "business")
 
 sys.stdout.reconfigure(encoding="utf-8", errors="replace")
 

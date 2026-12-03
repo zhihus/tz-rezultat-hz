@@ -18,10 +18,11 @@ README.md, commit-rules.md) are in English.
   `bundle/` (bundled style layer).
 * `конвейер/` — flat mirror of the skill's `scripts/` for the quick
   start. Entry: `конвейер/README.md`. Main tool: `конвейер/tz_tool.py`.
-* `references/business-tz/`, `references/tech-tz/` — empty slots: drop
-  your own filled ТЗ DOCX here to run the pipeline and the golden
-  element checks (`tests/run_tests.py`); empty by default → the checks
-  SKIP. No sample document is shipped with the repository.
+* `references/business/`, `references/tech/` — empty slots: drop
+  your own filled ТЗ DOCX here to run the pipeline; `references/business/`
+  is the business-sample slot the golden element checks
+  (`tests/run_tests.py`) read; empty by default → the checks SKIP.
+  No sample document is shipped with the repository.
 * `docs/` — user-facing process mirror (`process-ru.md`, Russian);
   `docs/architecture/tz-rezultat-hz/` — the product's local architecture
   roadmap and audit reports (dev-only, never published; another product's
@@ -51,7 +52,7 @@ read automatically); this is only the outline:
 ## Build
 
 ```
-portable/python/python.exe конвейер/tz_tool.py run --folder references/business-tz -o итерации/итерация-N
+portable/python/python.exe конвейер/tz_tool.py run --folder references/business -o итерации/итерация-N
 ```
 
 All gate checks PASS — template accepted.
