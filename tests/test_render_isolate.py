@@ -64,6 +64,84 @@ except Exception as e:
     run("render-png-honest-fail", False)
     print("  Unexpected:", e)
 
+# 4. hang-процесс: ребёнок зависает → timeout ловит, вызывающий не висит
+import time
+import types
+
+_orig_sub = verify_template.subprocess
+
+
+class _SlowRunner:
+    def run(self, *a, **k):
+        raise subprocess.TimeoutExpired(cmd="fake", timeout=1)
+
+
+verify_template.subprocess = types.SimpleNamespace(run=_SlowRunner().run,
+                                                  TimeoutExpired=subprocess.TimeoutExpired,
+                                                  SubprocessError=subprocess.SubprocessError)
+try:
+    started = time.monotonic()
+    try:
+        verify_template.render_to_pdf(docx, os.path.join(work, "hang.pdf"))
+        run("hang-render-raises-not-hangs", False)
+    except RuntimeError as e:
+        elapsed = time.monotonic() - started
+        run("hang-render-raises-not-hangs", elapsed < 10
+            and ("Word COM" in str(e) or "LibreOffice" in str(e)))
+        print("  ->", str(e)[:200], f"({elapsed:.1f}s)")
+finally:
+    verify_template.subprocess = _orig_sub
+
+# 5. осиротевший PDF убирается после каждого неудачного рендера
+
+
+class _FailThatLeavesPdf:
+    def run(self, cmd, *a, **k):
+        pdf_abs = str(cmd[-1])
+        with open(pdf_abs, "wb") as f:
+            f.write(b"partial-orphan")
+        return types.SimpleNamespace(returncode=1, stderr=b"boom")
+
+
+verify_template.subprocess = types.SimpleNamespace(run=_FailThatLeavesPdf().run,
+                                                  TimeoutExpired=subprocess.TimeoutExpired,
+                                                  SubprocessError=subprocess.SubprocessError)
+try:
+    orphan_pdf = os.path.join(work, "orphan.pdf")
+    try:
+        verify_template.render_to_pdf(docx, orphan_pdf)
+        run("orphan-pdf-cleaned-up", False)
+    except RuntimeError as e:
+        run("orphan-pdf-cleaned-up", not os.path.exists(orphan_pdf))
+        print("  ->", str(e)[:200])
+finally:
+    verify_template.subprocess = _orig_sub
+
+# 6. обе рендереры провалились → в сообщении есть причины обоих (Word + LibreOffice)
+
+
+class _WordFails:
+    def run(self, cmd, *a, **k):
+        # Word-путь: ребёнок завершился ненулевым кодом со своей диагностикой
+        return types.SimpleNamespace(returncode=1, stderr=b"word-crash: access violation")
+
+
+verify_template.subprocess = types.SimpleNamespace(run=_WordFails().run,
+                                                  TimeoutExpired=subprocess.TimeoutExpired,
+                                                  SubprocessError=subprocess.SubprocessError)
+try:
+    try:
+        verify_template.render_to_pdf(docx, os.path.join(work, "both-fail.pdf"))
+        run("both-renderers-fail-reports-both", False)
+    except RuntimeError as e:
+        msg = str(e)
+        run("both-renderers-fail-reports-both",
+            "Word COM" in msg and "rc=1" in msg
+            and "access violation" in msg
+            and "LibreOffice" in msg)
+finally:
+    verify_template.subprocess = _orig_sub
+
 fails = [n for n, ok in results if not ok]
 print(f"ИТОГ: {'PASS' if not fails else 'FAIL'} ({len(results) - len(fails)}/{len(results)})")
 sys.exit(1 if fails else 0)
