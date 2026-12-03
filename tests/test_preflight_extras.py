@@ -71,13 +71,15 @@ with tempfile.TemporaryDirectory() as td:
     _, joined = captured(preflight.check_projects, td)
     run("projects-missing-yaml-warn", "манифеста нет" in joined)
 
-# 6. check_projects: битый манифест → [WARN]
+# 6. check_projects: битый манифест → [FAIL] (PF-13: критическая ошибка
+# конфигурации, не WARN — маскировать FAIL нельзя)
 with tempfile.TemporaryDirectory() as td:
     os.makedirs(os.path.join(td, "projects"), exist_ok=True)
     with open(os.path.join(td, "projects", "projects.yaml"), "w", encoding="utf-8") as f:
         f.write("projects:\n  : : [broken\n")
-    _, joined = captured(preflight.check_projects, td)
-    run("projects-broken-warn", "не читается" in joined)
+    names, joined = captured(preflight.check_projects, td)
+    fail_labels = [label for st, label, _ in names if st == "FAIL"]
+    run("projects-broken-fail", "не читается" in joined and fail_labels == ["проект"])
 
 fails = [n for n, ok in results if not ok]
 print(f"ИТОГ: {'PASS' if not fails else 'FAIL'} ({len(results) - len(fails)}/{len(results)})")

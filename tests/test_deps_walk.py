@@ -29,11 +29,35 @@ TMP = tempfile.mkdtemp(prefix="deps-walk-test-")
 TEMPLATE = os.path.join(SKILL, "references", "deps.template.ru.yaml")
 
 
+# соответствие записей шаблону (required/platforms из deps.template.ru.yaml):
+# тестовый файл считается валидным только при совпадении с шаблоном (PF-02)
+ROW_META = {
+    "unica MCP plugin": (True, ["win-x64", "linux-x64", "darwin-arm64"]),
+    "unica runtime (unica.exe)": (True, ["win-x64", "linux-x64", "darwin-arm64"]),
+    "v8project.yaml (work folder)": (True, ["win-x64", "linux-x64", "darwin-arm64"]),
+    "grilling": (True, None),
+    "tz-1c-style": (True, None),
+    "tz-rezultat-hz": (True, None),
+    "tz-rezultat-hz bootstrap (python runtime)": (True, None),
+    "pinned packages: python-docx, PyYAML, PyMuPDF, lxml, pywin32": (True, None),
+    "word COM": (False, ["win-x64"]),
+    "libreoffice": (False, None),
+    "powershell": (False, ["win-x64"]),
+    "wscript": (False, ["win-x64"]),
+}
+
+
 def mk_ready(rows, name="deps.yaml"):
     p = os.path.join(TMP, name)
     data = {}
     for section, rname, enabled in rows:
-        data.setdefault(section, []).append({"name": rname, "enabled": enabled})
+        required, platforms = ROW_META[rname]
+        entry = {"name": rname, "enabled": enabled}
+        if not required:
+            entry["required"] = False
+        if platforms:
+            entry["platforms"] = list(platforms)
+        data.setdefault(section, []).append(entry)
     with open(p, "w", encoding="utf-8") as f:
         f.write(safe_dump(data, allow_unicode=True, sort_keys=False, width=120))
     return p
@@ -90,7 +114,7 @@ ready = mk_ready([
 ])
 out = " ".join(preflight.check_deps(TMP, ready_path=ready, template_path=TEMPLATE))
 run("dispatch-order", calls == ["plugin", "runtime-cache", "v8project", "skill",
-                                "skill", "self", "py", "pinned", "word", "libre", "ps", "wscript"])
+                                "self", "py", "pinned", "word", "libre", "ps", "wscript"])
 run("no-skip-line", "[SKIP]" not in out)
 
 for fname, fv in orig.items():

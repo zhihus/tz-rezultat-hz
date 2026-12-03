@@ -1,18 +1,43 @@
 # Dependency Manifest
+# required: true — строка обязательна; enabled: false для неё запрещён
+#           (preflight выведет [FAIL]). Необязательная строка (enabled: false,
+#           или блок ошибок при нерабочем окружении) — warning, не блокер.
+# platforms: win-x64 / linux-x64 / darwin-arm64 — платформы, на которых
+#           строка применима; остальные платформы → NOT_APPLICABLE
+#           (не FAIL, не SKIP: строка не проверяется и не блокирует).
+# platforms отсутствует → применима на всех платформах.
 unica:
-  - unica MCP plugin
-  - unica runtime (unica.exe)
-  - v8project.yaml (work folder)
+  - name: unica MCP plugin
+    required: true
+    platforms: [win-x64, linux-x64, darwin-arm64]
+  - name: unica runtime (unica.exe)
+    required: true
+    platforms: [win-x64, linux-x64, darwin-arm64]
+  - name: v8project.yaml (work folder)
+    required: true
+    platforms: [win-x64, linux-x64, darwin-arm64]
 skills:
-  - grilling
-  - tz-1c-style
-  - tz-rezultat-hz
+  - name: grilling
+    required: true
+  - name: tz-1c-style
+    required: true
+  - name: tz-rezultat-hz
+    required: true
 runtime:
-  - tz-rezultat-hz bootstrap (python runtime)
-  - pinned packages: python-docx, PyYAML, PyMuPDF, lxml, pywin32
+  - name: tz-rezultat-hz bootstrap (python runtime)
+    required: true
+  - name: "pinned packages: python-docx, PyYAML, PyMuPDF, lxml, pywin32"
+    required: true
 rendering:
-  - word COM
-  - libreoffice
+  - name: word COM
+    required: false
+    platforms: [win-x64]
+  - name: libreoffice
+    required: false
 tools:
-  - powershell
-  - wscript
+  - name: powershell
+    required: false
+    platforms: [win-x64]
+  - name: wscript
+    required: false
+    platforms: [win-x64]

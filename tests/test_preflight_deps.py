@@ -29,11 +29,32 @@ TEMPLATE = os.path.join(SKILL_DIR, "references", "deps.template.ru.yaml")
 
 
 def mk_ready(root, rows):
-    """rows: [(section, name, enabled)] → готовый файл."""
+    """rows: [(section, name, enabled)] → готовый файл.
+
+    required/platforms копируются из шаблона (PF-02): синтетический файл должен
+    проходить ту же валидацию, что и настоящий.
+    """
+    from yaml import safe_load
+    with open(TEMPLATE, encoding="utf-8") as f:
+        tpl = safe_load(f)
+    tpl_meta = {}
+    for section, items in tpl.items():
+        for it in items or []:
+            if isinstance(it, dict):
+                tpl_meta[(section, str(it.get("name") or "").strip())] = it
+            elif isinstance(it, str):
+                tpl_meta[(section, it.strip())] = {"name": it.strip(), "required": True}
     p = os.path.join(root, "deps.yaml")
     data = {}
     for section, name, enabled in rows:
-        data.setdefault(section, []).append({"name": name, "enabled": enabled})
+        entry = {"name": name, "enabled": enabled}
+        meta = tpl_meta.get((section, name))
+        if meta is not None:
+            if meta.get("required", True) is False:
+                entry["required"] = False
+            if meta.get("platforms"):
+                entry["platforms"] = list(meta["platforms"])
+        data.setdefault(section, []).append(entry)
     with open(p, "w", encoding="utf-8") as f:
         f.write(safe_dump(data, allow_unicode=True, sort_keys=False, width=120))
     return p

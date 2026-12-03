@@ -102,7 +102,13 @@ def check_version_dir(vd, tz, name, rel):
 
 
 def check_project(proj, work):
+    """Проверяет раскладку одного проекта.
+
+    Возвращает True только при нуле [FAIL]; иначе False. [OK] печатается
+    ТОЛЬКО при нуле [FAIL] (PF-14) — раньше [OK] печатался всегда, даже
+    после накопленных FAIL."""
     name = os.path.basename(proj)
+    start = len(OUT)
     for d in sorted(ROOT_DIRS):
         os.makedirs(os.path.join(proj, d), exist_ok=True)
     # корень проекта: чужие записи → temp/<имя>/
@@ -132,7 +138,12 @@ def check_project(proj, work):
                 continue  # штатные записи уровня <КОД>
             else:
                 _line("WARN", name, f"версии/{code}/{sub} — не версия-N и не temp")
-    _line("OK", name, "раскладка проверена")
+    lines = OUT[start:]
+    bad = sum(1 for ln in lines if ln.startswith("[FAIL"))
+    if not bad:
+        _line("OK", name, "раскладка проверена")
+        return True
+    return False
 
 
 def main():

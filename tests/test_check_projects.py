@@ -73,7 +73,8 @@ run("no-manifest-warn", "WARN" in run_check(tmp))
 
 tmp = tempfile.mkdtemp(prefix="cp-bad-")
 manifest(tmp, "projects: [брeak\n  bad yaml: [")
-run("broken-yaml-warn", "WARN" in run_check(tmp))
+# PF-13: битый YAML — критическая ошибка конфигурации → [FAIL]
+run("broken-yaml-fail", "FAIL" in run_check(tmp) and "не читается" in run_check(tmp))
 
 tmp = tempfile.mkdtemp(prefix="cp-clutter-")
 manifest(tmp, """projects:

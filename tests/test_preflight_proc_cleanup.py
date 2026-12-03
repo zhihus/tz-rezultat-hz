@@ -125,13 +125,61 @@ run("bootstrap-kill-fallback", fake6.killed and fake6.terminated)
 import types
 
 
-def _fake_word_module(quit_raises):
+def _minimal_pdf():
+    """Валидный минимальный 1-страничный PDF (читается pymupdf)."""
+    import io as _io
+    NL = chr(10)
+    header = b"%PDF-1.4" + NL.encode()
+    stream = b"BT /F1 12 Tf 100 700 Td (preflight) Tj ET"
+    objs = [
+        b"<< /Type /Catalog /Pages 2 0 R >>",
+        b"<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
+        b"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Contents 4 0 R >>",
+        b"<< /Length %d >>" % len(stream) + NL.encode() + b"stream" + NL.encode() + stream + NL.encode() + b"endstream",
+    ]
+    out = _io.BytesIO()
+    out.write(header)
+    offsets = []
+    for i, body in enumerate(objs, start=1):
+        offsets.append(out.tell())
+        out.write((str(i) + " 0 obj" + NL).encode() + body + NL.encode() + b"endobj" + NL.encode())
+    xref_pos = out.tell()
+    n = len(objs) + 1
+    out.write(("xref" + NL + "0 " + str(n) + NL).encode())
+    out.write(b"0000000000 65535 f " + NL.encode())
+    for off in offsets:
+        out.write(("%010d 00000 n " % off + NL).encode())
+    out.write(("trailer" + NL + "<< /Size " + str(n) + " /Root 1 0 R >>" + NL).encode())
+    out.write(("startxref" + NL + str(xref_pos) + NL + "%%EOF").encode())
+    return out.getvalue()
+
+
+def _fake_word_module(quit_raises, render_ok=True):
     m = types.ModuleType("win32com")
     c = types.ModuleType("win32com.client")
+
+    class FakeDoc:
+        def ExportAsFixedFormat(self, pdf, fmt=None):
+            if not render_ok:
+                raise RuntimeError("export boom")
+            with open(pdf, "wb") as f:
+                f.write(_minimal_pdf())
+
+        def Close(self, save=None):
+            pass
+
+    class FakeDocuments:
+        def Open(self, path):
+            return FakeDoc()
+
     class FakeWord:
+        def __init__(self):
+            self.Documents = FakeDocuments()
+
         def Quit(self):
             if quit_raises:
                 raise RuntimeError("quit boom")
+
     c.DispatchEx = lambda name: FakeWord()
     m.client = c
     return m, c
@@ -151,8 +199,8 @@ with tempfile.TemporaryDirectory() as td:
     joined_wq = " ".join(buf_lines)
     run("word-quit-failure-no-ok", "[OK  ]" not in joined_wq)
 
-    # success case: DispatchEx OK + Quit OK → OK
-    wm2, wc2 = _fake_word_module(False)
+    # success case: DispatchEx OK + Quit OK + рендер → OK
+    wm2, wc2 = _fake_word_module(False, render_ok=True)
     buf2 = []
     _pf._line = lambda *a, **k: buf2.append("[%s] %s" % (a[0], a[1])) or "x"
     try:
@@ -162,6 +210,18 @@ with tempfile.TemporaryDirectory() as td:
         _pf._line = orig_line
     joined_ok = " ".join(buf2)
     run("word-ok", "[OK  ] Word COM" in joined_ok)
+
+    # render failure: ExportAsFixedFormat падает → НЕ OK
+    wm3, wc3 = _fake_word_module(False, render_ok=False)
+    buf3 = []
+    _pf._line = lambda *a, **k: buf3.append("[%s] %s" % (a[0], a[1])) or "x"
+    try:
+        with mock.patch.dict(sys.modules, {"win32com": wm3, "win32com.client": wc3}):
+            _pf.check_word_com(td)
+    finally:
+        _pf._line = orig_line
+    joined_rf = " ".join(buf3)
+    run("word-render-failure-no-ok", "[OK  ]" not in joined_rf)
 
 fails = [n for n, ok in results if not ok]
 print(f"ИТОГ: {'PASS' if not fails else 'FAIL'} ({len(results) - len(fails)}/{len(results)})")
