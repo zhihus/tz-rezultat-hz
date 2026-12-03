@@ -1269,6 +1269,9 @@ def main():
 
 if __name__ == "__main__":
     exit_code = main()
-    if exit_code not in (0, 4) and not has_emitted_blocking_user_message():
+    # --check is a preliminary probe used by bootstrap.ps1/.sh; a failure
+    # tells the wrapper to offer/rebuild the runtime, so it is not user-facing.
+    if ("--check" not in sys.argv and exit_code not in (0, 4)
+            and not has_emitted_blocking_user_message()):
         emit_user_message("runtime_install_failed")
     sys.exit(exit_code)
