@@ -1134,7 +1134,8 @@ def main():
         ok, detail = check_active(root)
         if not ok:
             print("[FAIL] runtime: %s" % detail)
-            emit_user_message("python_runtime")
+            # This --check is called by bootstrap.ps1/.sh before an automatic rebuild.
+            # Do not announce a final failure when the wrapper will repair it.
             return 1
         sev, msg = grilling_verdict(root, m)
         if sev == "ok":
