@@ -109,13 +109,13 @@ def _user_message_for(status, name, detail):
     if n == "рендер":
         return "renderers_unavailable"
     if n == "образцы" and status in (_FAIL, _SKIP, _INCOMPLETE):
-        return "samples_missing"
+        return "sample_layout_error"
     if n == "проект":
         if status == _WARN and ("манифеста нет" in d or "манифест пуст" in d):
             return "project_manifest_missing"
         if status in (_FAIL, _SKIP, _INCOMPLETE):
             return "project_manifest_invalid"
-    if n == "settings" and status == _WARN:
+    if n == "settings" and status == _WARN and "не читается" in d:
         return "settings_unavailable"
     if n == "deps":
         if "неизвестная запись" in d or "не задана в шаблоне" in d:
@@ -1054,7 +1054,10 @@ def _check_renderer_verdict():
     word_ok = _word_status(statuses.get("word com", []))
     lo_ok = _word_status(statuses.get("libreoffice", []))
     if word_ok or lo_ok:
-        if not word_ok:
+        word_was_checked = any(
+            str(s).strip() != _NOT_APPLICABLE
+            for s in statuses.get("word com", []))
+        if not word_ok and word_was_checked:
             emit_user_message("word_unavailable")
         if not lo_ok:
             emit_user_message("libreoffice_unavailable")
