@@ -115,11 +115,8 @@ def _user_message_for(status, name, detail, required=None):
         return "project_layout_invalid"
     if n == "образцы" and status in (_FAIL, _SKIP, _INCOMPLETE):
         return "sample_layout_error"
-    if n == "проект":
-        if status == _WARN and ("манифеста нет" in d or "манифест пуст" in d):
-            return "project_manifest_missing"
-        if status in (_FAIL, _SKIP, _INCOMPLETE):
-            return "project_manifest_invalid"
+    if n == "проект" and status in (_FAIL, _SKIP, _INCOMPLETE):
+        return "project_manifest_invalid"
     if n == "settings" and status == _WARN and "не читается" in d:
         return "settings_unavailable"
     if n == "deps":
