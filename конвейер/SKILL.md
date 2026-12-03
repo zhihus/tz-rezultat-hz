@@ -69,7 +69,7 @@ After choosing a project, never leave its folder; don't read foreign projects/sa
 
 ## Сообщения в чат (error-messages-catalog)
 
-User-facing failure/warning messages come ONLY from the catalog — never reworded, never rewritten in the agent's own phrasing. The catalog is the source of truth: `openspec/changes/error-messages-catalog/catalog.md` (30 cases, one message per case). Read the message by situation number and pass it verbatim.
+User-facing failure/warning messages come ONLY from the catalog — never reworded, never rewritten in the agent's own phrasing. The catalog is the source of truth: `references/error-messages-catalog.ru.md` (30 cases, one message per case). Read the message by situation number and pass it verbatim.
 
 Rules:
 - Messages MUST NOT contain internal file/mechanism names (no `deps.yaml`, `preflight.py`, `Unica` internals, etc.) and MUST NOT give user instructions («запустите», «проверьте», «установите», …). What happened → understandable cause → consequence.
