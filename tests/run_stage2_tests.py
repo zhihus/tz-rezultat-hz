@@ -354,7 +354,7 @@ def _render(md_name, md_text, extra_args=()):
          "-o", out, *extra_args],
         cwd=SCRIPTS, capture_output=True)
     log = (r.stdout + r.stderr).decode("utf-8", "replace")
-    m = re.search(r"DOCX -> (.+)", log)
+    m = re.search(r"DOCX -> (.+?\.docx)", log)
     actual = m.group(1).strip() if m else out
     if r.returncode != 0 or not os.path.exists(actual):
         raise RuntimeError("render_md упал: " + log[-500:])
