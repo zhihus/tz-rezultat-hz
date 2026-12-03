@@ -35,6 +35,7 @@ import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from lint_draft import _config_lookup, _KIND_DIRS  # единая правда по выгрузке
+from user_messages import emit_user_message
 
 _CLASSES = ("ANSWERABLE", "USER-ONLY", "DIVERGENT", "ORG")
 _CLASS_RE = re.compile(r"\[(" + "|".join(_CLASSES) + r")\]", re.IGNORECASE)
@@ -191,9 +192,12 @@ def main():
           f"(ANSWERABLE: {counts['ANSWERABLE']}, USER-ONLY: {counts['USER-ONLY']}, "
           f"DIVERGENT: {counts['DIVERGENT']}, ORG: {counts['ORG']})")
     if problems:
+        emit_user_message("questions_invalid")
         print("[ИТОГ] журнал вопросов не чист → выполнить предписания; гейт §6 "
               "не проходится, пока check_questions не вернёт код 0.")
         sys.exit(1)
+    if warnings:
+        emit_user_message("questions_warning")
     print("[ИТОГ] журнал вопросов чист → гейт §6 разрешён.")
     # process-flow: шаг 2 закрыт записью гейта в прогресс.json (не моделью)
     from tz_common import record_progress
