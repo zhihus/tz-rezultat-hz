@@ -4,21 +4,52 @@
 # Файлы-замки Office (Word/Excel/PowerPoint)
 ~$*
 
-# Установленный рантайм скилла — восстанавливается bootstrap.ps1/.sh|py
-.zcode/skills/tz-rezultat-hz/runtime/
-.zcode/skills/tz-rezultat-hz/portable/
+# Портативный Python (~160 МБ) — восстанавливается portable/setup_portable.bat|sh
 portable/python/
+.zcode/skills/tz-rezultat-hz/portable/
+
+# Версионный рантайм (Bootstrap) — восстанавливается bootstrap.ps1/.sh|py
+.zcode/skills/tz-rezultat-hz/runtime/
 
 # Python-кэш
 __pycache__/
 
-# Локальная интеграция с Manifest/Todoing — не публиковать
-.manifest/
-.todoing/
-
 # Логи
 *.log
 
-# Сторонние компоненты не распространяются в этом репозитории: format-agent
-# и grilling Bootstrap скачивает в runtime/ из upstream по пиннутым коммитам
+# Планы сессий агента
+.zcode/plans/
+
+# Временные артефакты Playwright MCP (логи, снапшоты страниц)
+.playwright-mcp/
+
+# Непродуктовые артефакты публикации (только корень репозитория;
+# шаблоны заякорены, чтобы не задеть references/ внутри скилла)
+/archive/
+/dev-runs/
+/tests/results/
+/презентации/
+/итерации/
+# Образцы не публикуются (ни реальные, ни синтетические) — решение владельца
+/examples/
+
+# Презентации не входят в продукт
+*.pptx
+# Исходники презентации: скриншоты заказчика (материал слайдов) —
+# не публикуются; папка остаётся на месте, но не коммитится
+/скриншоты-презентации/
+
+# Чужие скиллы и команды (не продукт; лежат локально, не публикуются).
+# Продукт — только .zcode/skills/tz-rezultat-hz/.
+.zcode/commands/
+.zcode/skills/docx-template/
+.zcode/skills/format-agent-skill/
+.zcode/skills/openspec-*/
+.zcode/skills/perfectly-replicate-writing-skills-ru/
+.zcode/skills/tz-1c-style/
 .zcode/skills/tz-rezultat-hz/bundle/format-agent-skill/
+.zcode/skills/tz-rezultat-hz/bundle/grilling/
+
+# Локальная интеграция с Manifest/Todoing — не публиковать
+.manifest/
+.todoing/

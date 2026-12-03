@@ -25,10 +25,13 @@ import sys
 
 KOOD_RE = re.compile(r"^(?:Приложение к ТЗ |.+?_ТЗ_)(.+?)_V(\d+)")
 KITCHEN = {"draft.md", "figs.json", "obj-map.json", "plan.json", "plan.md",
-           "spec.json", "miniprofiles.md", "oneshots",
+           "spec.json", "spec_synonyms.json", "miniprofiles.md", "oneshots",
            "шаблон_ТЗ_1С.docx",  # Б10-5.4: шаблон живёт в кухне версии
            "overrides.json",     # Б9: решения рядом со spec.json
            "исследование.md"}    # методология аналитика: фаза исследования Шага 2
+# Б-T3b: spec_synonyms.json лежит рядом со spec.json; описание доработки —
+# файл версии-1 (T3/T3a), оба не итог, а штатные кухонные файлы.
+KITCHEN_RE = re.compile(r"^описание_доработки.*\.md$", re.IGNORECASE)
 ROOT_DIRS = {"references", "profiles", "версии", "тз"}
 OUT = []
 
@@ -85,7 +88,7 @@ def check_version_dir(vd, tz, name, rel):
                  for m in [KOOD_RE.match(f)] if m] or [0])
     for f in os.listdir(vd):
         p = os.path.join(vd, f)
-        if f in KITCHEN or f == "temp" or os.path.isdir(p):
+        if f in KITCHEN or KITCHEN_RE.match(f) or f == "temp" or os.path.isdir(p):
             continue
         m = KOOD_RE.match(f)
         if m and f.lower().endswith(".docx"):
@@ -99,7 +102,13 @@ def check_version_dir(vd, tz, name, rel):
 
 
 def check_project(proj, work):
+    """Проверяет раскладку одного проекта.
+
+    Возвращает True только при нуле [FAIL]; иначе False. [OK] печатается
+    ТОЛЬКО при нуле [FAIL] (PF-14) — раньше [OK] печатался всегда, даже
+    после накопленных FAIL."""
     name = os.path.basename(proj)
+    start = len(OUT)
     for d in sorted(ROOT_DIRS):
         os.makedirs(os.path.join(proj, d), exist_ok=True)
     # корень проекта: чужие записи → temp/<имя>/
@@ -129,7 +138,12 @@ def check_project(proj, work):
                 continue  # штатные записи уровня <КОД>
             else:
                 _line("WARN", name, f"версии/{code}/{sub} — не версия-N и не temp")
-    _line("OK", name, "раскладка проверена")
+    lines = OUT[start:]
+    bad = sum(1 for ln in lines if ln.startswith("[FAIL"))
+    if not bad:
+        _line("OK", name, "раскладка проверена")
+        return True
+    return False
 
 
 def main():

@@ -33,6 +33,10 @@ param(
     [switch]$NoGrilling
 )
 $ErrorActionPreference = "Stop"
+trap {
+    Write-Output "[USER_MESSAGE] Не удалось получить необходимые для работы файлы: загрузка или проверка завершилась ошибкой. Работа остановится."
+    exit 1
+}
 try { [Console]::OutputEncoding = [System.Text.Encoding]::UTF8 } catch { }
 
 # --- пины (должны совпадать с bootstrap.py) ---

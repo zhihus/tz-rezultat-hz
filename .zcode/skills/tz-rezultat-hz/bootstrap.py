@@ -91,6 +91,7 @@ _SCRIPTS_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)),
 if _SCRIPTS_DIR not in sys.path:
     sys.path.insert(0, _SCRIPTS_DIR)
 from tz_common import required_imports_probe  # noqa: E402
+from user_messages import emit_user_message, has_emitted_blocking_user_message  # noqa: E402
 
 # ---------------------------------------------------------------------------
 # ПИНЫ ВНЕШНИХ КОМПОНЕНТОВ (фиксированы в исходниках — источник подлинности).
@@ -1110,6 +1111,7 @@ def main():
     # (та пишет пробный файл), до мытья каталогов, загрузок и манифеста.
     if target not in _SUPPORTED_TARGETS:
         print("[НЕ ПОДДЕРЖИВАЕТСЯ] %s" % _PLATFORM_NOTICE)
+        emit_user_message("platform_unsupported")
         print("[FAIL] платформа: %s/%s (таргет %s; поддерживается: %s)"
               % (platform.system(), platform.machine(), target or "нет",
                  ", ".join(_SUPPORTED_TARGETS)))
@@ -1132,6 +1134,8 @@ def main():
         ok, detail = check_active(root)
         if not ok:
             print("[FAIL] runtime: %s" % detail)
+            # This --check is called by bootstrap.ps1/.sh before an automatic rebuild.
+            # Do not announce a final failure when the wrapper will repair it.
             return 1
         sev, msg = grilling_verdict(root, m)
         if sev == "ok":
@@ -1139,6 +1143,7 @@ def main():
             return 0
         if sev == "fail":
             print("[FAIL] grilling: %s" % msg)
+            # The wrapper will rebuild the runtime after this preliminary check.
             print("[ДЕЙСТВИЕ] восстановить компонент полного комплекта: "
                   "bootstrap --full")
             return 1
@@ -1171,6 +1176,7 @@ def main():
     ok, reason = acquire_lock(root)
     if not ok:
         print("[FAIL] %s" % reason)
+        emit_user_message("bootstrap_lock_failed")
         code = 2 if reason.startswith("busy") else 3
         return code
     try:
@@ -1193,6 +1199,7 @@ def main():
                                      assume_python=args.assume_python, mode=mode)
         if not ok:
             print("[FAIL] %s" % detail)
+            emit_user_message("component_download")
             print("[ОСТАНОВ] установка комплекта прервана — действующий рантайм "
                   "не изменён, манифест не записан; устраните причину и повторите")
             return 1
@@ -1201,6 +1208,7 @@ def main():
         if not ok:
             _quarantine(root, bdir, os.path.join(root, PY_DIRNAME))
             print("[FAIL] кандидат не прошёл валидацию: %s" % vdetail)
+            emit_user_message("component_download")
             print("[ОСТАНОВ] действующий рантайм не изменён (манифест прежний)")
             return 1
         # Полный комплект без установленного grilling записан быть не может.
@@ -1208,6 +1216,7 @@ def main():
         if mode == "full" and not gr_ok:
             _quarantine(root, bdir, os.path.join(root, PY_DIRNAME))
             print("[FAIL] установка заявлена полной, но grilling не установлен")
+            emit_user_message("grilling_missing")
             print("[ОСТАНОВ] действующий рантайм не изменён, манифест не записан")
             return 1
         # Замещение рабочего каталога (Windows и Linux): только после
@@ -1218,6 +1227,7 @@ def main():
             prev = _swap_candidate(root, target, mode)
         except Exception as e:
             print("[FAIL] не удалось заместить рабочий каталог: %s" % str(e)[:160])
+            emit_user_message("runtime_install_failed")
             print("[ОСТАНОВ] манифест прежний — повторите запуск")
             return 1
         if prev:
@@ -1255,4 +1265,10 @@ def main():
 
 
 if __name__ == "__main__":
-    sys.exit(main())
+    exit_code = main()
+    # --check is a preliminary probe used by bootstrap.ps1/.sh; a failure
+    # tells the wrapper to offer/rebuild the runtime, so it is not user-facing.
+    if ("--check" not in sys.argv and exit_code not in (0, 4)
+            and not has_emitted_blocking_user_message()):
+        emit_user_message("runtime_install_failed")
+    sys.exit(exit_code)

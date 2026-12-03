@@ -28,6 +28,7 @@
 # читать bootstrap.py.
 # ============================================================
 set -euo pipefail
+trap 'printf "%s\\n" "[USER_MESSAGE] Не удалось получить необходимые для работы файлы: загрузка или проверка завершилась ошибкой. Работа остановится."' ERR
 
 # --- платформенный предохранитель ---
 # Только Linux: на Windows (Git Bash/MSYS/Cygwin) Linux-архив даёт
@@ -37,6 +38,7 @@ case "$(uname -s)" in
     *)
         echo "[FAIL] bootstrap.sh — только Linux (обнаружено: $(uname -s))." >&2
         echo "       На Windows запустите bootstrap.ps1." >&2
+        echo "[USER_MESSAGE] Эта рабочая среда не поддерживается. Подготовка документа остановлена."
         exit 1 ;;
 esac
 
@@ -47,7 +49,7 @@ for arg in "$@"; do
         --plan)        PLAN=1 ;;
         --full)        MODE="--full" ;;
         --no-grilling) MODE="--no-grilling" ;;
-        *) echo "[FAIL] неизвестный аргумент: $arg (см. --help в шапке)" >&2; exit 1 ;;
+        *) echo "[FAIL] неизвестный аргумент: $arg (см. --help в шапке)" >&2; echo "[USER_MESSAGE] Не удалось выполнить подготовку рабочей среды из-за неверных параметров запуска. Работа остановится."; exit 1 ;;
     esac
 done
 
@@ -124,6 +126,7 @@ fi
 got="$(sha256sum "$ARC" | awk '{print $1}')"
 if [ "$got" != "$SHA256" ]; then
     echo "[FAIL] SHA-256 не совпадает: получен $got, пин $SHA256" >&2
+    echo "[USER_MESSAGE] Не удалось получить необходимые для работы файлы: загруженный файл повреждён. Работа остановится."
     exit 1
 fi
 echo "  SHA-256 сверен с пином"
@@ -153,4 +156,8 @@ echo "  изоляция (venv, кандидат): ${BUILD_DIR}/venv/bin/python3
 # собирает в кандидате, валидирует и ТОЛЬКО после этого замещает рабочий
 # каталог (прежний — в .staging/previous-*), ремонтируя venv после переноса.
 # Провал оставляет действующий рантайм и манифест без изменений.
+set +e
 "${BUILD_DIR}/venv/bin/python3" "$BOOTSTRAP_PY" --root "$RUNTIME_ROOT" --assume-python "$MODE"
+PYTHON_STATUS=$?
+set -e
+exit "$PYTHON_STATUS"

@@ -15,6 +15,9 @@ import argparse
 import os
 import sys
 
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from user_messages import emit_user_message
+
 _MARKERS = ("v8project.yaml", "v8project.local.yaml")
 
 
@@ -29,6 +32,7 @@ def _require_yaml(where):
     except ImportError:
         print("[FAIL] PyYAML не установлен — обязательная зависимость "
               "конвейера (%s)." % where)
+        emit_user_message("find_config_failed")
         print("[ДЕЙСТВИЕ] агент: запустите Bootstrap --rebuild")
         sys.exit(1)
 
@@ -138,8 +142,9 @@ def _print_restart(harness):
     print("[ПЕРЕЗАПУСК СЕССИИ ОБЯЗАТЕЛЕН] v8project.yaml создан/обновлён "
           "в ЭТОЙ сессии — MCP-сервер Юники подключается только на старте "
           "сессии; инструменты unica.* в текущей сессии не появятся.")
-    print("Чтобы продолжить составление ТЗ, перезапустите %s."
-          % _HARNESS_NAME.get(harness, harness))
+    emit_user_message(
+        "unica_restart_required",
+        harness=_HARNESS_NAME.get(harness, harness))
 
 
 def find(path, max_depth):
@@ -226,6 +231,11 @@ def _persist(work, name, hits):
               "путь не записан.")
 
 
+EXIT_OK = 0
+EXIT_DEPS_MISSING = 1   # PyYAML отсутствует (обязательная зависимость)
+EXIT_PATH_INVALID = 2   # путь не существует / поиск не удался / исключение
+
+
 def main():
     if hasattr(sys.stdout, "reconfigure"):
         sys.stdout.reconfigure(encoding="utf-8", errors="replace")
@@ -243,11 +253,26 @@ def main():
                     help="имя харнесса для сообщения о перезапуске (код 42)")
     args = ap.parse_args()
 
+    try:
+        _main_impl(args)
+    except SystemExit:
+        raise
+    except Exception as e:
+        print("[ИТОГ] поиск связки не удался: %s" % str(e)[:200])
+        emit_user_message("find_config_failed")
+        sys.exit(EXIT_PATH_INVALID)
+
+
+def _main_impl(args):
+    # PF-07 контракт кодов возврата:
+    #  0 — связка найдена (или её нет, но путь валиден);
+    #  1 — PyYAML отсутствует (_require_yaml);
+    #  2 — путь не существует / поиск не удался;
+    # 42 — v8project.yaml создан/обновлён (перезапуск сессии).
     if not os.path.isdir(args.path):
         print(f"[ИТОГ] папка не существует: {args.path}")
-        print("[ОТЧЁТ ПОЛЬЗОВАТЕЛЮ] путь не существует — уточнить у пользователя другой путь "
-              "(переформулировать, не повторять тот же вопрос).")
-        return
+        emit_user_message("workdir_missing")
+        sys.exit(EXIT_PATH_INVALID)
 
     hits = find(args.path, args.max_depth)
     for h in hits[:20]:
@@ -262,10 +287,10 @@ def main():
         if status in ("created", "updated"):
             _print_restart(args.harness)
             sys.exit(EXIT_RESTART)
-    else:
-        print("[ОТЧЁТ ПОЛЬЗОВАТЕЛЮ] в <%s> связки 1С нет — работаю по описанию доработки, "
-              "с пометками «уточнить по конфигурации»." % args.path)
-        print("[ИТОГ] другой путь — ТОЛЬКО если пользователь сам предложит (E-38: не переспрашивать).")
+        sys.exit(EXIT_OK)
+    emit_user_message("config_link_missing")
+    print("[ИТОГ] другой путь — ТОЛЬКО если пользователь сам предложит (E-38: не переспрашивать).")
+    sys.exit(EXIT_OK)
 
 
 if __name__ == "__main__":

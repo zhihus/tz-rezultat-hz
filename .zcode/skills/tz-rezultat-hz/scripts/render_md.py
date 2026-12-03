@@ -81,10 +81,11 @@ def _match_table(columns, spec_tables):
     подписей таблиц не существует вовсе: неизвестная таблица НЕ
     получает плейсхолдер «Таблица - [НОМЕР]» (гейт «Плейсхолдеры
     заполнены» ловил вечный FAIL на одно-образцовых проектах)."""
-    if not spec_tables:
+    captioned = [st for st in spec_tables if st.get("has_caption")]
+    if not captioned:
         return False
     tokens = _norm_tokens(columns)
-    for st in spec_tables:
+    for st in captioned:
         if len(st.get("columns", [])) != len(columns):
             continue
         st_tokens = _norm_tokens(st.get("columns", []))
