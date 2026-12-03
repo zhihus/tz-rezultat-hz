@@ -4,6 +4,8 @@ import io
 import os
 import sys
 import unittest
+from types import SimpleNamespace
+from unittest import mock
 
 SCRIPTS = os.path.abspath(os.path.join(
     os.path.dirname(__file__), "..", ".zcode", "skills",
@@ -68,6 +70,29 @@ class UserMessageProtocolTests(unittest.TestCase):
         output = self.capture(preflight._check_renderer_verdict)
         self.assertNotIn("[USER_MESSAGE]", output)
         self.assertEqual(preflight._final_exit_code(), 0)
+
+    def test_forwarded_child_blocker_is_not_duplicated(self):
+        child = SimpleNamespace(
+            stdout="[USER_MESSAGE] Дочернее сообщение",
+            stderr="",
+            returncode=1)
+        with mock.patch("preflight.subprocess.run", return_value=child):
+            output = self.capture(lambda: preflight._main_body(
+                SimpleNamespace(work=os.getcwd(), harness="zcode")))
+        self.assertEqual(output.count("[USER_MESSAGE]"), 1)
+        self.assertTrue(preflight._CHILD_BLOCKING_MESSAGE_FORWARDED)
+        self.assertFalse(user_messages.has_emitted_blocking_user_message())
+        self.assertEqual(preflight._final_exit_code(), 1)
+
+    def test_parent_emits_fallback_when_child_has_no_message(self):
+        child = SimpleNamespace(stdout="[FAIL] no details", stderr="", returncode=1)
+        with mock.patch("preflight.subprocess.run", return_value=child):
+            output = self.capture(lambda: preflight._main_body(
+                SimpleNamespace(work=os.getcwd(), harness="zcode")))
+        self.assertEqual(output.count("[USER_MESSAGE]"), 1)
+        self.assertFalse(preflight._CHILD_BLOCKING_MESSAGE_FORWARDED)
+        self.assertTrue(user_messages.has_emitted_blocking_user_message())
+        self.assertEqual(preflight._final_exit_code(), 1)
 
     def test_new_project_without_manifest_is_silent(self):
         output = self.capture(
