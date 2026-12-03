@@ -61,16 +61,23 @@ class UserMessageProtocolTests(unittest.TestCase):
         self.assertNotIn("Не удалось собрать документ", output)
         self.assertEqual(preflight._final_exit_code(), 0)
 
+    def test_not_applicable_word_does_not_report_word_failure(self):
+        preflight._register(preflight._NOT_APPLICABLE, "word com", required=False)
+        preflight._register(preflight._OK, "libreoffice", required=False)
+        output = self.capture(preflight._check_renderer_verdict)
+        self.assertNotIn("[USER_MESSAGE]", output)
+        self.assertEqual(preflight._final_exit_code(), 0)
+
     def test_message_registry_is_single_line_and_formattable(self):
         for key, template in user_messages._MESSAGES.items():
             with self.subTest(key=key):
-                self.assertNotIn("\\n", template)
-                self.assertNotIn("\\r", template)
+                self.assertNotIn("\n", template)
+                self.assertNotIn("\r", template)
                 values = {"name": "component"}
                 rendered = template.format(**values)
                 self.assertTrue(rendered)
-                self.assertNotIn("\\n", rendered)
-                self.assertNotIn("\\r", rendered)
+                self.assertNotIn("\n", rendered)
+                self.assertNotIn("\r", rendered)
 
     def test_same_message_is_emitted_once(self):
         output = self.capture(lambda: (
