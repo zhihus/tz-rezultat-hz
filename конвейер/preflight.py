@@ -45,6 +45,7 @@ def _ensure_skill_path():
 
 _ensure_skill_path()
 from tz_common import required_imports_probe  # noqa: E402
+from user_messages import emit_user_message  # noqa: E402
 
 # Печать → кодовая страница консоли: «→»/«…» и кириллица могут падать в
 # cp1251/cp866 и превращаться в ложные FAIL/exception после успешного
@@ -81,10 +82,74 @@ def _register(status, name, required=None):
     _RESULTS.append({"status": status, "name": name, "required": required})
 
 
-def _line(status, name, detail="", required=None):
+def _user_message_for(status, name, detail):
+    """Точное соответствие диагностического результата готовому сообщению."""
+    if status not in (_FAIL, _WARN, _SKIP, _INCOMPLETE):
+        return None
+    n, d = (name or "").lower(), (detail or "").lower()
+    if n == "runtime" or n == "pinned packages":
+        return "python_runtime"
+    if n == "format-agent":
+        return "format_agent_unavailable"
+    if n == "grilling":
+        return "grilling_missing" if status != _WARN else "grilling_optional"
+    if n == "skills":
+        if "tz-1c-style" in d:
+            return "style_missing"
+        if "tz-rezultat-hz" in d:
+            return "skill_missing"
+    if n == "рабочая папка":
+        return "workdir_missing" if "не существует" in d else "workdir_not_writable"
+    if n == "powershell":
+        return "powershell_unavailable"
+    if n == "wscript":
+        return "wscript_unavailable"
+    if n == "find_config":
+        return "find_config_failed"
+    if n == "рендер":
+        return "renderers_unavailable"
+    if n == "проект":
+        if status == _WARN and ("манифеста нет" in d or "манифест пуст" in d):
+            return "project_manifest_missing"
+        if status in (_FAIL, _SKIP, _INCOMPLETE):
+            return "project_manifest_invalid"
+    if n == "settings" and status == _WARN:
+        return "settings_unavailable"
+    if n == "deps":
+        if "неизвестная запись" in d or "не задана в шаблоне" in d:
+            return "deps_unknown_component"
+        if "строка" in d and ("невер" in d or "некоррект" in d):
+            return "deps_row_invalid"
+        if "не читается" in d or "отсутствует" in d:
+            return "deps_list_missing"
+    if n == "unica link":
+        return "unica_missing"
+    if n in ("unica plugin", "unica bootstrap"):
+        if "runtime-manifest" in d or ".mcp.json" in d:
+            return "unica_manifest_missing"
+        return "unica_runtime_missing"
+    if n == "unica":
+        return "unica_missing"
+    if n == "unica runtime":
+        return "unica_runtime_incomplete" if status in (_FAIL, _INCOMPLETE) else "unica_update_unavailable"
+    if n == "unica handshake":
+        return "unica_not_responding"
+    if n == "unica session":
+        return "unica_restart_required"
+    if n == "unica v8project":
+        return "v8project_invalid"
+    if n == "preflight":
+        return "preflight_unexpected"
+    return None
+
+
+def _line(status, name, detail="", required=None, user_message=None):
     line = f"[{status}] {name}: {detail}" if detail else f"[{status}] {name}"
     print(line)
     _register(status, name, required)
+    message_key = user_message or _user_message_for(status, name, detail)
+    if message_key:
+        emit_user_message(message_key)
     return line
 
 
@@ -985,9 +1050,14 @@ def _check_renderer_verdict():
     word_ok = _word_status(statuses.get("word com", []))
     lo_ok = _word_status(statuses.get("libreoffice", []))
     if word_ok or lo_ok:
+        if not word_ok:
+            emit_user_message("word_unavailable")
+        if not lo_ok:
+            emit_user_message("libreoffice_unavailable")
         return
     _line(_FAIL, "рендер",
-          "ни один рендер не работает: Word COM и LibreOffice отсутствуют/не рендерят")
+          "ни один рендер не работает: Word COM и LibreOffice отсутствуют/не рендерят",
+          user_message="renderers_unavailable")
     _line("ДЕЙСТВИЕ", "",
           "агент: установить/исправить Word COM (Windows) или LibreOffice — до запуска шагов конвейера")
 
