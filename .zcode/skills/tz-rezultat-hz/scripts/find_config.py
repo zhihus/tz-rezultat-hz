@@ -15,6 +15,9 @@ import argparse
 import os
 import sys
 
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from user_messages import emit_user_message
+
 _MARKERS = ("v8project.yaml", "v8project.local.yaml")
 
 
@@ -29,6 +32,7 @@ def _require_yaml(where):
     except ImportError:
         print("[FAIL] PyYAML не установлен — обязательная зависимость "
               "конвейера (%s)." % where)
+        emit_user_message("find_config_failed")
         print("[ДЕЙСТВИЕ] агент: запустите Bootstrap --rebuild")
         sys.exit(1)
 
@@ -254,6 +258,7 @@ def main():
         raise
     except Exception as e:
         print("[ИТОГ] поиск связки не удался: %s" % str(e)[:200])
+        emit_user_message("find_config_failed")
         sys.exit(EXIT_PATH_INVALID)
 
 
@@ -265,8 +270,7 @@ def _main_impl(args):
     # 42 — v8project.yaml создан/обновлён (перезапуск сессии).
     if not os.path.isdir(args.path):
         print(f"[ИТОГ] папка не существует: {args.path}")
-        print("[ОТЧЁТ ПОЛЬЗОВАТЕЛЮ] путь не существует — уточнить у пользователя другой путь "
-              "(переформулировать, не повторять тот же вопрос).")
+        emit_user_message("workdir_missing")
         sys.exit(EXIT_PATH_INVALID)
 
     hits = find(args.path, args.max_depth)
@@ -281,10 +285,10 @@ def _main_impl(args):
         status = _gen_v8project(args.work, hits)
         if status in ("created", "updated"):
             _print_restart(args.harness)
+            emit_user_message("unica_restart_required")
             sys.exit(EXIT_RESTART)
         sys.exit(EXIT_OK)
-    print("[ОТЧЁТ ПОЛЬЗОВАТЕЛЮ] в <%s> связки 1С нет — работаю по описанию доработки, "
-          "с пометками «уточнить по конфигурации»." % args.path)
+    emit_user_message("config_link_missing")
     print("[ИТОГ] другой путь — ТОЛЬКО если пользователь сам предложит (E-38: не переспрашивать).")
     sys.exit(EXIT_OK)
 
