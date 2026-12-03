@@ -91,7 +91,7 @@ _SCRIPTS_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)),
 if _SCRIPTS_DIR not in sys.path:
     sys.path.insert(0, _SCRIPTS_DIR)
 from tz_common import required_imports_probe  # noqa: E402
-from user_messages import emit_user_message, has_emitted_user_message  # noqa: E402
+from user_messages import emit_user_message, has_emitted_blocking_user_message  # noqa: E402
 
 # ---------------------------------------------------------------------------
 # ПИНЫ ВНЕШНИХ КОМПОНЕНТОВ (фиксированы в исходниках — источник подлинности).
@@ -1269,6 +1269,6 @@ def main():
 
 if __name__ == "__main__":
     exit_code = main()
-    if exit_code not in (0, 4) and not has_emitted_user_message():
+    if exit_code not in (0, 4) and not has_emitted_blocking_user_message():
         emit_user_message("runtime_install_failed")
     sys.exit(exit_code)
