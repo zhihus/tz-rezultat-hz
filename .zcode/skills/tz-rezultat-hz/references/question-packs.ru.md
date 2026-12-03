@@ -18,15 +18,15 @@ For Self-Grill, a logical round with more than four questions is split into
 consecutive ZCode sub-batches. Collect all answers in that round before
 starting another round; do not treat each sub-batch as a new round.
 
-ONE CONTENT INTERVIEW (Rule 4 of SKILL.md): model→user questions are §1 (Step 1) and §2 (Step 2) only. After Step 2 — zero questions; §3 and §3а are reactions to the user's own actions, not model initiative.
+ONE CONTENT INTERVIEW (Rule 4 of SKILL.md): §1 is the opening description request at the start of Step 2, only after the first live Unica warm-up; §2 contains the remaining Step 2 questions. After Step 2 — zero questions; §3 and §3а are reactions to the user's own actions, not model initiative.
 
-## §1. Step 1 — preflight pack (one call, after the environment report)
+## §1. Step 2 — initial description pack (one call, after Unica warm-up and before DESCRIPTION GATE)
 
 - Question 1: «Пришлите описание доработки, по которой нужно ТЗ» — options «Введу текстом» (text in the input field) / «Положу файл в папку с образцами» — the option description and the question state the CONCRETE path to the samples folder (then «Положил?»: «Готово» — read the file from the samples folder / «Отмена»).
 
 CONFIGURATION — NOT A QUESTION (2026-11-20 decision): a config copy always sits in the work-folder root (cf/cfe or Designer export) — the model finds it ITSELF with one call `find_config.py --path <рабочая> --work <рабочая>`; asking the user for the config location is FORBIDDEN.
 
-The description is input #1; no description → no work. The link is needed at fill time — find it early to avoid breaking work with questions later.
+The description is input #1; no description → no work. This question is issued only after the first live unica.search has confirmed the index, but before check_description.py and the full scan.
 
 ## §2. Step 2 — single dialog: grilling and the megapack
 

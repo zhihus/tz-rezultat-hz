@@ -21,16 +21,16 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from tz_common import setup_utf8_stdout
 
 # DAG шагов (process.md / SKILL.md Steps 1–8): для каждого шага —
-# относительные артефакты-выходы (glob относительно --work). Нуль
-# артефактов = шаг закрыт только записью гейта. Шаг 6: бизнес-ТЗ
-# обходится без obj-map.json (doc_type из проекта).
+# обязательные группы артефактов (каждый glob должен найти хотя бы один путь).
+# Манифест проекта появляется только на Step 3. Шаг 6: бизнес-ТЗ
+# обходится без obj-map.json (doc_type из projects.yaml).
 _STEPS = [
     ("1", "preflight (окружение, связка конфигурации)",
-     ["settings.yaml", "projects/*.yaml"]),
+     ["settings.yaml"]),
     ("2", "диалог: скан → исследование → пакеты вопросов → гейт §6",
      ["projects/*/версии/*/вопросы_ответы_*.md"]),
     ("3", "образцы и проект (init_project)",
-     ["projects/*/references"]),
+     ["projects.yaml", "projects/*/references"]),
     ("4", "разбор образцов (spec.json)",
      ["projects/*/версии/*/версия-*/spec.json"]),
     ("5", "сборка шаблона (гейты 1–2)",
@@ -57,9 +57,15 @@ def _load_records(path):
 
 
 def _is_business(work):
-    for p in glob.glob(os.path.join(work, "projects", "*.yaml")):
+    """Тип ТЗ хранится в общем манифесте рабочей папки, не в projects/*.yaml."""
+    candidates = (os.path.join(work, "projects.yaml"),
+                  os.path.join(work, "projects", "projects.yaml"))
+    for p in candidates:
+        if not os.path.isfile(p):
+            continue
         try:
-            txt = open(p, encoding="utf-8").read()
+            with open(p, encoding="utf-8") as fh:
+                txt = fh.read()
         except OSError:
             continue
         if "doc_type" in txt and "бизнес" in txt:
@@ -90,16 +96,18 @@ def check_progress(work):
         if business and sid == _BUSINESS_SKIP_STEP:
             lines.append(f"Шаг {sid} ({title}) — не требуется (бизнес-ТЗ)")
             continue
-        arts = sorted({a for pat in pats for a in
-                       glob.glob(os.path.join(work, *pat.split("/")))})
-        art_missing = not arts
+        missing_patterns = [
+            pat for pat in pats
+            if not glob.glob(os.path.join(work, *pat.split("/")))
+        ]
+        art_missing = bool(missing_patterns)
         rec_missing = sid not in done_steps
         if not rec_missing and not art_missing:
             lines.append(f"Шаг {sid} ({title}) — сделано")
             continue
         all_ok = False
         if next_info is None:
-            next_info = (sid, title, art_missing, rec_missing)
+            next_info = (sid, title, missing_patterns, rec_missing)
 
     if mismatches:
         for sid, missing in mismatches:
@@ -114,11 +122,11 @@ def check_progress(work):
 
     print("\n".join(lines))
     if next_info:
-        sid, title, art_missing, rec_missing = next_info
+        sid, title, missing_patterns, rec_missing = next_info
         why = []
-        if art_missing:
-            pats = dict((s, p) for s, _, p in _STEPS)[sid]
-            why.append("нет артефакта на диске (" + ", ".join(pats) + ")")
+        if missing_patterns:
+            why.append("нет обязательного артефакта на диске (" +
+                       ", ".join(missing_patterns) + ")")
         if rec_missing:
             why.append("нет записи гейта в прогресс.json")
         print(f"[ИТОГ] exit 1 — следующий незакрытый шаг {sid} ({title}); "

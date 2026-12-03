@@ -70,6 +70,26 @@ run("skill-progress-rule", "check_progress.py" in skill and
 run("skill-stop-resume", "stop signal" in skill.lower() and "resume" in skill.lower())
 run("skill-progress-script-only", "ONLY by scripts" in skill)
 
+# Step 1 is completed before project initialization; the manifest belongs to Step 3.
+step1_en = pen.split("### Step 1 — Preflight", 1)[1].split("### Step 2", 1)[0]
+step3_en = pen.split("### Step 3 — Samples", 1)[1].split("### Step 4", 1)[0]
+step1_exit = next((line for line in step1_en.splitlines() if "| Exit |" in line), "")
+step3_exit = next((line for line in step3_en.splitlines() if "| Exit |" in line), "")
+run("step1-does-not-require-project-manifest",
+    "settings.yaml" in step1_exit and "projects.yaml" not in step1_exit)
+run("step3-requires-project-manifest-and-references",
+    "projects.yaml" in step3_exit and "projects/*/references" in step3_exit)
+
+# The description question is the first Step 2 action after the live warm-up.
+step2 = skill.split("## Step 2 —", 1)[1]
+warm = skill.find("FIRST LIVE CALL (warm-up)")
+opening = step2.find("INITIAL DESCRIPTION PACK")
+gate = step2.find("scripts/check_description.py")
+run("initial-description-after-unica-warmup",
+    warm >= 0 and opening >= 0 and gate > opening)
+run("user-guide-describes-post-warmup-description",
+    "После подтверждения готовности Unica агент запрашивает описание доработки" in pru)
+
 fails = [n for n, ok in results if not ok]
 print(f"ИТОГ: {'PASS' if not fails else 'FAIL'} ({len(results) - len(fails)}/{len(results)})")
 sys.exit(1 if fails else 0)

@@ -30,19 +30,19 @@ agent NEVER edits it.
 |---|---|
 | Purpose | Environment check, configuration bind (cf/cfe), unica setup. |
 | Entry | Work folder exists; settings/configurable inputs provided by the user. |
-| Exit | `settings.yaml` + `projects/*.yaml` on disk; Unica index confirmed by the first live `unica.search` call in the active session — the LAST action of Step 1 (preflight proves registration + live session only — it does NOT warm the index; readiness is the agent's confirmation of a valid result, NOT recorded in `прогресс.json`). |
-| Gates | preflight (path guard for cf/cfe). |
+| Exit | `settings.yaml` on disk; Unica index confirmed by the first live `unica.search` call in the active session — the LAST action of Step 1 (preflight proves registration + live session only — it does NOT warm the index; readiness is the agent's confirmation of a valid result, NOT recorded in `прогресс.json`). The project manifest is created in Step 3, not required here. |
+| Gates | preflight (path guard for cf/cfe) + live Unica warm-up (agent confirms a valid result). |
 | Packs | — |
 
 ### Step 2 — Single dialog
 
 | | |
 |---|---|
-| Purpose | Full scan → deep research → Self-Grill → ALL questions → §6 gate. |
+| Purpose | Initial description request → DESCRIPTION GATE → full scan → deep research → Self-Grill → ALL questions → §6 gate. |
 | Entry | Step 1 exit artifacts on disk. |
 | Exit | `projects/*/версии/*/вопросы_ответы_*.md` (question ledger). |
 | Gates | check_questions (journal clean). |
-| Packs | CONTENT PACK (before the §6 gate): all ledger questions issued consecutively; «вопросов больше нет» precedes «Могу ли я начинать?». |
+| Packs | Initial description pack (§1) at Step 2 start, after Unica warm-up and before DESCRIPTION GATE; then CONTENT PACK (before the §6 gate): all ledger questions issued consecutively; «вопросов больше нет» precedes «Могу ли я начинать?». |
 
 ### Step 3 — Samples
 
@@ -50,7 +50,7 @@ agent NEVER edits it.
 |---|---|
 | Purpose | Sample ТЗ documents into the project; init_project. |
 | Entry | Step 2 exit artifact on disk. |
-| Exit | `projects/*/references` populated. |
+| Exit | `projects.yaml` + `projects/*/references` on disk. |
 | Gates | — |
 | Packs | — |
 
