@@ -4,6 +4,14 @@
 Scripts call emit_user_message() only for a condition that must be reported.
 Successful checks do not call it and therefore stay silent to the user.
 """
+import sys
+
+if hasattr(sys.stdout, "reconfigure"):
+    try:
+        sys.stdout.reconfigure(encoding="utf-8", errors="replace")
+    except Exception:
+        pass
+
 _MESSAGES = {
     "python_runtime": "Не удалось запустить обработку файлов: программа для обработки файлов не установлена или повреждена. Работа остановится.",
     "component_download": "Не удалось получить необходимые для работы файлы: соединение с сервером недоступно или загруженный файл повреждён. Работа остановится.",
