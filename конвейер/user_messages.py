@@ -40,7 +40,10 @@ _MESSAGES = {
     "project_manifest_invalid": "Не удалось прочитать описание проекта: файл содержит ошибки. Работа остановится.",
     "config_link_missing": "Подключение к конфигурации 1С не найдено. Работа продолжится по описанию доработки; неподтверждённые сведения будут отмечены отдельно.",
     "settings_unavailable": "Не удалось прочитать настройки рабочей папки. Работа продолжится с настройками по умолчанию.",
-    "preflight_unexpected": "Не удалось завершить проверку рабочего окружения из-за внутренней ошибки. Работа остановится."
+    "preflight_unexpected": "Не удалось завершить проверку рабочего окружения из-за внутренней ошибки. Работа остановится.",
+    "runtime_install_failed": "Не удалось подготовить рабочую среду для создания документа. Работа остановится.",
+    "platform_unsupported": "Эта рабочая среда не поддерживается. Подготовка документа остановлена.",
+    "bootstrap_lock_failed": "Не удалось безопасно проверить или обновить рабочую среду: другая операция ещё выполняется либо предыдущая операция завершилась некорректно. Работа остановится."
 }
 
 _EMITTED = set()
@@ -54,7 +57,7 @@ def emit_user_message(key, **values):
     if template is None:
         raise KeyError("Unknown user message key: %s" % key)
     message = template.format(**values)
-    if "\\n" in message or "\\r" in message:
+    if "\n" in message or "\r" in message:
         raise ValueError("User messages must be a single line")
     _EMITTED.add(key)
     print("[USER_MESSAGE] " + message)
