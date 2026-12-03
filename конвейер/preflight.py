@@ -86,7 +86,7 @@ def _user_message_for(status, name, detail, required=None):
     """Точное соответствие диагностического результата готовому сообщению."""
     if status not in (_FAIL, _WARN, _SKIP, _INCOMPLETE):
         return None
-    if status in (_SKIP, _INCOMPLETE) and required is False:
+    if status in (_FAIL, _SKIP, _INCOMPLETE) and required is False:
         return None
     n, d = (name or "").lower(), (detail or "").lower()
     if n == "runtime" or n == "pinned packages":
@@ -2274,9 +2274,9 @@ def _main_body(args):
     ok = check_write(args.work)
     if not ok:
         return
-    # В1: обход зависимостей из готового файла (references/deps.yaml) —
-    # порядок файла = порядок проверок; первую строку — unica MCP plugin —
-    # проверяем первым: связка + handshake + прогрев индекса в памяти.
+    # Порядок проверок задаёт references/deps.yaml. Первая строка —
+    # unica MCP plugin: регистрация, handshake и живая сессия.
+    # Индекс прогревает агент первым живым unica.search после preflight.
     check_deps(args.work)
     _check_renderer_verdict()
     check_settings(args.work)
