@@ -41,6 +41,10 @@ confirmation of the result are needed.
 > platforms (arm64, macOS) are not supported: the platform gate in
 > `bootstrap.py` stops before anything is downloaded or changed.
 
+## Download
+
+Ready-to-install packages will be published on the [GitHub Releases](https://github.com/zhihus/tz-rezultat-hz/releases) page. Until the first package is available, you can browse the [skill source folder](https://github.com/zhihus/tz-rezultat-hz/tree/main/.zcode/skills/tz-rezultat-hz).
+
 ## Install
 
 A skill is just a folder. Copy `.zcode/skills/tz-rezultat-hz/` into your
