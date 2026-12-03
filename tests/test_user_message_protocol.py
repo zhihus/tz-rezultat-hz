@@ -122,6 +122,7 @@ class UserMessageProtocolTests(unittest.TestCase):
     def test_restart_is_emitted_once_as_ready_user_message(self):
         output = self.capture(lambda: find_config._print_restart("zcode"))
         self.assertEqual(output.count("[USER_MESSAGE]"), 1)
+        self.assertIn("Текущая сессия ZCode", output)
         self.assertIn("Работа остановлена до перезапуска сессии.", output)
         self.assertNotIn("Чтобы продолжить составление ТЗ", output)
 
@@ -136,7 +137,7 @@ class UserMessageProtocolTests(unittest.TestCase):
             with self.subTest(key=key):
                 self.assertNotIn("\n", template)
                 self.assertNotIn("\r", template)
-                values = {"name": "component"}
+                values = {"name": "component", "harness": "ZCode"}
                 rendered = template.format(**values)
                 self.assertTrue(rendered)
                 self.assertNotIn("\n", rendered)
