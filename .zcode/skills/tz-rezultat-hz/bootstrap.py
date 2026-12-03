@@ -1201,7 +1201,7 @@ def main():
                                      assume_python=args.assume_python, mode=mode)
         if not ok:
             print("[FAIL] %s" % detail)
-            emit_user_message("python_runtime" if "python" in str(detail).lower() else "component_download")
+            emit_user_message("component_download")
             print("[ОСТАНОВ] установка комплекта прервана — действующий рантайм "
                   "не изменён, манифест не записан; устраните причину и повторите")
             return 1
