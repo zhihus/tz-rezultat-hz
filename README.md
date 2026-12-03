@@ -43,7 +43,7 @@ confirmation of the result are needed.
 
 ## Download
 
-Ready-to-install packages will be published on the [GitHub Releases](https://github.com/zhihus/tz-rezultat-hz/releases) page. Until the first package is available, you can browse the [skill source folder](https://github.com/zhihus/tz-rezultat-hz/tree/main/.zcode/skills/tz-rezultat-hz).
+Download the ZIP package from the [latest GitHub Release](https://github.com/zhihus/tz-rezultat-hz/releases/latest). The archive is named `tz-rezultat-hz-vX.Y.Z.zip`; extract it and copy `tz-rezultat-hz/.zcode/skills/tz-rezultat-hz/` into your agent's skills directory. Until the first package is available, browse the [skill source folder](https://github.com/zhihus/tz-rezultat-hz/tree/main/.zcode/skills/tz-rezultat-hz).
 
 ## Install
 
