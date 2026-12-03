@@ -142,8 +142,7 @@ def _print_restart(harness):
     print("[ПЕРЕЗАПУСК СЕССИИ ОБЯЗАТЕЛЕН] v8project.yaml создан/обновлён "
           "в ЭТОЙ сессии — MCP-сервер Юники подключается только на старте "
           "сессии; инструменты unica.* в текущей сессии не появятся.")
-    print("Чтобы продолжить составление ТЗ, перезапустите %s."
-          % _HARNESS_NAME.get(harness, harness))
+    emit_user_message("unica_restart_required")
 
 
 def find(path, max_depth):
@@ -285,7 +284,6 @@ def _main_impl(args):
         status = _gen_v8project(args.work, hits)
         if status in ("created", "updated"):
             _print_restart(args.harness)
-            emit_user_message("unica_restart_required")
             sys.exit(EXIT_RESTART)
         sys.exit(EXIT_OK)
     emit_user_message("config_link_missing")
