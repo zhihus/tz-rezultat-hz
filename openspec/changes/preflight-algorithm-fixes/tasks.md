@@ -138,3 +138,22 @@ TEST FIRST: красный тест → фикс → зелёный; зерка�
 - [x] 3.1 SKILL.md: обновить описание preflight (статусы, итоговый вердикт,
   exit-коды, платформо-применимость); зеркала.
 - [x] 3.2 Полный suite; зеркала + sync_check «чисто»; коммиты (по одной группе).
+
+## Аудит preflight для публикации (2026-12) — новые находки
+- [x] А-1 Классификация статусов в run_all.py: строка «ИТОГ» с явным
+  INCOMPLETE/SKIP больше не маскируется под PASS; excluded-тесты в quick-режиме
+  попадают в счёт «NOT RUN» (а не теряются); итоговая строгость — fail >
+  incomplete > skip > pass. Замена проверок тестового раннера
+  (tests/test_run_all_verdict.py). До: PASS=91/FAIL=3 маскировал реальную
+  неопределённость.
+- [x] А-2 Preflight-уровневые тесты PF-08/PF-09/PF-12 (не только Bootstrap):
+  grilling — full/absent/invalid/old-manifest/no-grilling/resolve-error;
+  format-agent — dst valid/corrupted (не перезаписывается)/no-manifest/
+  no-source/install-from-runtime/idempotent; PF-12 — ready+no-network
+  (сеть не вызывается, incl. .partial)/missing+proxied+prefetch-ok/fail/
+  missing+no-proxy без prefetch.
+- [x] А-3 Тесты изоляции Word COM (isolation): hang → TimeoutExpired ловится,
+  родитель не висит; осиротевший PDF убирается после каждой неудачной попытки;
+  обе рендереры упали → в сообщении причины обоих. Real Word COM на этой
+  машине НЕ установлен — проверка изолированная (subprocess-crashes), реальная
+  Word-com-проверка честно помечена как NOT VERIFIED.
