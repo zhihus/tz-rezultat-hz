@@ -142,7 +142,9 @@ def _print_restart(harness):
     print("[ПЕРЕЗАПУСК СЕССИИ ОБЯЗАТЕЛЕН] v8project.yaml создан/обновлён "
           "в ЭТОЙ сессии — MCP-сервер Юники подключается только на старте "
           "сессии; инструменты unica.* в текущей сессии не появятся.")
-    emit_user_message("unica_restart_required")
+    emit_user_message(
+        "unica_restart_required",
+        harness=_HARNESS_NAME.get(harness, harness))
 
 
 def find(path, max_depth):
