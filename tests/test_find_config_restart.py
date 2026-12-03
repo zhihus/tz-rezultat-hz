@@ -34,15 +34,16 @@ cfg = os.path.join(work, "cf")
 os.makedirs(cfg)
 open(os.path.join(cfg, "Configuration.xml"), "w").write("<x/>")
 
-MSG = "Чтобы продолжить составление ТЗ, перезапустите"
+MSG = "[USER_MESSAGE]"
 
 r1 = subprocess.run([PY, "-I", FC, "--path", work, "--work", work,
                      "--harness", "zcode"],
                     capture_output=True, text=True, encoding="utf-8",
                     errors="replace")
 run("created-exit-42", r1.returncode == 42)
-run("message-printed", MSG in (r1.stdout or "")
-    and "ZCode" in (r1.stdout or ""))
+run("message-printed-once", (r1.stdout or "").count(MSG) == 1
+    and "ZCode" in (r1.stdout or "")
+    and "Работа остановлена до перезапуска сессии." in (r1.stdout or ""))
 
 r2 = subprocess.run([PY, "-I", FC, "--path", work, "--work", work,
                      "--harness", "claude-code"],
