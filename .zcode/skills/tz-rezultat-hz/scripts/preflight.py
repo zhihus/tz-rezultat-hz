@@ -2301,6 +2301,7 @@ def _main_body(args):
             print(_ln)
         if not layout_ok:
             _register(_FAIL, "раскладка проектов", required=True)
+            emit_user_message("project_layout_invalid")
 
 
 if __name__ == "__main__":
