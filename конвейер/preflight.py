@@ -174,7 +174,9 @@ def _line(status, name, detail="", required=None, user_message=None):
 
 
 def _reset_results():
+    global _CHILD_BLOCKING_MESSAGE_FORWARDED
     _RESULTS.clear()
+    _CHILD_BLOCKING_MESSAGE_FORWARDED = False
 
 
 def _blocking_results():
