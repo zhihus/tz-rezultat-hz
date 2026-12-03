@@ -12,6 +12,7 @@
 import argparse
 import glob
 import os
+import re
 import subprocess
 import sys
 import time
@@ -34,13 +35,18 @@ def verdict(output):
     lines = (output or "").splitlines()
     for line in reversed(lines):
         upper = line.upper()
-        if "ИТОГ:" in upper:
-            if "FAIL" in upper:
-                return "FAIL", line.strip()
-            if "INCOMPLETE" in upper or "SKIP" in upper:
+        if "ИТОГ:" not in upper:
+            continue
+        tokens = re.findall(r"[A-Z]+", upper)
+        if "FAIL" in tokens:
+            return "FAIL", line.strip()
+        if "INCOMPLETE" in tokens or ("SKIP" in tokens and "PASS" not in tokens):
+            return "INCOMPLETE", line.strip()
+        if "PASS" in tokens:
+            m = re.search(r"SKIP=(\d+)", upper)
+            if m and int(m.group(1)) > 0:
                 return "INCOMPLETE", line.strip()
-            if "PASS" in upper:
-                return "PASS", line.strip()
+            return "PASS", line.strip()
     return None, ""
 
 
