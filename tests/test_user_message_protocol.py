@@ -10,6 +10,7 @@ SCRIPTS = os.path.abspath(os.path.join(
     "tz-rezultat-hz", "scripts"))
 sys.path.insert(0, SCRIPTS)
 
+import find_config
 import preflight
 import user_messages
 
@@ -67,6 +68,29 @@ class UserMessageProtocolTests(unittest.TestCase):
         output = self.capture(preflight._check_renderer_verdict)
         self.assertNotIn("[USER_MESSAGE]", output)
         self.assertEqual(preflight._final_exit_code(), 0)
+
+    def test_optional_skip_is_silent_and_does_not_block(self):
+        output = self.capture(
+            lambda: preflight._line(preflight._SKIP, "deps",
+                                    "optional entry disabled", required=False))
+        self.assertNotIn("[USER_MESSAGE]", output)
+        self.assertEqual(preflight._final_exit_code(), 0)
+
+    def test_nonblocking_warning_is_not_a_blocking_notice(self):
+        self.capture(lambda: user_messages.emit_user_message("grilling_optional"))
+        self.assertFalse(user_messages.has_emitted_blocking_user_message())
+
+    def test_restart_is_emitted_once_as_ready_user_message(self):
+        output = self.capture(lambda: find_config._print_restart("zcode"))
+        self.assertEqual(output.count("[USER_MESSAGE]"), 1)
+        self.assertIn("Работа остановлена до перезапуска сессии.", output)
+        self.assertNotIn("Чтобы продолжить составление ТЗ", output)
+
+    def test_unica_session_failure_is_not_mislabeled_as_new_config_restart(self):
+        key = preflight._user_message_for(
+            preflight._FAIL, "Unica session", "сервер не подключён")
+        self.assertEqual(key, "unica_session_missing")
+        self.assertNotEqual(key, "unica_restart_required")
 
     def test_message_registry_is_single_line_and_formattable(self):
         for key, template in user_messages._MESSAGES.items():
