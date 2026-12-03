@@ -75,7 +75,7 @@ run("session-closed-after-fail", "FAIL" in joined and "Unica session" in joined)
 # --- 4. событий нет → FAIL ---
 p4 = os.path.join(tmp, "log4.jsonl")
 _log(p4, [_ev("mcp.server.connected", ACTIVE,
-              workspace="C:\\OtherProject")])  # не наша папка
+              workspace="other-workspace")])  # не наша папка
 lines = preflight._check_unica_session(WORK, log_path=p4, session_id=ACTIVE)
 joined = "\n".join(lines)
 run("session-no-match-fail", "FAIL" in joined and "Unica session" in joined)
