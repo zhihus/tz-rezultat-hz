@@ -152,13 +152,33 @@ TEST FIRST: красный тест → фикс → зелёный; зерка�
   no-source/install-from-runtime/idempotent; PF-12 — ready+no-network
   (сеть не вызывается, incl. .partial)/missing+proxied+prefetch-ok/fail/
   missing+no-proxy без prefetch.
-- [x] А-3 Тесты изоляции Word COM (isolation): hang → TimeoutExpired ловится,
-  родитель не висит; осиротевший PDF убирается после каждой неудачной попытки;
-  обе рендереры упали → в сообщении причины обоих. Real Word COM на этой
-  машине РАБОТАЕТ (Word 16.0, 32-bit, WOW6432Node) — проверено 2026-12: прямой
-  тест COM (DispatchEx → Version 16.0), реальный экспорт DOCX→PDF через
-  subprocess (engine=word-com, 1 страница, текст читаем). NOT VERIFIED → VERIFIED.
-  Найденный дефект исправлен отдельным коммитом: Quit/Visible вызывались и на
-  приписанном пользовательском Word — теперь Quit только для собственного
-  экземпляра (GetActiveObject-first), Visible/DisplayAlerts — только для
-  созданного; regression-тесты 3.4/3.5/3.6 (test_preflight_proc_cleanup.py).
+- [x] А-3 Word COM изоляция от пользовательского Word: приписка к пользовательскому
+  экземпляру запрещена (GetActiveObject не используется НИКОГДА). Preflight и
+  verify_template.py всегда создают собственный экземпляр через DispatchEx;
+  Visible/DisplayAlerts — только для собственного; только документы, открытые
+  самим тестом, закрываются (Close(False) в finally, никакие сохранения);
+  Quit() — только для собственного экземпляра, в finally, ошибка Quit не
+  маскирует исходную ошибку рендера (приоритет: launch → render → close → quit);
+  tmp-каталог стирается в finally. Regression-тесты 3.4–3.10
+  (test_preflight_proc_cleanup.py): изоляция (GetActiveObject отсутствует →
+  экземпляр создан, Quit ровно один раз, документ закрыт, Visible выставлен),
+  Visible-error swallowed, open-error (Quit всё равно, документ не закрыт),
+  render-error (документ закрыт, Quit вызван), close-error не маскирует
+  исходную ошибку (сообщение о рендере сохраняется), quit-error диагностируется
+  (без [OK]). Real-test 2026-12-03: preflight check_word_com = OK; реальный
+  render_to_pdf из отдельного temp DOCX (engine=word-com, 1 страница, текст
+  читаем через pymupdf, tmp очищен); ни одного winword.exe не осталось.
+- [x] А-4 Полная изоляция: subprocess-путь (verify_template) + Preflight-уровень.
+  А-4.1 Subprocess-рендер (verify_template): DispatchEx-only, без GetActiveObject;
+  outer try/except → `RENDER_ERROR:` в stderr + sys.exit(1); inner finally →
+  `CLOSE_ERROR:` + doc.Close(False); Quit в finally → `QUIT_ERROR:` + exit(2)
+  (диагностика не маскирует PDF-результат, но и не молчит); CoUninitialize.
+  А-4.2 Свойство изоляции в тестах: subprocess-тест 7 — два конкурентных
+  независимых рендера (threads, отдельные tmp-файлы) не конфликтуют;
+  тест 8 — реальный ребёнок (sleep) с timeout=1 → процесс убит
+  (elapsed < 30s), оркестр PDF не осиротел. A-4.3: CI не должен закрывать
+  пользовательский Word/процессы winword.exe. Неизменно: close лишних
+  процессов пользователю никогда не разрешается.
+  Верифицировано 2026-12-03: тест_render_isolate 8/8 (включая конкурентные
+  рендеры и реальный timeout-ребёнок), тест_preflight_proc_cleanup 30/30,
+  полный регресс run_all.py --mode regression: PASS=97/FAIL=0 (184.0s).

@@ -142,6 +142,74 @@ try:
 finally:
     verify_template.subprocess = _orig_sub
 
+
+# 7. два независимых рендера конкурентно не конфликтуют на временных файлах
+import threading
+
+work7 = tempfile.mkdtemp(prefix="render-concurrent-")
+docx7a = os.path.join(work7, "a.docx")
+docx7b = os.path.join(work7, "b.docx")
+with open(docx7a, "wb") as f: f.write(b"PK\x05\x06" + b"\x00" * 18)
+with open(docx7b, "wb") as f: f.write(b"PK\x05\x06" + b"\x00" * 18)
+pdf7a = os.path.join(work7, "a.pdf")
+pdf7b = os.path.join(work7, "b.pdf")
+
+
+class _OkRender:
+    def run(self, cmd, *a, **k):
+        pdf_abs = str(cmd[-1])
+        with open(pdf_abs, "wb") as f:
+            f.write(b"pdf-bytes")
+        return types.SimpleNamespace(returncode=0, stderr=b"")
+
+
+verify_template.subprocess = types.SimpleNamespace(
+    run=_OkRender().run,
+    TimeoutExpired=subprocess.TimeoutExpired,
+    SubprocessError=subprocess.SubprocessError)
+
+state7 = {"a": None, "b": None}
+
+
+def _render_one(which, docx, pdf):
+    try:
+        state7[which] = verify_template.render_to_pdf(docx, pdf)
+    except RuntimeError as e:
+        state7[which] = "ERR: %s" % str(e)[:120]
+
+
+t1 = threading.Thread(target=_render_one, args=("a", docx7a, pdf7a))
+t2 = threading.Thread(target=_render_one, args=("b", docx7b, pdf7b))
+t1.start(); t2.start(); t1.join(); t2.join()
+verify_template.subprocess = _orig_sub
+run("concurrent-renders-no-conflict",
+    state7["a"] == "word-com" and state7["b"] == "word-com"
+    and os.path.getsize(pdf7a) > 0 and os.path.getsize(pdf7b) > 0)
+print("  ->", state7)
+
+# 8. таймаут реального ребёнка (sleep): процесс убит не позднее timeout,
+#    оркестр PDF не осиротел (clean-up после каждой попытки)
+_orig_code = verify_template._WORD_COM_RENDER_CODE
+verify_template._WORD_COM_RENDER_CODE = "import time; time.sleep(60)"
+orphan_pdf = os.path.join(work7, "orphan-real.pdf")
+docx_r = os.path.join(work7, "real.docx")
+with open(docx_r, "wb") as f:
+    f.write(b"PK\x05\x06" + b"\x00" * 18)
+started8 = time.monotonic()
+try:
+    try:
+        verify_template.render_to_pdf(docx_r, orphan_pdf, timeout=1)
+        run("real-timeout-no-orphan-pdf", False)
+    except RuntimeError as e:
+        elapsed = time.monotonic() - started8
+        # 3 попытки по timeout=1 + kill → elapsed заметно меньше 60s
+        run("real-timeout-no-orphan-pdf",
+            elapsed < 30
+            and not os.path.exists(orphan_pdf))
+        print("  ->", str(e)[:180], f"({elapsed:.1f}s)")
+finally:
+    verify_template._WORD_COM_RENDER_CODE = _orig_code
+
 fails = [n for n, ok in results if not ok]
 print(f"ИТОГ: {'PASS' if not fails else 'FAIL'} ({len(results) - len(fails)}/{len(results)})")
 sys.exit(1 if fails else 0)

@@ -154,11 +154,13 @@ def _minimal_pdf():
     return out.getvalue()
 
 
-def _fake_word_module(quit_raises, render_ok=True, attached=False,
-                      visible_raises=False):
+def _fake_word_module(quit_raises, render_ok=True, visible_raises=False,
+                      open_raises=False, close_raises=False):
+    """Полная изоляция: GetActiveObject НЕ регистрируется — код, который
+    подключается к пользовательскому экземпляру, упадёт с AttributeError."""
     m = types.ModuleType("win32com")
     c = types.ModuleType("win32com.client")
-    registry = {"closes": 0, "quits": 0, "visible_set": 0}
+    registry = {"closes": 0, "quits": 0, "visible_set": 0, "open_calls": 0}
 
     class FakeDoc:
         def ExportAsFixedFormat(self, pdf, fmt=None):
@@ -169,9 +171,14 @@ def _fake_word_module(quit_raises, render_ok=True, attached=False,
 
         def Close(self, save=None):
             registry["closes"] += 1
+            if close_raises:
+                raise RuntimeError("close boom")
 
     class FakeDocuments:
         def Open(self, path):
+            registry["open_calls"] += 1
+            if open_raises:
+                raise RuntimeError("open boom")
             return FakeDoc()
 
     class FakeWord:
@@ -198,8 +205,6 @@ def _fake_word_module(quit_raises, render_ok=True, attached=False,
         return FakeWord()
 
     c.DispatchEx = _new_word
-    if attached:
-        c.GetActiveObject = _new_word
     m.client = c
     return m, c, registry
 
@@ -209,7 +214,7 @@ with tempfile.TemporaryDirectory() as td:
     import preflight as _pf
     buf_lines = []
     orig_line = _pf._line
-    _pf._line = lambda *a, **k: buf_lines.append("[%s] %s" % (a[0], a[1])) or "x"
+    _pf._line = lambda *a, **k: buf_lines.append("[%s] %s %s" % (a[0], a[1], a[2] if len(a) > 2 else "")) or "x"
     try:
         with mock.patch.dict(sys.modules, {"win32com": wm, "win32com.client": wc}):
             _pf.check_word_com(td)
@@ -242,55 +247,119 @@ with tempfile.TemporaryDirectory() as td:
     joined_rf = " ".join(buf3)
     run("word-render-failure-no-ok", "[OK  ]" not in joined_rf)
 
-# --- 3.4: приписка к пользовательскому Word — Quit НЕ вызывается ──────────
+# --- 3.4 (новая семантика): отдельный экземпляр, GetActiveObject НЕ используется ---
 with tempfile.TemporaryDirectory() as td:
-    wm, wc, reg = _fake_word_module(False, attached=True)
+    wm, wc, reg = _fake_word_module(False)
+    assert not hasattr(wc, "GetActiveObject"), "fake должен без GetActiveObject"
     import preflight as _pf
     buf_lines = []
     orig_line = _pf._line
-    _pf._line = lambda *a, **k: buf_lines.append("[%s] %s" % (a[0], a[1])) or "x"
+    _pf._line = lambda *a, **k: buf_lines.append("[%s] %s %s" % (a[0], a[1], a[2] if len(a) > 2 else "")) or "x"
     try:
         with mock.patch.dict(sys.modules, {"win32com": wm, "win32com.client": wc}):
             _pf.check_word_com(td)
     finally:
         _pf._line = orig_line
-    joined_attached = " ".join(buf_lines)
-    run("attached-instance-no-quit", reg["quits"] == 0)
-    run("attached-instance-no-visible-set", reg["visible_set"] == 0)
-    run("attached-instance-doc-closed", reg["closes"] == 1)
-    run("attached-instance-ok", "[OK  ] Word COM" in joined_attached)
+    joined = " ".join(buf_lines)
+    run("isolation-ok", "[OK  ] Word COM" in joined)
+    run("isolation-quit-once", reg["quits"] == 1)
+    run("isolation-visible-set", reg["visible_set"] == 1)
+    run("isolation-doc-closed", reg["closes"] == 1)
 
-# --- 3.5: собственный экземпляр — Quit вызывается ровно один раз ─────────
+# --- 3.5: пользовательский Word НЕ используется даже под прицелом ---
 with tempfile.TemporaryDirectory() as td:
-    wm, wc, reg = _fake_word_module(False, attached=False)
+    wm, wc, reg = _fake_word_module(False, visible_raises=True)
     import preflight as _pf
     buf_lines = []
     orig_line = _pf._line
-    _pf._line = lambda *a, **k: buf_lines.append("[%s] %s" % (a[0], a[1])) or "x"
+    _pf._line = lambda *a, **k: buf_lines.append("[%s] %s %s" % (a[0], a[1], a[2] if len(a) > 2 else "")) or "x"
     try:
         with mock.patch.dict(sys.modules, {"win32com": wm, "win32com.client": wc}):
             _pf.check_word_com(td)
     finally:
         _pf._line = orig_line
-    run("created-instance-quits-once", reg["quits"] == 1)
-    run("created-instance-visible-set", reg["visible_set"] == 1)
+    joined = " ".join(buf_lines)
+    run("visible-error-swallowed", "[OK  ] Word COM" in joined)
+    run("visible-error-quit-once", reg["quits"] == 1)
+    run("visible-error-doc-closed", reg["closes"] == 1)
 
-# --- 3.6: приписка к пользовательскому Word, Visible падает — не падает ──
+# --- 3.6: ошибка открытия документа — документ не открыт, Quit всё равно ---
 with tempfile.TemporaryDirectory() as td:
-    wm, wc, reg = _fake_word_module(False, attached=True, visible_raises=True)
+    wm, wc, reg = _fake_word_module(False, open_raises=True)
+    import preflight as _pf
+    buf_lines = []
+    orig_line = _pf._line
+    _pf._line = lambda *a, **k: buf_lines.append("[%s] %s %s" % (a[0], a[1], a[2] if len(a) > 2 else "")) or "x"
+    try:
+        with mock.patch.dict(sys.modules, {"win32com": wm, "win32com.client": wc}):
+            _pf.check_word_com(td)
+    finally:
+        _pf._line = orig_line
+    joined = " ".join(buf_lines)
+    run("open-error-no-ok", "[OK  ]" not in joined)
+    run("open-error-quit", reg["quits"] == 1)
+    run("open-error-doc-not-closed", reg["closes"] == 0)
+
+# --- 3.7: ошибка рендера — документ закрывается, Quit вызывается, честный FAIL ---
+with tempfile.TemporaryDirectory() as td:
+    wm, wc, reg = _fake_word_module(False, render_ok=False)
     import preflight as _pf
     orig_line = _pf._line
     _pf._line = lambda *a, **k: "x"
     try:
         with mock.patch.dict(sys.modules, {"win32com": wm, "win32com.client": wc}):
-            try:
-                _pf.check_word_com(td)
-                ok = True
-            except Exception:
-                ok = False
+            _pf.check_word_com(td)
     finally:
         _pf._line = orig_line
-    run("attached-instance-visible-error-swallowed", ok)
+    run("render-error-doc-closed", reg["closes"] == 1)
+    run("render-error-quit", reg["quits"] == 1)
+
+# --- 3.8: ошибка Close НЕ маскирует исходную ошибку рендера ---
+with tempfile.TemporaryDirectory() as td:
+    wm, wc, reg = _fake_word_module(False, render_ok=False, close_raises=True)
+    import preflight as _pf
+    buf_lines = []
+    orig_line = _pf._line
+    _pf._line = lambda *a, **k: buf_lines.append("[%s] %s %s" % (a[0], a[1], a[2] if len(a) > 2 else "")) or "x"
+    try:
+        with mock.patch.dict(sys.modules, {"win32com": wm, "win32com.client": wc}):
+            _pf.check_word_com(td)
+    finally:
+        _pf._line = orig_line
+    joined = " ".join(buf_lines)
+    run("close-error-render-msg-preserved", "не запустился/не рендерит" in joined)
+    run("close-error-no-ok", "[OK  ]" not in joined)
+
+# --- 3.9: ошибка Quit диагностируется, рендер прошёл ---
+with tempfile.TemporaryDirectory() as td:
+    wm, wc, reg = _fake_word_module(True)
+    import preflight as _pf
+    buf_lines = []
+    orig_line = _pf._line
+    _pf._line = lambda *a, **k: buf_lines.append("[%s] %s %s" % (a[0], a[1], a[2] if len(a) > 2 else "")) or "x"
+    try:
+        with mock.patch.dict(sys.modules, {"win32com": wm, "win32com.client": wc}):
+            _pf.check_word_com(td)
+    finally:
+        _pf._line = orig_line
+    joined = " ".join(buf_lines)
+    run("quit-error-no-ok", "[OK  ]" not in joined)
+    run("quit-error-msg", "не закрылся" in joined)
+
+# --- 3.10: ошибка рендера + успех Quit — всё равно честный FAIL ---
+with tempfile.TemporaryDirectory() as td:
+    wm, wc, reg = _fake_word_module(False, render_ok=False)
+    import preflight as _pf
+    buf_lines = []
+    orig_line = _pf._line
+    _pf._line = lambda *a, **k: buf_lines.append("[%s] %s %s" % (a[0], a[1], a[2] if len(a) > 2 else "")) or "x"
+    try:
+        with mock.patch.dict(sys.modules, {"win32com": wm, "win32com.client": wc}):
+            _pf.check_word_com(td)
+    finally:
+        _pf._line = orig_line
+    joined = " ".join(buf_lines)
+    run("render-fail-no-ok", "[OK  ]" not in joined)
 
 fails = [n for n, ok in results if not ok]
 print(f"ИТОГ: {'PASS' if not fails else 'FAIL'} ({len(results) - len(fails)}/{len(results)})")

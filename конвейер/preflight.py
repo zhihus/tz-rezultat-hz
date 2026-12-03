@@ -312,7 +312,13 @@ def check_word_com(gen_py_root=None):
     """Word COM (win-x64): реальный пробный рендер — открыть крошечный DOCX
     и экспортировать в PDF (не только «запустился и закрылся»). PF-11:
     PDF обязан существовать, быть непустым и читаемым; COM-объекты
-    закрываются в finally."""
+    закрываются в finally.
+
+    Изоляция от пользователя: Preflight НЕ подключается к пользовательскому
+    экземпляру Word — GetActiveObject запрещён. Всегда создаём свой
+    экземпляр через DispatchEx и закрываем только его. Документ закрывается
+    через Close(False) в finally; ошибки закрытия/Quit диагностируются, но
+    не скрывают исходную ошибку рендеринга."""
     if _target() != "win-x64":
         _line(_NOT_APPLICABLE, "Word COM", "не Windows (Word COM — только win-x64)", required=False)
         return
@@ -331,23 +337,17 @@ def check_word_com(gen_py_root=None):
     tmp = None
     launch_err = None
     render_err = None
+    close_err = None
     quit_err = None
-    created_by_us = False
     try:
-        # Если Word уже запущен (пользователь работает в нём) — прикрепляемся
-        # к существующему инстансу и НЕ закрываем его; завершение затеграно
-        # только собственному, только что созданному инстансу.
+        # ВСЕГДА свой экземпляр: пользовательский Word не трогаем и не
+        # подключаемся к нему.
+        word = win32com.client.DispatchEx("Word.Application")
         try:
-            word = win32com.client.GetActiveObject("Word.Application")
-            created_by_us = False
+            word.Visible = False
+            word.DisplayAlerts = 0
         except Exception:
-            word = win32com.client.DispatchEx("Word.Application")
-            created_by_us = True
-        if created_by_us:
-            try:
-                word.Visible = False
-            except Exception:
-                pass
+            pass
         tmp = tempfile.mkdtemp(prefix="word-com-check-")
         tiny = os.path.join(tmp, "tiny.docx")
         pdf = os.path.join(tmp, "tiny.pdf")
@@ -378,11 +378,11 @@ def check_word_com(gen_py_root=None):
     finally:
         try:
             if doc is not None:
-                doc.Close(False)
-        except Exception:
-            pass
+                doc.Close(False)  # НИКОГДА ничего не сохранять
+        except Exception as e:
+            close_err = e
         try:
-            if word is not None and created_by_us:
+            if word is not None:
                 word.Quit()
         except Exception as e:
             quit_err = e
@@ -396,11 +396,16 @@ def check_word_com(gen_py_root=None):
         _line(_WARN, "Word COM", "конверт DOCX→PDF не прошёл: %s" % render_err)
         _line("ДЕЙСТВИЕ", "", "агент: полагаться на LibreOffice; запасной рендер не проверен")
         return
+    if close_err is not None:
+        _line(_WARN, "Word COM", "документ не закрылся: %s" % str(close_err)[:120])
+        _line("ДЕЙСТВИЕ", "", "агент: проверить, что наш временный документ не остался открытым")
+        return
     if quit_err is not None:
         _line(_WARN, "Word COM", "рендер прошёл, но Word не закрылся: %s" % str(quit_err)[:120])
         _line("ДЕЙСТВИЕ", "", "агент: проверить, что процесс Word не остался висеть")
         return
     _line(_OK, "Word COM", "запуск + рендер DOCX→PDF прошёл")
+
 
 
 def _soffice_candidates(env="TZ_SOFFICE", home=None, program_files=None,

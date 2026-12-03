@@ -482,34 +482,59 @@ docx_abs, pdf_abs = sys.argv[1], sys.argv[2]
 pythoncom.CoInitialize()
 created = False
 try:
-    app = w.GetActiveObject('Word.Application')
-except Exception:
-    app = w.Dispatch('Word.Application')
+    # Always create our own instance via DispatchEx. GetActiveObject is
+    # forbidden: the user's Word instance must never be touched.
+    app = w.DispatchEx('Word.Application')
     created = True
-    app.Visible = False
-    app.DisplayAlerts = 0
-try:
-    d = app.Documents.Open(docx_abs)
-    story = d.StoryRanges(1)
-    while story is not None:
-        for i in range(1, story.Fields.Count + 1):
-            fld = story.Fields(i)
-            if fld.Type != 13:
-                fld.Update()
-        story = story.NextStoryRange
-    d.SaveAs(pdf_abs, FileFormat=17)
-    d.Close()
-finally:
+    try:
+        app.Visible = False
+        app.DisplayAlerts = 0
+    except Exception:
+        pass
+    warn = False
+    doc = None
+    try:
+        doc = app.Documents.Open(docx_abs)
+        story = doc.StoryRanges(1)
+        while story is not None:
+            for i in range(1, story.Fields.Count + 1):
+                fld = story.Fields(i)
+                if fld.Type != 13:
+                    fld.Update()
+            story = story.NextStoryRange
+        doc.SaveAs(pdf_abs, FileFormat=17)
+    finally:
+        if doc is not None:
+            try:
+                doc.Close(False)
+            except Exception as e:
+                warn = True
+                print('CLOSE_ERROR: %s' % str(e)[:200], file=sys.stderr)
     if created:
         try:
             app.Quit()
-        except Exception:
-            pass
+        except Exception as e:
+            warn = True
+            print('QUIT_ERROR: %s' % str(e)[:200], file=sys.stderr)
     pythoncom.CoUninitialize()
+    if warn:
+        sys.exit(2)
+except Exception as e:
+    print('RENDER_ERROR: %s' % str(e)[:300], file=sys.stderr)
+    try:
+        if 'created' in dir() and created:
+            try:
+                app.Quit()
+            except Exception:
+                pass
+    except Exception:
+        pass
+    pythoncom.CoUninitialize()
+    sys.exit(1)
 """.strip()
 
 
-def render_to_pdf(docx_path, pdf_path):
+def render_to_pdf(docx_path, pdf_path, timeout=300):
     """Кросс-платформенный рендер DOCX → PDF. Цепочка:
       1. Word COM (Windows, если установлен) — эталонная вёрстка;
       2. LibreOffice headless (Windows/Linux; TZ_SOFFICE → PATH →
@@ -528,7 +553,7 @@ def render_to_pdf(docx_path, pdf_path):
                 r = subprocess.run(
                     [sys.executable, "-I", "-c", _WORD_COM_RENDER_CODE,
                      docx_abs, pdf_abs],
-                    capture_output=True, timeout=300,
+                    capture_output=True, timeout=timeout,
                     encoding="utf-8", errors="replace")
                 if (r.returncode == 0 and os.path.isfile(pdf_abs)
                         and os.path.getsize(pdf_abs) > 0):
@@ -547,7 +572,7 @@ def render_to_pdf(docx_path, pdf_path):
         try:
             r = subprocess.run(
                 [cand, "--headless", "--convert-to", "pdf", "--outdir", outdir, docx_abs],
-                capture_output=True, timeout=300)
+                capture_output=True, timeout=timeout)
         except (OSError, subprocess.SubprocessError) as e:
             last_err = str(e)
             continue
