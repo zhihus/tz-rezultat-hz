@@ -69,6 +69,20 @@ class UserMessageProtocolTests(unittest.TestCase):
         self.assertNotIn("[USER_MESSAGE]", output)
         self.assertEqual(preflight._final_exit_code(), 0)
 
+    def test_new_project_without_manifest_is_silent(self):
+        output = self.capture(
+            lambda: preflight._line(preflight._WARN, "проект",
+                                    "манифеста нет — проект появится после разбора образцов (Шаг 3)"))
+        self.assertNotIn("[USER_MESSAGE]", output)
+        self.assertEqual(preflight._final_exit_code(), 0)
+
+    def test_informational_harness_warning_is_silent(self):
+        output = self.capture(
+            lambda: preflight._line(preflight._WARN, "харнесс",
+                                    "ZCode session tools are checked by the agent"))
+        self.assertNotIn("[USER_MESSAGE]", output)
+        self.assertEqual(preflight._final_exit_code(), 0)
+
     def test_optional_skip_is_silent_and_does_not_block(self):
         output = self.capture(
             lambda: preflight._line(preflight._SKIP, "deps",
