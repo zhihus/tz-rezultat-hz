@@ -1,0 +1,46 @@
+name: CI
+
+on:
+  pull_request:
+    branches: [develop, main]
+  push:
+    branches: [develop]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  checks:
+    name: Checks (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v7
+      - name: Set up Python
+        uses: actions/setup-python@v7
+        with:
+          python-version: "3.11"
+      - name: Validate release metadata
+        shell: bash
+        run: |
+          python -c 'import pathlib,re; v=pathlib.Path("VERSION").read_text(encoding="ascii").strip(); assert re.fullmatch(r"[0-9]+\.[0-9]+\.[0-9]+(?:-(?:alpha|beta|rc)\.[0-9]+)?", v), f"Invalid VERSION: {v!r}"'
+          python -c 'from pathlib import Path; assert "## [Unreleased]" in Path("CHANGELOG.md").read_text(encoding="utf-8")'
+      - name: Test release ZIP assembly
+        shell: bash
+        run: python tests/test_build_release.py
+      - name: Run public bootstrap tests
+        shell: bash
+        run: python tests/test_bootstrap.py
+      - name: Run publication privacy gate
+        if: hashFiles('tests/test_no_pii.py') != ''
+        shell: bash
+        run: python tests/test_no_pii.py

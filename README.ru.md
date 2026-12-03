@@ -43,6 +43,10 @@
 > Другие платформы (arm64, macOS) не поддерживаются: гейт в `bootstrap.py`
 > останавливает запуск до любых загрузок и изменений.
 
+## Скачать
+
+ZIP-пакет можно будет скачать из [последнего GitHub Release](https://github.com/zhihus/tz-rezultat-hz/releases/latest). Архив называется `tz-rezultat-hz-vX.Y.Z.zip`: распакуйте его и скопируйте `tz-rezultat-hz/.zcode/skills/tz-rezultat-hz/` в каталог скиллов вашего агента. До появления первого пакета исходную папку скилла можно посмотреть в [репозитории](https://github.com/zhihus/tz-rezultat-hz/tree/main/.zcode/skills/tz-rezultat-hz).
+
 ## Установка
 
 Скилл — это просто папка. Скопируйте `.zcode/skills/tz-rezultat-hz/` в

@@ -41,6 +41,10 @@ confirmation of the result are needed.
 > platforms (arm64, macOS) are not supported: the platform gate in
 > `bootstrap.py` stops before anything is downloaded or changed.
 
+## Download
+
+Download the ZIP package from the [latest GitHub Release](https://github.com/zhihus/tz-rezultat-hz/releases/latest). The archive is named `tz-rezultat-hz-vX.Y.Z.zip`; extract it and copy `tz-rezultat-hz/.zcode/skills/tz-rezultat-hz/` into your agent's skills directory. Until the first package is available, browse the [skill source folder](https://github.com/zhihus/tz-rezultat-hz/tree/main/.zcode/skills/tz-rezultat-hz).
+
 ## Install
 
 A skill is just a folder. Copy `.zcode/skills/tz-rezultat-hz/` into your
