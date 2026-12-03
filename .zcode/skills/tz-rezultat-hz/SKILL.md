@@ -67,15 +67,20 @@ projects/
 
 After choosing a project, never leave its folder; don't read foreign projects/samples or the skill's references/. Active project — right after preflight: one in the manifest → «Продолжаем проект X?»; several → list; no manifest → project appears after sample parsing. A re-run creates no duplicate: the manifest is the source of truth.
 
-## Сообщения в чат (error-messages-catalog)
+## Сообщения скриптов пользователю
 
-User-facing failure/warning messages come ONLY from the catalog — never reworded, never rewritten in the agent's own phrasing. The catalog is the source of truth: `references/error-messages-catalog.ru.md` (30 cases, one message per case). Read the message by situation number and pass it verbatim.
+Скрипт сам формирует готовый текст и печатает отдельную строку:
+`[USER_MESSAGE] <текст для пользователя>`.
 
-Rules:
-- Messages MUST NOT contain internal file/mechanism names (no `deps.yaml`, `preflight.py`, `Unica` internals, etc.) and MUST NOT give user instructions («запустите», «проверьте», «установите», …). What happened → understandable cause → consequence.
-- WARN cases (11, 18, 19, 28, 30) MUST explicitly say that work continues; blocking cases (1–5 including 4 grilling and 5 tz-1c-style, 6–10, 12–17, 20–27, 29) MUST explicitly say that the work will stop.
-- «One way unavailable» (18 Word / 19 LibreOffice) and «both unavailable» (20) are TWO different messages — never merge them.
-- A NEW unexpected situation is added to the catalog BEFORE the agent reports it to the user (catalog first, then chat).
+Правила:
+- Передавай текст после `[USER_MESSAGE]` дословно. Не переформулируй, не дополняй техническими деталями и не составляй сообщение самостоятельно.
+- Остальные строки stdout/stderr — техническая диагностика для агента. Не пересылай их пользователю.
+- Если строки `[USER_MESSAGE]` нет, диагностическое сообщение пользователю не требуется. Успешные проверки не должны порождать сообщений.
+- Код возврата управляет процессом независимо от сообщения: у `bootstrap` и `preflight` код 0 означает продолжение; код 1/другой блокирующий ненулевой код — остановку; код 42 от `find_config` или `preflight` означает обязательный перезапуск сессии.
+- Предупреждение может сопровождаться `[USER_MESSAGE]` и кодом 0: передай предупреждение и продолжай. При коде 1 передай сообщение и остановись. Код 42 — передай сообщение о перезапуске и остановись до новой сессии.
+- `find_config` с кодом 0 может сообщить, что связка 1С не найдена; это предупреждение, работа продолжается по описанию доработки.
+- Для `check_questions`: код 0 — продолжать; код 1 — остановиться. Предупреждение с кодом 0 не блокирует шаг.
+- Не путай коды разных скриптов: например, код 1 у `check_progress.py` означает незакрытый шаг, а не ошибку подготовки окружения.
 
 ## Progress rule (Steps 1–8) — see references/process.md
 
