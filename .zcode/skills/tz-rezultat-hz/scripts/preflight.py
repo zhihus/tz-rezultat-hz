@@ -69,6 +69,7 @@ _FIXED = "ИСПРАВЛЕНО"
 # [OK]/[FAIL]/[WARN]/[SKIP]/[NOT_APPLICABLE]/[INCOMPLETE]/[ИСПРАВЛЕНО] даёт
 # один результат; ДЕЙСТВИЕ/прогресс-строки в реестр НЕ попадают.
 _RESULTS = []
+_CHILD_BLOCKING_MESSAGE_FORWARDED = False
 
 
 def _register(status, name, required=None):
@@ -2216,7 +2217,8 @@ def main():
     finally:
         _print_final_report()
     exit_code = _final_exit_code()
-    if exit_code != 0 and not has_emitted_blocking_user_message():
+    if (exit_code != 0 and not has_emitted_blocking_user_message()
+            and not _CHILD_BLOCKING_MESSAGE_FORWARDED):
         emit_user_message("preflight_unexpected")
     sys.exit(exit_code)
 
@@ -2259,6 +2261,9 @@ def _main_body(args):
             # Дочерний find_config уже вывел готовое сообщение; не дублировать.
             # Если дочерний процесс не смог этого сделать, родитель выдаст fallback.
             child_has_message = "[USER_MESSAGE]" in (r.stdout or "")
+            if child_has_message:
+                global _CHILD_BLOCKING_MESSAGE_FORWARDED
+                _CHILD_BLOCKING_MESSAGE_FORWARDED = True
             _line(_FAIL, "find_config",
                   "не удался (код %d) — критическая ошибка поиска связки" % r.returncode,
                   user_message=False if child_has_message else "find_config_failed")
