@@ -332,12 +332,22 @@ def check_word_com(gen_py_root=None):
     launch_err = None
     render_err = None
     quit_err = None
+    created_by_us = False
     try:
-        word = win32com.client.DispatchEx("Word.Application")
+        # Если Word уже запущен (пользователь работает в нём) — прикрепляемся
+        # к существующему инстансу и НЕ закрываем его; завершение затеграно
+        # только собственному, только что созданному инстансу.
         try:
-            word.Visible = False
+            word = win32com.client.GetActiveObject("Word.Application")
+            created_by_us = False
         except Exception:
-            pass
+            word = win32com.client.DispatchEx("Word.Application")
+            created_by_us = True
+        if created_by_us:
+            try:
+                word.Visible = False
+            except Exception:
+                pass
         tmp = tempfile.mkdtemp(prefix="word-com-check-")
         tiny = os.path.join(tmp, "tiny.docx")
         pdf = os.path.join(tmp, "tiny.pdf")
@@ -372,7 +382,7 @@ def check_word_com(gen_py_root=None):
         except Exception:
             pass
         try:
-            if word is not None:
+            if word is not None and created_by_us:
                 word.Quit()
         except Exception as e:
             quit_err = e

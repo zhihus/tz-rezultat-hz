@@ -154,9 +154,11 @@ def _minimal_pdf():
     return out.getvalue()
 
 
-def _fake_word_module(quit_raises, render_ok=True):
+def _fake_word_module(quit_raises, render_ok=True, attached=False,
+                      visible_raises=False):
     m = types.ModuleType("win32com")
     c = types.ModuleType("win32com.client")
+    registry = {"closes": 0, "quits": 0, "visible_set": 0}
 
     class FakeDoc:
         def ExportAsFixedFormat(self, pdf, fmt=None):
@@ -166,7 +168,7 @@ def _fake_word_module(quit_raises, render_ok=True):
                 f.write(_minimal_pdf())
 
         def Close(self, save=None):
-            pass
+            registry["closes"] += 1
 
     class FakeDocuments:
         def Open(self, path):
@@ -175,18 +177,35 @@ def _fake_word_module(quit_raises, render_ok=True):
     class FakeWord:
         def __init__(self):
             self.Documents = FakeDocuments()
+            registry["visible_set"] = 0
 
         def Quit(self):
+            registry["quits"] += 1
             if quit_raises:
                 raise RuntimeError("quit boom")
 
-    c.DispatchEx = lambda name: FakeWord()
+        @property
+        def Visible(self):
+            return True
+
+        @Visible.setter
+        def Visible(self, value):
+            if visible_raises:
+                raise RuntimeError("visible boom")
+            registry["visible_set"] += 1
+
+    def _new_word(name=None):
+        return FakeWord()
+
+    c.DispatchEx = _new_word
+    if attached:
+        c.GetActiveObject = _new_word
     m.client = c
-    return m, c
+    return m, c, registry
 
 
 with tempfile.TemporaryDirectory() as td:
-    wm, wc = _fake_word_module(True)
+    wm, wc, _ = _fake_word_module(True)
     import preflight as _pf
     buf_lines = []
     orig_line = _pf._line
@@ -200,7 +219,7 @@ with tempfile.TemporaryDirectory() as td:
     run("word-quit-failure-no-ok", "[OK  ]" not in joined_wq)
 
     # success case: DispatchEx OK + Quit OK + рендер → OK
-    wm2, wc2 = _fake_word_module(False, render_ok=True)
+    wm2, wc2, _ = _fake_word_module(False, render_ok=True)
     buf2 = []
     _pf._line = lambda *a, **k: buf2.append("[%s] %s" % (a[0], a[1])) or "x"
     try:
@@ -212,7 +231,7 @@ with tempfile.TemporaryDirectory() as td:
     run("word-ok", "[OK  ] Word COM" in joined_ok)
 
     # render failure: ExportAsFixedFormat падает → НЕ OK
-    wm3, wc3 = _fake_word_module(False, render_ok=False)
+    wm3, wc3, _ = _fake_word_module(False, render_ok=False)
     buf3 = []
     _pf._line = lambda *a, **k: buf3.append("[%s] %s" % (a[0], a[1])) or "x"
     try:
@@ -222,6 +241,56 @@ with tempfile.TemporaryDirectory() as td:
         _pf._line = orig_line
     joined_rf = " ".join(buf3)
     run("word-render-failure-no-ok", "[OK  ]" not in joined_rf)
+
+# --- 3.4: приписка к пользовательскому Word — Quit НЕ вызывается ──────────
+with tempfile.TemporaryDirectory() as td:
+    wm, wc, reg = _fake_word_module(False, attached=True)
+    import preflight as _pf
+    buf_lines = []
+    orig_line = _pf._line
+    _pf._line = lambda *a, **k: buf_lines.append("[%s] %s" % (a[0], a[1])) or "x"
+    try:
+        with mock.patch.dict(sys.modules, {"win32com": wm, "win32com.client": wc}):
+            _pf.check_word_com(td)
+    finally:
+        _pf._line = orig_line
+    joined_attached = " ".join(buf_lines)
+    run("attached-instance-no-quit", reg["quits"] == 0)
+    run("attached-instance-no-visible-set", reg["visible_set"] == 0)
+    run("attached-instance-doc-closed", reg["closes"] == 1)
+    run("attached-instance-ok", "[OK  ] Word COM" in joined_attached)
+
+# --- 3.5: собственный экземпляр — Quit вызывается ровно один раз ─────────
+with tempfile.TemporaryDirectory() as td:
+    wm, wc, reg = _fake_word_module(False, attached=False)
+    import preflight as _pf
+    buf_lines = []
+    orig_line = _pf._line
+    _pf._line = lambda *a, **k: buf_lines.append("[%s] %s" % (a[0], a[1])) or "x"
+    try:
+        with mock.patch.dict(sys.modules, {"win32com": wm, "win32com.client": wc}):
+            _pf.check_word_com(td)
+    finally:
+        _pf._line = orig_line
+    run("created-instance-quits-once", reg["quits"] == 1)
+    run("created-instance-visible-set", reg["visible_set"] == 1)
+
+# --- 3.6: приписка к пользовательскому Word, Visible падает — не падает ──
+with tempfile.TemporaryDirectory() as td:
+    wm, wc, reg = _fake_word_module(False, attached=True, visible_raises=True)
+    import preflight as _pf
+    orig_line = _pf._line
+    _pf._line = lambda *a, **k: "x"
+    try:
+        with mock.patch.dict(sys.modules, {"win32com": wm, "win32com.client": wc}):
+            try:
+                _pf.check_word_com(td)
+                ok = True
+            except Exception:
+                ok = False
+    finally:
+        _pf._line = orig_line
+    run("attached-instance-visible-error-swallowed", ok)
 
 fails = [n for n, ok in results if not ok]
 print(f"ИТОГ: {'PASS' if not fails else 'FAIL'} ({len(results) - len(fails)}/{len(results)})")

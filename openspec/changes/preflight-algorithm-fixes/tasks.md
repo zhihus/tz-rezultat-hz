@@ -155,5 +155,10 @@ TEST FIRST: красный тест → фикс → зелёный; зерка�
 - [x] А-3 Тесты изоляции Word COM (isolation): hang → TimeoutExpired ловится,
   родитель не висит; осиротевший PDF убирается после каждой неудачной попытки;
   обе рендереры упали → в сообщении причины обоих. Real Word COM на этой
-  машине НЕ установлен — проверка изолированная (subprocess-crashes), реальная
-  Word-com-проверка честно помечена как NOT VERIFIED.
+  машине РАБОТАЕТ (Word 16.0, 32-bit, WOW6432Node) — проверено 2026-12: прямой
+  тест COM (DispatchEx → Version 16.0), реальный экспорт DOCX→PDF через
+  subprocess (engine=word-com, 1 страница, текст читаем). NOT VERIFIED → VERIFIED.
+  Найденный дефект исправлен отдельным коммитом: Quit/Visible вызывались и на
+  приписанном пользовательском Word — теперь Quit только для собственного
+  экземпляра (GetActiveObject-first), Visible/DisplayAlerts — только для
+  созданного; regression-тесты 3.4/3.5/3.6 (test_preflight_proc_cleanup.py).

@@ -474,30 +474,39 @@ def _soffice_candidates():
 # исключение в Python не ловится. Рендер Word запускаем в отдельном
 # процессе: падение ребёнка не роняет сам verify, fallback — в LibreOffice.
 # Код ASCII-only; пути передаются через argv.
-_WORD_COM_RENDER_CODE = (
-    'import sys\n'
-    'import pythoncom\n'
-    'import win32com.client as w\n'
-    'docx_abs, pdf_abs = sys.argv[1], sys.argv[2]\n'
-    'pythoncom.CoInitialize()\n'
-    'try:\n'
-    "    app = w.Dispatch('Word.Application')\n"
-    '    app.Visible = False\n'
-    '    app.DisplayAlerts = 0\n'
-    '    d = app.Documents.Open(docx_abs)\n'
-    '    story = d.StoryRanges(1)\n'
-    '    while story is not None:\n'
-    '        for i in range(1, story.Fields.Count + 1):\n'
-    '            fld = story.Fields(i)\n'
-    '            if fld.Type != 13:\n'
-    '                fld.Update()\n'
-    '        story = story.NextStoryRange\n'
-    '    d.SaveAs(pdf_abs, FileFormat=17)\n'
-    '    d.Close()\n'
-    '    app.Quit()\n'
-    'finally:\n'
-    '    pythoncom.CoUninitialize()\n'
-)
+_WORD_COM_RENDER_CODE = """
+import sys
+import pythoncom
+import win32com.client as w
+docx_abs, pdf_abs = sys.argv[1], sys.argv[2]
+pythoncom.CoInitialize()
+created = False
+try:
+    app = w.GetActiveObject('Word.Application')
+except Exception:
+    app = w.Dispatch('Word.Application')
+    created = True
+    app.Visible = False
+    app.DisplayAlerts = 0
+try:
+    d = app.Documents.Open(docx_abs)
+    story = d.StoryRanges(1)
+    while story is not None:
+        for i in range(1, story.Fields.Count + 1):
+            fld = story.Fields(i)
+            if fld.Type != 13:
+                fld.Update()
+        story = story.NextStoryRange
+    d.SaveAs(pdf_abs, FileFormat=17)
+    d.Close()
+finally:
+    if created:
+        try:
+            app.Quit()
+        except Exception:
+            pass
+    pythoncom.CoUninitialize()
+""".strip()
 
 
 def render_to_pdf(docx_path, pdf_path):
