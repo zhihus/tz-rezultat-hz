@@ -82,9 +82,11 @@ def _register(status, name, required=None):
     _RESULTS.append({"status": status, "name": name, "required": required})
 
 
-def _user_message_for(status, name, detail):
+def _user_message_for(status, name, detail, required=None):
     """Точное соответствие диагностического результата готовому сообщению."""
     if status not in (_FAIL, _WARN, _SKIP, _INCOMPLETE):
+        return None
+    if status in (_SKIP, _INCOMPLETE) and required is False:
         return None
     n, d = (name or "").lower(), (detail or "").lower()
     if n == "runtime" or n == "pinned packages":
@@ -108,6 +110,10 @@ def _user_message_for(status, name, detail):
         return "find_config_failed"
     if n == "рендер":
         return "renderers_unavailable"
+    if n == "раскладка проектов":
+        return "project_layout_invalid"
+    if n == "харнесс" and status == _WARN:
+        return "session_tools_unavailable"
     if n == "образцы" and status in (_FAIL, _SKIP, _INCOMPLETE):
         return "sample_layout_error"
     if n == "проект":
@@ -122,6 +128,8 @@ def _user_message_for(status, name, detail):
             return "deps_unknown_component"
         if "строка" in d and ("невер" in d or "некоррект" in d or "ошиб" in d):
             return "deps_row_invalid"
+        if "рассинхронились" in d or "отключена" in d or "required/platforms" in d:
+            return "deps_config_invalid"
         if "не читается" in d or "отсутствует" in d:
             return "deps_list_missing"
     if n == "unica link":
@@ -143,7 +151,7 @@ def _user_message_for(status, name, detail):
     if n == "unica handshake":
         return "unica_not_responding"
     if n == "unica session" and status in (_FAIL, _SKIP, _INCOMPLETE):
-        return "unica_restart_required"
+        return "unica_session_missing"
     if n == "unica v8project":
         return "v8project_invalid"
     if n == "preflight":
@@ -157,7 +165,8 @@ def _line(status, name, detail="", required=None, user_message=None):
     line = f"[{status}] {name}: {detail}" if detail else f"[{status}] {name}"
     print(line)
     _register(status, name, required)
-    message_key = user_message or _user_message_for(status, name, detail)
+    message_key = (_user_message_for(status, name, detail, required)
+                   if user_message is None else user_message)
     if message_key:
         emit_user_message(message_key)
     return line
@@ -2247,11 +2256,12 @@ def _main_body(args):
         if r.returncode == 42:
             sys.exit(42)
         if r.returncode != 0:
-            # PF-07: неизвестный ненулевой код — ошибки конфигурации, а не
-            # «просто найдено». Останавливаем тяжёлые проверки; реестр
-            # фиксирует FAIL → итог 1.
+            # Дочерний find_config уже вывел готовое сообщение; не дублировать.
+            # Если дочерний процесс не смог этого сделать, родитель выдаст fallback.
+            child_has_message = "[USER_MESSAGE]" in (r.stdout or "")
             _line(_FAIL, "find_config",
-                  "не удался (код %d) — критическая ошибка поиска связки" % r.returncode)
+                  "не удался (код %d) — критическая ошибка поиска связки" % r.returncode,
+                  user_message=False if child_has_message else "find_config_failed")
             _line("ДЕЙСТВИЕ", "",
                   "агент: проверить путь и запустить find_config вручную (код %d)" % r.returncode)
             return
