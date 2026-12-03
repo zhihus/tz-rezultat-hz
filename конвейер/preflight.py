@@ -113,8 +113,6 @@ def _user_message_for(status, name, detail, required=None):
         return "renderers_unavailable"
     if n == "раскладка проектов":
         return "project_layout_invalid"
-    if n == "харнесс" and status == _WARN:
-        return "session_tools_unavailable"
     if n == "образцы" and status in (_FAIL, _SKIP, _INCOMPLETE):
         return "sample_layout_error"
     if n == "проект":
