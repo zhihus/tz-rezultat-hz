@@ -45,7 +45,7 @@ def _ensure_skill_path():
 
 _ensure_skill_path()
 from tz_common import required_imports_probe  # noqa: E402
-from user_messages import emit_user_message  # noqa: E402
+from user_messages import emit_user_message, has_emitted_user_message  # noqa: E402
 
 # Печать → кодовая страница консоли: «→»/«…» и кириллица могут падать в
 # cp1251/cp866 и превращаться в ложные FAIL/exception после успешного
@@ -108,6 +108,8 @@ def _user_message_for(status, name, detail):
         return "find_config_failed"
     if n == "рендер":
         return "renderers_unavailable"
+    if n == "образцы" and status in (_FAIL, _SKIP, _INCOMPLETE):
+        return "samples_missing"
     if n == "проект":
         if status == _WARN and ("манифеста нет" in d or "манифест пуст" in d):
             return "project_manifest_missing"
@@ -139,6 +141,8 @@ def _user_message_for(status, name, detail):
     if n == "unica v8project":
         return "v8project_invalid"
     if n == "preflight":
+        return "preflight_unexpected"
+    if status in (_FAIL, _SKIP, _INCOMPLETE):
         return "preflight_unexpected"
     return None
 
@@ -2193,7 +2197,10 @@ def main():
         _line("ДЕЙСТВИЕ", "", "агент: запустить preflight заново; ошибка не должна маскироваться")
     finally:
         _print_final_report()
-    sys.exit(_final_exit_code())
+    exit_code = _final_exit_code()
+    if exit_code != 0 and not has_emitted_user_message():
+        emit_user_message("preflight_unexpected")
+    sys.exit(exit_code)
 
 
 def _print_final_report():
