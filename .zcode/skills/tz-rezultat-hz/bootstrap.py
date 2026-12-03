@@ -1143,7 +1143,7 @@ def main():
             return 0
         if sev == "fail":
             print("[FAIL] grilling: %s" % msg)
-            emit_user_message("grilling_missing")
+            # The wrapper will rebuild the runtime after this preliminary check.
             print("[ДЕЙСТВИЕ] восстановить компонент полного комплекта: "
                   "bootstrap --full")
             return 1
