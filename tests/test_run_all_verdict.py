@@ -16,7 +16,7 @@ CASES = [
     ("ИТОГ: PASS (4/4, skip=0)", "PASS"),
     ("ИТОГ: PASS (17/17)", "PASS"),
     ("ИТОГ: PASS (3/4, skip=1)", "INCOMPLETE"),
-    ("ИТОГ: SKIP (0/0)", "INCOMPLETE"),
+    ("ИТОГ: SKIP (0/0)", "SKIP"),
     ("ИТОГ: INCOMPLETE (15/22; пропущено: 7)", "INCOMPLETE"),
     ("ИТОГ: FAIL (2/3)", "FAIL"),
     ("", None),

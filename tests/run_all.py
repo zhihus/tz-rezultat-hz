@@ -31,7 +31,15 @@ DEFAULT_TIMEOUT = 300
 ELEMENT_TIMEOUT = 900
 
 
+STATUSES = ("PASS", "FAIL", "SKIP", "INCOMPLETE", "NOT RUN")
+
+
 def verdict(output):
+    """Статус одного прогона по последней строке «ИТОГ: ...".
+
+    Возвращает PASS / FAIL / SKIP / INCOMPLETE или None, если строки
+    ИТОГ нет. SKIP/INCOMPLETE никогда не маскируются под PASS.
+    """
     lines = (output or "").splitlines()
     for line in reversed(lines):
         upper = line.upper()
@@ -40,8 +48,16 @@ def verdict(output):
         tokens = re.findall(r"[A-Z]+", upper)
         if "FAIL" in tokens:
             return "FAIL", line.strip()
-        if "INCOMPLETE" in tokens or ("SKIP" in tokens and "PASS" not in tokens):
+        if "INCOMPLETE" in tokens:
             return "INCOMPLETE", line.strip()
+        if "SKIP" in tokens:
+            # PASS при явно заданном skipped > 0 — INCOMPLETE, не PASS.
+            if "PASS" in tokens:
+                m = re.search(r"SKIP=(\d+)", upper)
+                if m and int(m.group(1)) > 0:
+                    return "INCOMPLETE", line.strip()
+                return "PASS", line.strip()
+            return "SKIP", line.strip()
         if "PASS" in tokens:
             m = re.search(r"SKIP=(\d+)", upper)
             if m and int(m.group(1)) > 0:
@@ -58,14 +74,17 @@ def run(label, command, timeout, cwd=ROOT):
             encoding="utf-8", errors="replace", timeout=timeout)
         elapsed = time.monotonic() - started
         status, detail = verdict(proc.stdout + "\n" + proc.stderr)
-        if proc.returncode == 2:
+        if status == "SKIP":
+            # явный SKIP (среда/условия, не регрессия) — сохраняем статус;
+            # ненулевой код выхода превращает его в FAIL
+            if proc.returncode != 0:
+                status = "FAIL"
+        elif proc.returncode == 2:
             status = "INCOMPLETE"
         elif proc.returncode != 0:
             status = "FAIL"
         elif status is None:
             status = "PASS"
-        if status == "PASS" and proc.returncode != 0:
-            status = "FAIL"
         print(f"[{status}] {label} ({elapsed:.1f}s) — {detail or 'exit=' + str(proc.returncode)}")
         if status in ("FAIL", "INCOMPLETE"):
             tail = (proc.stdout + "\n" + proc.stderr).splitlines()[-18:]
@@ -99,14 +118,24 @@ def main():
     if args.timeout < 1 or args.element_timeout < 1:
         parser.error("тайм-ауты должны быть положительными")
 
-    standalone = sorted(glob.glob(os.path.join(HERE, "test_*.py")))
+    all_standalone = sorted(glob.glob(os.path.join(HERE, "test_*.py")))
+    not_run = []
     if args.mode == "quick":
-        standalone = [p for p in standalone
-                      if os.path.basename(p) in QUICK_TESTS]
+        kept = [p for p in all_standalone
+                if os.path.basename(p) in QUICK_TESTS]
+        not_run = [p for p in all_standalone if p not in kept]
+        standalone = kept
+    else:
+        standalone = all_standalone
 
     results = []
     print(f"Режим: {args.mode}; Python: {PY}")
     print(f"Standalone: {len(standalone)}")
+
+    for path in not_run:
+        label = os.path.basename(path)
+        results.append((label, "NOT RUN", 0.0))
+        print(f"[NOT RUN] {label} — не выбран режимом {args.mode}")
 
     for path in standalone:
         label = os.path.basename(path)
@@ -126,15 +155,18 @@ def main():
             args.element_timeout)))
 
     counts = {key: sum(1 for _, status, _ in results if status == key)
-              for key in ("PASS", "FAIL", "INCOMPLETE")}
+              for key in STATUSES}
     total_time = sum(duration for _, _, duration in results)
     slowest = sorted(results, key=lambda item: item[2], reverse=True)[:5]
     status = ("FAIL" if counts["FAIL"] else
-              "INCOMPLETE" if counts["INCOMPLETE"] else "PASS")
+              "INCOMPLETE" if counts["INCOMPLETE"] else
+              "SKIP" if counts["SKIP"] and not counts["PASS"] else
+              "PASS")
 
     print()
     print(f"[ИТОГ run_all] {status}: PASS={counts['PASS']}, "
-          f"FAIL={counts['FAIL']}, INCOMPLETE={counts['INCOMPLETE']}; "
+          f"FAIL={counts['FAIL']}, SKIP={counts['SKIP']}, "
+          f"INCOMPLETE={counts['INCOMPLETE']}, NOT RUN={counts['NOT RUN']}; "
           f"время={total_time:.1f}s")
     if slowest:
         print("Медленные этапы:")
@@ -148,7 +180,8 @@ def main():
     with open(report, "w", encoding="utf-8") as stream:
         stream.write(f"mode={args.mode}\nstatus={status}\n")
         stream.write(f"PASS={counts['PASS']} FAIL={counts['FAIL']} "
-                     f"INCOMPLETE={counts['INCOMPLETE']}\n")
+                     f"SKIP={counts['SKIP']} INCOMPLETE={counts['INCOMPLETE']} "
+                     f"NOT RUN={counts['NOT RUN']}\n")
         stream.write(f"elapsed_seconds={total_time:.1f}\n")
         for label, item_status, duration in results:
             stream.write(f"{item_status}\t{duration:.3f}\t{label}\n")
