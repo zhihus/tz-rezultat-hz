@@ -468,6 +468,38 @@ def _soffice_candidates():
     return cands
 
 
+
+# --- Word COM рендер в subprocess --------------------------------------
+# Access violation (0xC0000005) внутри COM-вызова убивает процесс наглухо —
+# исключение в Python не ловится. Рендер Word запускаем в отдельном
+# процессе: падение ребёнка не роняет сам verify, fallback — в LibreOffice.
+# Код ASCII-only; пути передаются через argv.
+_WORD_COM_RENDER_CODE = (
+    'import sys\n'
+    'import pythoncom\n'
+    'import win32com.client as w\n'
+    'docx_abs, pdf_abs = sys.argv[1], sys.argv[2]\n'
+    'pythoncom.CoInitialize()\n'
+    'try:\n'
+    "    app = w.Dispatch('Word.Application')\n"
+    '    app.Visible = False\n'
+    '    app.DisplayAlerts = 0\n'
+    '    d = app.Documents.Open(docx_abs)\n'
+    '    story = d.StoryRanges(1)\n'
+    '    while story is not None:\n'
+    '        for i in range(1, story.Fields.Count + 1):\n'
+    '            fld = story.Fields(i)\n'
+    '            if fld.Type != 13:\n'
+    '                fld.Update()\n'
+    '        story = story.NextStoryRange\n'
+    '    d.SaveAs(pdf_abs, FileFormat=17)\n'
+    '    d.Close()\n'
+    '    app.Quit()\n'
+    'finally:\n'
+    '    pythoncom.CoUninitialize()\n'
+)
+
+
 def render_to_pdf(docx_path, pdf_path):
     """Кросс-платформенный рендер DOCX → PDF. Цепочка:
       1. Word COM (Windows, если установлен) — эталонная вёрстка;
@@ -477,37 +509,29 @@ def render_to_pdf(docx_path, pdf_path):
     docx_abs = os.path.abspath(docx_path)
     pdf_abs = os.path.abspath(pdf_path)
     if os.name == "nt":
+        # Word COM рендер в отдельном процессе: access violation внутри
+        # win32com убивает процесс-родитель наглухо (0xC0000005) и тест
+        # молча падает без отчёта. В ребёнке падение видно как ненулевой
+        # rc → fallback к LibreOffice (или честный FAIL ниже).
+        word_last = "Word COM недоступен"
         for attempt in range(3):
             try:
-                import pythoncom
-                import win32com.client as w
-                pythoncom.CoInitialize()
-                try:
-                    app = w.Dispatch("Word.Application")
-                    app.Visible = False
-                    app.DisplayAlerts = 0
-                    d = app.Documents.Open(docx_abs)
-                    # обновить поля (PAGE/NUMPAGES) во всех story документа;
-                    # TOC (type 13) НЕ обновляем: без закладок Word вставит
-                    # «Ошибка! Закладка не определена» — оглавление строится
-                    # пользователем/агентом в Word (F9)
-                    story = d.StoryRanges(1)
-                    while story is not None:
-                        for i in range(1, story.Fields.Count + 1):
-                            fld = story.Fields(i)
-                            if fld.Type != 13:
-                                fld.Update()
-                        story = story.NextStoryRange
-                    d.SaveAs(pdf_abs, FileFormat=17)
-                    d.Close()
-                    app.Quit()
+                r = subprocess.run(
+                    [sys.executable, "-I", "-c", _WORD_COM_RENDER_CODE,
+                     docx_abs, pdf_abs],
+                    capture_output=True, timeout=300,
+                    encoding="utf-8", errors="replace")
+                if (r.returncode == 0 and os.path.isfile(pdf_abs)
+                        and os.path.getsize(pdf_abs) > 0):
                     return "word-com"
-                finally:
-                    pythoncom.CoUninitialize()
-            except Exception as e:
-                last = e
-                continue
-        raise RuntimeError(f"Word COM недоступен после 3 попыток: {last}")
+                word_last = "rc=%s: %s" % (r.returncode, (r.stderr or "")[-300:])
+            except (OSError, subprocess.SubprocessError) as e:
+                word_last = str(e)[:300]
+            try:
+                os.remove(pdf_abs)  # осиротевший PDF от неудачной попытки
+            except OSError:
+                pass
+        # все попытки Word провалились → идём к LibreOffice-fallback
     outdir = os.path.dirname(pdf_abs)
     last_err = "LibreOffice не найден (TZ_SOFFICE / PATH / portable/libreoffice)"
     for cand in _soffice_candidates():
@@ -526,6 +550,9 @@ def render_to_pdf(docx_path, pdf_path):
         if os.path.normcase(produced) != os.path.normcase(pdf_abs):
             os.replace(produced, pdf_abs)
         return "libreoffice"
+    if os.name == "nt" and word_last and word_last != "Word COM недоступен":
+        raise RuntimeError(
+            "Word COM: %s; LibreOffice: %s" % (word_last, last_err))
     raise RuntimeError(last_err)
 
 
