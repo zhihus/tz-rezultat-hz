@@ -45,7 +45,7 @@ def _ensure_skill_path():
 
 _ensure_skill_path()
 from tz_common import required_imports_probe  # noqa: E402
-from user_messages import emit_user_message, has_emitted_user_message  # noqa: E402
+from user_messages import emit_user_message, has_emitted_blocking_user_message  # noqa: E402
 
 # Печать → кодовая страница консоли: «→»/«…» и кириллица могут падать в
 # cp1251/cp866 и превращаться в ложные FAIL/exception после успешного
@@ -120,7 +120,7 @@ def _user_message_for(status, name, detail):
     if n == "deps":
         if "неизвестная запись" in d or "не задана в шаблоне" in d:
             return "deps_unknown_component"
-        if "строка" in d and ("невер" in d or "некоррект" in d):
+        if "строка" in d and ("невер" in d or "некоррект" in d or "ошиб" in d):
             return "deps_row_invalid"
         if "не читается" in d or "отсутствует" in d:
             return "deps_list_missing"
@@ -131,12 +131,18 @@ def _user_message_for(status, name, detail):
             return "unica_manifest_missing"
         return "unica_runtime_missing"
     if n == "unica":
+        if "runtime-manifest" in d:
+            return "unica_manifest_missing"
         return "unica_missing"
     if n == "unica runtime":
-        return "unica_runtime_incomplete" if status in (_FAIL, _INCOMPLETE) else "unica_update_unavailable"
+        if status in (_FAIL, _INCOMPLETE, _SKIP):
+            return "unica_runtime_incomplete"
+        if "обнов" in d or "сервер" in d or "соединен" in d:
+            return "unica_update_unavailable"
+        return None
     if n == "unica handshake":
         return "unica_not_responding"
-    if n == "unica session":
+    if n == "unica session" and status in (_FAIL, _SKIP, _INCOMPLETE):
         return "unica_restart_required"
     if n == "unica v8project":
         return "v8project_invalid"
@@ -2201,7 +2207,7 @@ def main():
     finally:
         _print_final_report()
     exit_code = _final_exit_code()
-    if exit_code != 0 and not has_emitted_user_message():
+    if exit_code != 0 and not has_emitted_blocking_user_message():
         emit_user_message("preflight_unexpected")
     sys.exit(exit_code)
 
