@@ -2,7 +2,7 @@
 
 Lesson 2026-11-20 (sess_54d8495b / sess_eee3356c: without Unica a run stalled for hours). Preflight checks cache/config/network (check_unica); THIS file is the process: what the model does, when, and why.
 
-## Launch chain (5 links; any broken → no `unica.*` tools in the session, while preflight stays GREEN: it runs unica.exe from cache directly, bypassing MCP — a handshake OK does not prove MCP works!)
+## Launch chain (5 links; any broken → no `unica.*` tools in the session). Preflight now PROVES the live session: `[OK] Unica link` (config.json → `mcp.servers.unica`, command file, version) + `[OK] Unica session` (log event `mcp.server.connected` for the active session + work folder). A handshake OK proves only the cache binary, NOT the session or the index — the index is warmed by the first live call (Call discipline §1).
 
 1. `~/.zcode/cli/config.json` → `plugins.enabledPlugins."unica@unica": true`.
    WORKING METHOD (2026-11-21, plan B): the ZCode plugin resolver ignores MCP even inline — register the server DIRECTLY in `~/.zcode/cli/config.json` → mcp.servers.unica: command = the DIRECT unica.exe from runtimes (no sh/bootstrap — the bootstrap layer needs HOME/USERPROFILE which are missing in ZCode's stripped spawn env → «Connection closed»), env: WITHOUT UNICA_HOST_CONTEXT_REQUIRED (with it Unica expects host context Codex-style → «host did not supply workspace context»; without it it takes the workspace from cwd — ZCode spawns with the project workingDirectory; proven 2026-11-21: unica.check → «workspace is ready»), UNICA_PROVIDER_STATE_DIR=<data>/unica/provider-state, UNICA_RUNTIME_CACHE_DIR=<data>/runtimes. The path is pinned to version 0.13.0: after a plugin update, replace the version in the path (find unica.exe in runtimes/unica). Config backup — config.json.bak-unica.
@@ -34,16 +34,18 @@ Is MCP alive? (not the same as preflight): log `~/.zcode/cli/log/zcode-YYYY-MM-D
 - `unica.view` on the config root → a task starts (`taskId`).
 - Non-blocking warning `git.repository_absent` — does not affect reads (fixed by `git init` in the work-folder root, optional).
 
-## Call discipline (2026-11-22, first-day run failures)
+## Call discipline (2026-12-03, unica-live-session-warmup)
 
-1. FIRST unica call — only after `[OK] Unica index` in preflight. Warm-up is a SCRIPT (`_check_unica_index`); if preflight prints `[WARN] Unica index` — scan by export with a note, do not poke Unica.
+1. FIRST unica call — after a GREEN preflight (`[OK] Unica link` + `[OK] Unica session`). Warm-up is NOT a script: preflight does NOT warm the index and does NOT claim its readiness — the index is built in the RAM of the LIVE session process by the first live call `unica.search` (the agent). If the `unica.*` tools are absent from the session pool → STOP with a message to restart the session; launching the binary instead of a live MCP call is FORBIDDEN.
 2. TOOL SCHEMA — BEFORE the call. Parameter limits come from the deferred tool's schema (defect 2026-11-22: waitMs 8000 with a max of 7000 — my call error, not the plugin's).
-3. ASYNC is NORMAL, not a failure. `unica_docs`/`unica_search` may go «working» (the index is built in daemon memory, NOT on disk). Polling `unica.task_result` — MAX 2 polls × ≤7 s; longer → do not block: non-blocking fallback (see below), return to Unica later.
-4. «deadline expired during invocation submit» = daemon busy/fresh — same fallback, retry after a minute, not immediately.
-5. An expired async task expires by TTL (1 h) on its own; nothing to «clean» — indexes are not stored on disk (provider-state ~84 KB, task bookkeeping).
+3. ASYNC is NORMAL, not a failure. `unica_docs`/`unica_search` may go «working» (the index is built in the RAM of the live session, NOT on disk). Readiness verdict — ONLY a valid result: not `working`, no error/isError, no `invalid_state`, not empty. `working` (taskId) → poll `unica_task_result` every 7 s.
+4. WARM-UP BUDGET — 900 s from the FIRST call (single rule; the «900 s vs 2×7 s» contradiction is resolved: 900 s is the warm-up budget of the first call; 2×7 s is the poll limit of REPEATED calls when the index is already warm). Timeout → STOP: report the cause, do NOT continue the work; the non-blocking fallback (see below) is FORBIDDEN for warm-up — it applies ONLY to repeated calls.
+5. «deadline expired during invocation submit» = daemon busy/fresh — retry after a minute, not immediately.
+6. An expired async task expires by TTL (1 h) on its own; nothing to «clean» — indexes are not stored on disk (provider-state ~84 KB, task bookkeeping).
 
-## Non-blocking fallback (2026-11-22, run ФР.000.00.00.0-59)
+## Non-blocking fallback (ONLY for repeated calls with a warm index)
 
-- On async «working» past the poll limit (2 × 7 s) — do NOT block the work: continue the scan by export (cf/cfe).
+- Applies ONLY to repeated calls when the index is already warm (already confirmed in the session): on async «working» past the poll limit (2 × 7 s) — do NOT block the work: continue the scan by export (cf/cfe), return to Unica later.
+- The FIRST call (warm-up) has NO export fallback: timeout 900 s → STOP (Call discipline §4).
 - A Unica task lives 1 h: after other work, return via `unica_task_result` (tool schema — BEFORE the call); if the task finished — use its result, the export scan counts as DRAFT (mark it in исследование.md).
 - `unica.view` over metadata collections works synchronously and reliably — prefer it over global searches on the first scan.

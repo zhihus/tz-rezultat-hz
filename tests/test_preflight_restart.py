@@ -35,10 +35,15 @@ def make_env(unica_in_config=True, cache_version="0.13.0", declared="0.13.0"):
     os.makedirs(cache)
     open(os.path.join(cache, "runtime-manifest.json"), "w", encoding="utf-8").write(
         json.dumps({"pluginVersion": cache_version}))
+    # command — существующий файл с версией в пути (unica/<ver>--sha)
+    cmd_dir = os.path.join(base, "runtimes", "unica", "%s--e2150f" % declared,
+                           "win-x64", "bin", "win-x64")
+    os.makedirs(cmd_dir, exist_ok=True)
+    command = os.path.join(cmd_dir, "unica.exe")
+    open(command, "wb").write(b"fake-unica")
     cfg = os.path.join(base, "config.json")
     plugins = {"enabledPlugins": {"unica@unica": True}} if unica_in_config else {}
-    mcp = ({"servers": {"unica":
-            {"command": "runtimes\\unica\\%s--e2150f" % declared}}}
+    mcp = ({"servers": {"unica": {"command": command}}}
            if unica_in_config else {})
     json.dump({"plugins": plugins, "mcp": mcp,
                "_declared_version": declared}, open(cfg, "w", encoding="utf-8"))

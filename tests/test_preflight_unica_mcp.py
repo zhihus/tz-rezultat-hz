@@ -76,11 +76,20 @@ with open(cfg_missing, "w", encoding="utf-8") as f:
 lines, ok = preflight._check_unica_plugin_link(None, cfg_missing)
 run("link-no-key-fail", not ok and "не подключён" in "\n".join(lines))
 
+# валидная регистрация: плагин включён + mcp.servers.unica с существующим
+# command-файлом (unica-live-session-warmup §1)
+cmd_dir = os.path.join(tmp, "runtimes", "unica", "0.13.0--abc",
+                       "win-x64", "bin", "win-x64")
+os.makedirs(cmd_dir, exist_ok=True)
+cmd_file = os.path.join(cmd_dir, "unica.exe")
+open(cmd_file, "wb").write(b"fake-unica")
 cfg_on = os.path.join(tmp, "config-on.json")
 with open(cfg_on, "w", encoding="utf-8") as f:
-    json.dump({"plugins": {"enabledPlugins": {"unica@unica": True}}}, f)
+    json.dump({"plugins": {"enabledPlugins": {"unica@unica": True}},
+               "mcp": {"servers": {"unica": {"command": cmd_file}}}}, f)
 empty_base = os.path.join(tmp, "cache")
 os.makedirs(empty_base, exist_ok=True)
+os.makedirs(os.path.join(empty_base, "0.13.0"), exist_ok=True)
 lines, ok = preflight._check_unica_plugin_link(empty_base, cfg_on)
 run("link-enabled-ok", ok and "плагин подключён" in "\n".join(lines))
 
@@ -104,8 +113,11 @@ with redirect_stdout(buf):
     lines = preflight._unica_plugin_block(work, plugin_base=plugin_base,
                                            do_handshake=False)
 joined = buf.getvalue()
-run("session-incomplete-reported",
-    "INCOMPLETE" in joined and "Unica session" in joined and "OK] Unica session" not in joined)
+# unica-live-session-warmup §2/§3: блок проверяет живую сессию (реальная
+# строка, не INCOMPLETE) и печатает информационную строку о прогреве.
+run("session-checked-not-incomplete",
+    "Unica session" in joined and "INCOMPLETE" not in joined
+    and "Unica warmup" in joined)
 
 # --- PF-12: сеть не вызывается при готовом рантайме ---
 tmp = tempfile.mkdtemp(prefix="unica-ready-")

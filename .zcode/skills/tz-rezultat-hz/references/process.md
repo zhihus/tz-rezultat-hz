@@ -30,7 +30,7 @@ agent NEVER edits it.
 |---|---|
 | Purpose | Environment check, configuration bind (cf/cfe), unica setup. |
 | Entry | Work folder exists; settings/configurable inputs provided by the user. |
-| Exit | `settings.yaml` + `projects/*.yaml` on disk. |
+| Exit | `settings.yaml` + `projects/*.yaml` on disk; Unica index confirmed by the first live `unica.search` call in the active session (preflight proves registration + live session only — it does NOT warm the index). |
 | Gates | preflight (path guard for cf/cfe). |
 | Packs | — |
 

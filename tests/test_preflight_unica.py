@@ -17,6 +17,7 @@ import json
 import os
 import sys
 import tempfile
+from unittest import mock
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 SCRIPTS = os.path.abspath(os.path.join(HERE, "..", ".zcode", "skills",
@@ -78,6 +79,15 @@ def _mk_plugin(base):
     return base, root
 
 
+def _sess_mock():
+    """Мок живой сессии: тесты проверяют кэш/рантайм/сеть, а не сессию
+    (сессия покрыта отдельно в test_unica_session_check.py)."""
+    return mock.patch.object(
+        preflight, "_check_unica_session",
+        lambda *a, **k: [preflight._line(preflight._OK, "Unica session",
+                                         "mocked")])
+
+
 def _mk_runtime(runtime_base, present=True, correct_hash=True):
     """Кэш рантайма: <runtime_base>/unica/9.9.9--abc123def456/<target>/..."""
     art_dir = os.path.join(runtime_base, "unica", "9.9.9--abc123def456", TARGET)
@@ -105,9 +115,10 @@ rt = tempfile.mkdtemp(prefix="unica-rt-")
 plugin_base, _ = _mk_plugin(base)
 _mk_runtime(rt, present=True, correct_hash=True)
 work = tempfile.mkdtemp(prefix="unica-work-")
-out = " ".join(preflight.check_unica(work, plugin_base=plugin_base,
-                                     runtime_base=rt, do_handshake=False,
-                                     network=(None, [])))
+with _sess_mock():
+    out = " ".join(preflight.check_unica(work, plugin_base=plugin_base,
+                                         runtime_base=rt, do_handshake=False,
+                                         network=(None, [])))
 run("full-cache-ok", "OK" in out and "FAIL" not in out
     and "Unica runtime" in out)
 run("runtime-verified", "проверено" in out)
@@ -158,12 +169,14 @@ out = " ".join(preflight._check_unica_v8project(work_r))
 run("v8project-relative-ok", "OK" in out)
 
 # --- 8. сеть/прокси: инъекция «прямой OK» ---------------------------------
-out = " ".join(preflight.check_unica(work, plugin_base=base, runtime_base=rt,
-                                     do_handshake=False,
-                                     network=(None,
-                                             [preflight._line(preflight._OK,
-                                                              "Unica network",
-                                                              "прямой HTTPS")])))
+with _sess_mock():
+    out = " ".join(preflight.check_unica(work, plugin_base=base,
+                                         runtime_base=rt, do_handshake=False,
+                                         network=(None,
+                                                 [preflight._line(
+                                                     preflight._OK,
+                                                     "Unica network",
+                                                     "прямой HTTPS")])))
 run("network-injected", "FAIL" not in out)
 
 # --- 9. find_config._derive_main_ext ---------------------------------------

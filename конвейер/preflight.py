@@ -1521,23 +1521,42 @@ def _check_unica_handshake(plugin_root, target, timeout=45):
 
 
 def _unica_index_verdict(msg):
-    """Вердикт по ответу пробы: OK — валидный результат; FAIL — ошибка RPC
-    или invalid_state (невалидный v8project.yaml — 2026-11-22)."""
-    txt = ""
+    """Вердикт по ответу живого вызова Unica (переиспользуется как вердикт
+    прогрева, unica-live-session-warmup §4). Готовность — только OK:
+    OK — валидный результат (индекс готов); FAIL — ошибка RPC / isError /
+    invalid_state (невалидный v8project.yaml); WORKING — асинхронный ответ
+    (taskId), индекс НЕ готов — опрашивать unica_task_result с шагом 7 с;
+    WARN — пустая/неоднозначная сигнатура (не готов, повтор через 7 с)."""
     if "error" in msg:
         return ("FAIL",
                 "проба вернула ошибку: %s" % json.dumps(msg["error"], ensure_ascii=False)[:120])
     result = msg.get("result") or {}
-    if isinstance(result, dict) and result.get("isError"):
+    if not isinstance(result, dict):
+        result = {}
+    if result.get("isError"):
         txt2 = " ".join(c.get("text", "") for c in (result.get("content") or [])
                         if isinstance(c, dict))
         return ("FAIL", "проба вернула isError: %s" % txt2[:120])
-    for c in (result.get("content", []) or []) if isinstance(result, dict) else []:
+    txt = ""
+    for c in (result.get("content", []) or []):
         if isinstance(c, dict):
             txt += c.get("text", "")
     if "invalid_state" in txt or "is present but invalid" in txt:
         return ("FAIL", "конфигурация проекта невалидна (invalid_state)")
-    if not txt.strip() and result.get("structuredContent") is None:
+    # асинхронный ответ «working» (taskId) — НЕ готовность: индекс строится
+    # в RAM живой сессии; агент опрашивает unica_task_result с шагом 7 с
+    sc = result.get("structuredContent")
+    if isinstance(sc, dict) and (sc.get("status") == "working"
+                                 or ("taskId" in sc and "result" not in sc
+                                     and sc.get("status") in (None, "working"))):
+        return ("WORKING",
+                "асинхронный ответ (taskId %s) — индекс формируется; "
+                "опросить unica_task_result" % sc.get("taskId", "?"))
+    if txt.strip().lower().startswith("working"):
+        return ("WORKING",
+                "асинхронный ответ «working» — индекс формируется; "
+                "опросить unica_task_result")
+    if not txt.strip() and sc is None:
         # пустая сигнатура — не факт готовности, но и не ошибка: INCOMPLETE-сигнал
         return ("WARN", "проба ответила пустой сигнатурой — индекс, вероятно, не готов")
     return ("OK", "")
@@ -1782,6 +1801,29 @@ def _check_unica_plugin_link(plugin_base=None, config_path=None):
         lines.append(_line("ДЕЙСТВИЕ", "", "перезапусти ZCode после установки"))
         return lines, False
 
+    # unica-live-session-warmup §1: регистрация MCP-сервера в config.json
+    # клиента. Отсутствие mcp.servers.unica → сервер не запущен в сессии →
+    # FAIL (не WARN, не зелёный статус): плагин включён, но живой сессии нет.
+    mcp = cfg.get("mcp") if isinstance(cfg, dict) else None
+    mcp_servers = mcp.get("servers") if isinstance(mcp, dict) else None
+    unica_srv = mcp_servers.get("unica") if isinstance(mcp_servers, dict) else None
+    if not isinstance(unica_srv, dict) or not unica_srv.get("command"):
+        lines.append(_line(_FAIL, "Unica link",
+                           "mcp.servers.unica отсутствует в config.json — сервер не зарегистрирован"))
+        lines.append(_line("ДЕЙСТВИЕ", "", "зарегистрируй mcp.servers.unica (плагин Unica) и перезапусти сессию"))
+        return lines, False
+    command = os.path.expanduser(unica_srv.get("command"))
+    if not os.path.isfile(command):
+        lines.append(_line(_FAIL, "Unica link",
+                           "mcp.servers.unica.command указывает на несуществующий файл: %s" % command))
+        lines.append(_line("ДЕЙСТВИЕ", "", "переустанови плагин Unica (кэш рантайма) и перезапусти ZCode"))
+        return lines, False
+    # версия — из mcp.servers.unica.command конкретно (не из произвольного
+    # command-поля): источник для сравнения с кэшем плагина.
+    m = ver_re.search(command)
+    if m:
+        declared_version = m.group(1)
+
     versions = [d for d in (os.listdir(base) if os.path.isdir(base) else [])
                 if os.path.isdir(os.path.join(base, d))]
     cache_version = max(versions, key=lambda v: [int(x) for x in v.split(".") if x.isdigit()]) if versions else None
@@ -1797,9 +1839,71 @@ def _check_unica_plugin_link(plugin_base=None, config_path=None):
     return lines, True
 
 
+def _check_unica_session(work, log_path=None, session_id=None):
+    """unica-live-session-warmup §2: живая MCP-сессия Unica в АКТИВНОЙ
+    сессии клиента. Читает лог `~/.zcode/cli/log/zcode-<дата>.jsonl` и
+    сверяет события unica: последнее `mcp.server.connected` с
+    sessionId == активной сессии (env ZCODE_SESSION_ID) и workspaceKey
+    рабочей папки, без `failed`/`closed` после → [OK]; иначе [FAIL]
+    (перезапуск сессии); нет ZCODE_SESSION_ID → [WARN] (не блокер —
+    подтверждение живым вызовом обязанность агента). Возвращает [строки]."""
+    session_id = session_id or os.environ.get("ZCODE_SESSION_ID") \
+        or os.environ.get("CLAUDE_CODE_SESSION_ID")
+    if not session_id:
+        return [_line(_WARN, "Unica session",
+                      "ID активной сессии недоступен (харнесс не ZCode) — "
+                      "агент подтвердит доступность инструмента живым вызовом",
+                      required=False)]
+    if log_path is None:
+        import datetime
+        log_dir = os.path.join("~", ".zcode", "cli", "log")
+        log_path = os.path.expanduser(os.path.join(
+            log_dir, "zcode-%s.jsonl" % datetime.date.today().isoformat()))
+    work_key = os.path.normcase(os.path.normpath(_work_folder_resolved(work)))
+    try:
+        with open(log_path, encoding="utf-8") as f:
+            events = [json.loads(line) for line in f if line.strip()]
+    except FileNotFoundError:
+        return [_line(_FAIL, "Unica session",
+                      "сервер unica не подключён к активной сессии (лог пуст/нет событий)")]
+    except Exception as e:
+        return [_line(_FAIL, "Unica session",
+                      "лог клиента не читается: %s" % str(e)[:80])]
+    last_connected_idx = None
+    failed_after = False
+    for idx, o in enumerate(events):
+        if o.get("event") not in ("mcp.server.connected", "mcp.server.failed",
+                                  "mcp.server.closed"):
+            continue
+        ctx = o.get("context") or {}
+        if ctx.get("mcpServerName") != "unica":
+            continue
+        sid = o.get("sessionId")
+        if o["event"] == "mcp.server.connected":
+            wkey = os.path.normcase(os.path.normpath(ctx.get("workspaceKey") or ""))
+            if sid == session_id and wkey == work_key:
+                last_connected_idx = idx
+                failed_after = False
+        elif sid == session_id and last_connected_idx is not None \
+                and idx > last_connected_idx:
+            failed_after = True
+    if last_connected_idx is None:
+        return [_line(_FAIL, "Unica session",
+                      "сервер unica не подключён к активной сессии (нет connected "
+                      "для sessionId/рабочей папки) — перезапусти сессию")]
+    if failed_after:
+        return [_line(_FAIL, "Unica session",
+                      "соединение unica закрыто/сбилось после connected "
+                      "(failed/closed) — перезапусти сессию")]
+    return [_line(_OK, "Unica session",
+                  "живая сессия MCP подключена (sessionId + рабочая папка)")]
+
+
 def _unica_plugin_block(work, plugin_base=None, do_handshake=True):
-    """Фрагмент «unica MCP plugin»: связка с клиентом → кэш плагина →
-    компоненты/bootstrap → живой handshake → прогрев индекса в памяти (блокирующий)."""
+    """Фрагмент «unica MCP plugin»: связка с клиентом (mcp.servers.unica) →
+    живая MCP-сессия (лог клиента) → кэш плагина → компоненты/bootstrap →
+    handshake → информационная строка о прогреве в сессии (агент). Preflight
+    НЕ прогревает индекс и НЕ заявляет его готовность (unica-live-session-warmup)."""
     lines = []
     link_lines, _link_ok = _check_unica_plugin_link(plugin_base)
     lines.extend(link_lines)
@@ -1830,15 +1934,20 @@ def _unica_plugin_block(work, plugin_base=None, do_handshake=True):
         lines.append(_line("ДЕЙСТВИЕ", "", "агент: переустановить плагин Unica"))
         return lines
     if do_handshake:
+        # handshake доказывает работоспособность бинарника кэша — НЕ сессию
+        # и НЕ индекс (unica-live-session-warmup §3).
         lines.extend(_check_unica_handshake(plugin_root, target))
-    if os.path.isfile(os.path.join(work, "v8project.yaml")):
-        lines.extend(_check_unica_index(plugin_root, target, work))
-    # PF-05-4: handshake/индекс доказывают, что bootstrap-бинарник и локальный
-    # кэш живы. Живую сессию MCP скрипт НЕ может проверить (это харнесс-уровень):
-    # не заявляем ready без подтверждения — честный статус INCOMPLETE, не PASS.
-    lines.append(_line(_INCOMPLETE, "Unica session",
-                       "живая сессия MCP не проверяется скриптом — агент подтвердит "
-                       "вызовом unica.* в своём харнессе; handshake/индекс прошли", required=False))
+    # unica-live-session-warmup §2: живая MCP-сессия Unica в АКТИВНОЙ сессии
+    # клиента — проверяется скриптом по логу событий; FAIL = блокер (перезапуск).
+    lines.extend(_check_unica_session(work))
+    # unica-live-session-warmup §3: preflight НЕ прогревает индекс и НЕ
+    # заявляет его готовность. Прогрев — первым живым вызовом unica.search в
+    # активной сессии (оркестрация скилла); индекс живёт в RAM процесса живой
+    # сессии, а не во временном процессе preflight.
+    lines.append(_line(_OK, "Unica warmup",
+                       "прогрев — первым живым вызовом unica.search в активной "
+                       "сессии (агент); preflight индекс не прогревает и "
+                       "готовность не заявляет", required=False))
     return lines
 
 
@@ -1980,12 +2089,18 @@ def check_unica(work, plugin_base=None, runtime_base=None,
     lines.extend(_runtime_cache_slice(plugin_root, manifest, runtime_base,
                                       network,
                                       extra_lines=_check_unica_v8project(work)))
-    # живой handshake (финальная проверка «Unica работает»)
+    # живой handshake (финальная проверка «Unica работает») — доказывает
+    # работоспособность бинарника кэша, не сессию и не индекс
     if do_handshake:
         lines.extend(_check_unica_handshake(plugin_root, target))
-    # В1: прогрев индекса с гейтом готовности — при живом v8project.yaml
-    if os.path.isfile(os.path.join(work, "v8project.yaml")):
-        lines.extend(_check_unica_index(plugin_root, target, work))
+    # unica-live-session-warmup §2: живая MCP-сессия в активной сессии клиента
+    lines.extend(_check_unica_session(work))
+    # unica-live-session-warmup §3: preflight не прогревает индекс и не
+    # заявляет его готовность — прогрев первым живым вызовом (агент)
+    lines.append(_line(_OK, "Unica warmup",
+                       "прогрев — первым живым вызовом unica.search в активной "
+                       "сессии (агент); preflight индекс не прогревает и "
+                       "готовность не заявляет", required=False))
     return lines
 
 

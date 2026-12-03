@@ -6,8 +6,9 @@
 перезапуск) и НЕ делает ни одного вызова Unica (в отчёте нет строк
 «Unica») — полный потерянный круг «preflight → unica → перезапуск»
 исключён.
-В1: при живом v8project.yaml check_unica прогревает индекс
-(_check_unica_index с гейтом готовности и таймаутом).
+В1 (unica-live-session-warmup §3): при живом v8project.yaml check_unica НЕ
+прогревает индекс отдельным процессом — прогрев первым живым вызовом в
+активной сессии (оркестрация скилла); в отчёте информационная строка.
 В3: недоступность прямого HTTPS при рабочем прокси — WARN «не блокер»,
 не FAIL (handshake через прокси достаточен).
 """
@@ -47,7 +48,10 @@ class TestOrder(unittest.TestCase):
         self.assertIn("перезапустите", out)
         self.assertNotIn("Unica", out, "preflight тронул Unica до find_config")
 
-    def test_v1_warmup_called_with_v8project(self):
+    def test_v1_warmup_not_called_with_v8project(self):
+        """unica-live-session-warmup §3: preflight НЕ прогревает индекс
+        отдельным процессом даже при живом v8project.yaml; прогрев — первым
+        живым вызовом в активной сессии (оркестрация скилла)."""
         import preflight
         work = _mkwork()
         open(os.path.join(work, "v8project.yaml"), "w", encoding="utf-8").write(
@@ -55,8 +59,13 @@ class TestOrder(unittest.TestCase):
         called = []
         with mock.patch.object(preflight, "_check_unica_index",
                                lambda *a, **k: called.append(a) or []):
-            preflight.check_unica(work, do_handshake=False)
-        self.assertTrue(called, "прогрев индекса не вызван")
+            lines = preflight.check_unica(work, do_handshake=False)
+        self.assertFalse(called, "preflight прогревает индекс отдельным процессом")
+        joined = "\n".join(lines)
+        self.assertNotIn("Unica index", joined,
+                         "preflight заявляет готовность индекса")
+        self.assertIn("первым живым вызовом", joined,
+                       "нет информационной строки о прогреве в сессии")
 
     def test_v3_network_warn_not_fail(self):
         import preflight
