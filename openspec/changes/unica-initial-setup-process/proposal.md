@@ -134,7 +134,7 @@ The normative implementation order is the wave sequence in
 `execution-waves.md`. Each wave has an explicit prerequisite, bounded file
 scope, focused tests and acceptance criteria. Tests are executed inside their
 own implementation wave; they are not deferred to one large final batch.
-The final full-suite, mirror and release checks are reserved for W18.
+The final full-suite, mirror and release checks are reserved for W19.
 
 **Canonical runtime and configuration**
 - `.zcode/skills/tz-rezultat-hz/scripts/preflight.py`,

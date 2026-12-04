@@ -13,20 +13,20 @@ W00 — исходное состояние и базовые проверки
 → W02 — общий контракт Preflight и safety guard  
 → W03 — базовые host-level проверки Phase A  
 → W04 — остальные host-level проверки Phase A  
-→ W05 — Unica Phase A, доказательство активной сессии и передача результата  
-→ W06 — выбор проекта через find_config  
-→ W07 — read-only Phase B после подготовки workspace  
-→ W08 — запуск индексации и ожидание задачи  
-→ W09 — полный readiness tail Unica  
-→ W10 — durable progress, fingerprints и resume  
-→ W11 — пост-readiness gates и статусы сообщений  
-→ W12 — Step 3 samples pack и сохранение ответов  
-→ W13 — передача состояния в extraction/build  
-→ W14 — основные инструкции агента  
-→ W15 — question packs и связанные reference-документы  
-→ W16 — пользовательская и техническая документация  
-→ W17 — generated mirror и установленная копия  
-→ W18 — полная интеграционная проверка и закрытие.
+→ W06 — Unica Phase A, доказательство активной сессии и передача результата  
+→ W07 — выбор проекта через find_config  
+→ W08 — read-only Phase B после подготовки workspace  
+→ W09 — запуск индексации и ожидание задачи  
+→ W10 — полный readiness tail Unica  
+→ W11 — durable progress, fingerprints и resume  
+→ W12 — пост-readiness gates и статусы сообщений  
+→ W13 — Step 3 samples pack и сохранение ответов  
+→ W14 — передача состояния в extraction/build  
+→ W15 — основные инструкции агента  
+→ W16 — question packs и связанные reference-документы  
+→ W17 — пользовательская и техническая документация  
+→ W18 — generated mirror и установленная копия  
+→ W19 — полная интеграционная проверка и закрытие.
 
 Выполнять волны параллельно запрещено. Даже если отдельные файлы кажутся независимыми, последовательность намеренно линейная: она ограничивает рабочий контекст, исключает одновременное изменение связанных контрактов и позволяет локализовать регрессии.
 
@@ -35,13 +35,13 @@ W00 — исходное состояние и базовые проверки
 1. Работать только в ветке spec/unica-initial-setup-process. Не переключаться на develop и не создавать дополнительных веток.
 2. За один запуск выполнять ровно одну волну. Не начинать следующую волну автоматически, даже если текущая завершилась быстро.
 3. Перед работой убедиться, что предыдущая волна завершена, её тесты прошли и её коммит присутствует в текущей ветке.
-4. Ограничение объёма одной волны: обычно 1–3 основных исходных файла и до 4–5 непосредственно связанных тестовых файлов; максимум 8 изменяемых tracked-файлов. Generated mirror-файлы не считаются ручной разработкой и обновляются только штатным генератором в W17.
+4. Ограничение объёма одной волны: обычно 1–3 основных исходных файла и до 4–5 непосредственно связанных тестовых файлов; максимум 8 изменяемых tracked-файлов. Generated mirror-файлы не считаются ручной разработкой и обновляются только штатным генератором в W18.
 5. Если для выполнения требуется больше файлов, чем допускает лимит, не расширять волну самостоятельно. Остановиться, предложить её разделение и обновить карту зависимостей до продолжения.
 6. Не загружать весь репозиторий, все 113 OpenSpec-документов или весь набор тестов в контекст каждой волны. Читать только карточку текущей волны, указанные требования, целевые исходники, непосредственных callers и соответствующие тесты.
 7. Рабочий контекст: целевой объём до 20 000 входных токенов; 25 000 — предупредительный порог; 30 000 — жёсткий предел. Настроенные 130 000 токенов — предел окна, а не рабочий бюджет. При превышении лимита разбить волну или сократить загружаемые фрагменты. Эти лимиты выбраны консервативно для локального запуска на GPU 16 ГБ; они не являются оценкой точного потребления VRAM.
 8. Начинать каждую волну в чистом/свежем контексте. Передавать только краткий отчёт предыдущей волны, её commit SHA и актуальную карточку следующей волны.
 9. Не выполнять несвязанный рефакторинг, форматирование всего проекта, массовые переименования или улучшения «заодно».
-10. Сначала добавить/уточнить тест, фиксирующий контракт текущей волны; затем внести минимальную реализацию; запустить только целевые тесты этой волны. Полный набор тестов запускается в W18.
+10. Сначала добавить/уточнить тест, фиксирующий контракт текущей волны; затем внести минимальную реализацию; запустить только целевые тесты этой волны. Полный набор тестов запускается в W19.
 11. Если тест не проходит, волна не завершена. Исправлять только её scope; не переходить дальше и не объявлять тест пропущенным успешным.
 12. Если обнаружен новый прямой dependency, противоречие спецификации или неподтверждённая возможность Unica API, остановиться. Добавить находку в impact-matrix.md, определить её зависимость и пересчитать последующие волны. Не расширять scope молча и не имитировать неподтверждённое поведение.
 13. Не подменять отсутствующие доказательства предположениями. Внешняя возможность, которую нельзя проверить, остаётся INCOMPLETE и оформляется как blocker.
@@ -58,7 +58,8 @@ W00 — исходное состояние и базовые проверки
 **Действия:**
 - подтвердить ветку и HEAD;
 - проверить рабочее дерево и отсутствие чужих незакоммиченных изменений;
-- выполнить openspec validate --strict для текущего change;
+- выполнить openspec validate --strict для текущего change и затронутых active changes, перечисленных в impact-matrix.md;
+- проверить, что нормативная сверка 113 active OpenSpec документов, зафиксированная в impact-matrix.md, не получила новых противоречий; не перечитывать все документы без конкретной находки;
 - определить по существующему tests/run_all.py поддерживаемый способ запуска целевых тестов; не придумывать CLI-флаги;
 - зафиксировать baseline-ошибки отдельно от будущих регрессий.
 
@@ -104,41 +105,54 @@ W00 — исходное состояние и базовые проверки
 
 **Зависит от:** W02.  
 **Основной файл:** scripts/preflight.py.  
-**Тесты:** test_preflight_harness.py, test_runtime_dependencies.py, test_bootstrap.py, test_bootstrap_ps1.py.
+**Тесты:** test_runtime_dependencies.py, test_bootstrap.py, test_bootstrap_ps1.py.
 
 **Действия и критерии:**
 - включить проверки Python/runtime/bootstrap и Harness в Phase A;
-- явно определить применимость ZCode/non-ZCode host evidence;
+- сохранить host-level проверки Python/runtime и их platform applicability;
 - сохранить исходную глубину обязательных проверок и диагностику;
 - подтвердить независимость Bootstrap от exit-кодов Preflight;
 - не делать workspace-вызовов и не требовать v8project.yaml.
 
 **Граница:** не менять skill-integrity, renderer, proxy и Unica-specific probes этой волной.
 
-## W04. Остальные host-level проверки Phase A
+## W04. Skill и pinned dependencies в Phase A
 
 **Зависит от:** W03.  
 **Основной файл:** scripts/preflight.py.  
-**Тесты:** test_preflight_skills.py, test_preflight_format_agent.py, test_preflight_grilling.py, test_preflight_extras.py, test_preflight_libreoffice.py, test_preflight_soffice.py, test_preflight_proc_cleanup.py, test_proxy_host_port.py, test_proxy_scheme.py.
+**Тесты:** test_preflight_skills.py, test_preflight_format_agent.py, test_preflight_grilling.py, test_preflight_extras.py.
 
 **Действия и критерии:**
-- распределить остальные host-level checks по Phase A;
-- сохранить pins, integrity checks, optionality и platform applicability;
-- сохранить проверку renderer/COM/LibreOffice/PowerShell/WScript и proxy;
-- проверить cleanup дочерних процессов;
+- распределить skill-integrity, format-agent и grilling checks по Phase A;
+- сохранить exact pins, integrity checks, requiredness и platform applicability;
+- сохранить диагностику и remediation для отсутствующих/повреждённых компонентов;
 - ни одна проверка не должна быть удалена или превращена в необязательную без нормативного основания.
 
-**Граница:** только Phase A host-level inventory; не добавлять workspace-зависимости.
+**Граница:** не менять renderer, proxy и process cleanup; это следующая волна.
 
-## W05. Unica Phase A: transport, активная сессия и handoff
+## W05. Platform tools, renderer и process cleanup в Phase A
+
+**Зависит от:** W04.  
+**Основной файл:** scripts/preflight.py.  
+**Тесты:** test_preflight_libreoffice.py, test_preflight_soffice.py, test_preflight_proc_cleanup.py, test_proxy_host_port.py, test_proxy_scheme.py.
+
+**Действия и критерии:**
+- распределить применимые Windows/renderer/COM/LibreOffice/PowerShell/WScript checks по Phase A;
+- сохранить поведение proxy parsing и transport diagnostics;
+- проверить cleanup дочерних процессов;
+- optionality и platform applicability должны совпадать с реальными средами.
+
+**Граница:** не добавлять workspace-зависимости и не менять Unica Phase A transport/session probe.
+
+## W06. Unica Phase A: transport, активная сессия и handoff
 
 **Зависит от:** W04.  
 **Основные файлы:** scripts/preflight.py, scripts/tz_common.py.  
-**Тесты:** test_preflight_unica.py, test_preflight_unica_mcp.py, test_unica_session_check.py, test_preflight_phase_handoff.py (ADD).
+**Тесты:** test_preflight_unica.py, test_preflight_unica_mcp.py, test_unica_session_check.py, test_preflight_harness.py, test_preflight_phase_handoff.py (ADD).
 
 **Действия и критерии:**
 - ограничить Unica в Phase A package/runtime/handshake/transport и доказательством активной сессии;
-- получить явное ZCode session/workspace evidence либо поддерживаемое non-ZCode active-tool-pool evidence;
+- получить явное ZCode session/workspace evidence либо поддерживаемое non-ZCode active-tool-pool evidence; test_preflight_harness.py должен проверять оба допустимых host paths;
 - отсутствие session ID не считать доказательством наличия tools;
 - не вызывать unica.view/search/check и другие workspace operations в Phase A;
 - реализовать same-run A→B handoff с проверкой run identity, срока действия, целостности и контекста;
@@ -146,9 +160,9 @@ W00 — исходное состояние и базовые проверки
 
 **Граница:** не запускать индексацию и не подтверждать workspace readiness.
 
-## W06. Ассоциация проекта через find_config
+## W07. Ассоциация проекта через find_config
 
-**Зависит от:** W05.  
+**Зависит от:** W06.  
 **Основной файл:** scripts/find_config.py.  
 **Тесты:** test_find_config_exitcodes.py, test_find_config_restart.py, test_check_projects.py.
 
@@ -161,9 +175,9 @@ W00 — исходное состояние и базовые проверки
 
 **Граница:** find_config не обнаруживает source sets и не выполняет подготовку workspace.
 
-## W07. Финальная read-only Phase B
+## W08. Финальная read-only Phase B
 
-**Зависит от:** W06.  
+**Зависит от:** W07.  
 **Основной файл:** scripts/preflight.py.  
 **Тесты:** test_preflight_deps.py, test_preflight_order.py, test_check_projects.py, test_run59_preflight_guard.py, test_preflight_phase_handoff.py.
 
@@ -179,9 +193,9 @@ W00 — исходное состояние и базовые проверки
 
 **Граница:** не вызывать unica.search внутри подготовительной части Phase B.
 
-## W08. Индексация и ожидание native task
+## W09. Индексация и ожидание native task
 
-**Зависит от:** W07.  
+**Зависит от:** W08.  
 **Основной файл:** scripts/preflight.py.  
 **Тесты:** test_preflight_unica_index.py, test_unica_warmup_verdict.py, test_unica_probe_verdict.py.
 
@@ -194,9 +208,9 @@ W00 — исходное состояние и базовые проверки
 
 **Граница:** не запускать аналитические вопросы или DESCRIPTION GATE.
 
-## W09. Полный readiness tail Unica
+## W10. Полный readiness tail Unica
 
-**Зависит от:** W08.  
+**Зависит от:** W09.  
 **Основной файл:** scripts/preflight.py.  
 **Тесты:** test_unica_first_call_order.py, test_unica_no_false_ready.py, test_preflight_unica_pf12.py, test_unica_probe_verdict.py.
 
@@ -210,9 +224,9 @@ W00 — исходное состояние и базовые проверки
 
 **Граница:** успешный search сам по себе не означает readiness.
 
-## W10. Durable progress, fingerprints и resume
+## W11. Durable progress, fingerprints и resume
 
-**Зависит от:** W09.  
+**Зависит от:** W10.  
 **Основные файлы:** scripts/tz_common.py, scripts/check_progress.py, scripts/final_gate.py.  
 **Тесты:** test_check_progress.py, test_progress_hooks.py, test_source_inventory_fingerprint.py (ADD), test_final_gate_f10.py.
 
@@ -226,9 +240,9 @@ W00 — исходное состояние и базовые проверки
 
 **Граница:** не сохранять содержимое файлов, credentials, raw machine paths или полный source file list в progress.json.
 
-## W11. Post-readiness gates и протокол сообщений
+## W12. Post-readiness gates и протокол сообщений
 
-**Зависит от:** W10.  
+**Зависит от:** W11.  
 **Основные файлы:** scripts/check_description.py, scripts/check_questions.py, scripts/user_messages.py.  
 **Тесты:** test_description_gate.py, test_check_questions.py, test_user_message_protocol.py, test_methodology_contract.py.
 
@@ -241,9 +255,9 @@ W00 — исходное состояние и базовые проверки
 
 **Граница:** не переносить сюда Step 3 samples pack и extraction logic.
 
-## W12. Step 3 samples pack и сохранение ответов
+## W13. Step 3 samples pack и сохранение ответов
 
-**Зависит от:** W11.  
+**Зависит от:** W12.  
 **Основные файлы:** scripts/find_samples.py, scripts/init_project.py.  
 **Тесты:** test_find_samples_type.py, test_samples_layout.py, test_init_project_new_tz.py, test_init_project_layout.py, test_samples_pack_handoff.py (ADD).
 
@@ -258,9 +272,9 @@ W00 — исходное состояние и базовые проверки
 
 **Граница:** extraction не запускать в этой волне.
 
-## W13. Extraction/build handoff
+## W14. Extraction/build handoff
 
-**Зависит от:** W12.  
+**Зависит от:** W13.  
 **Основные файлы:** scripts/tz_tool.py, scripts/extract_spec.py, scripts/build_from_spec.py.  
 **Тесты:** test_run59_cli_flags.py, test_process_contract.py, test_build_keep_bold.py, test_keep_code_token.py.
 
@@ -274,9 +288,9 @@ W00 — исходное состояние и базовые проверки
 
 **Граница:** не менять алгоритмы парсинга, форматирования и построения документа, если они не нарушены новым handoff.
 
-## W14. Основные инструкции агента
+## W15. Основные инструкции агента
 
-**Зависит от:** W13.  
+**Зависит от:** W14.  
 **Файлы:**
 - .zcode/skills/tz-rezultat-hz/SKILL.md
 - .zcode/skills/tz-rezultat-hz/references/process.md
@@ -294,9 +308,9 @@ W00 — исходное состояние и базовые проверки
 
 **Граница:** не переписывать документацию, не относящуюся к изменённому process.
 
-## W15. Question packs и связанные reference-документы
+## W16. Question packs и связанные reference-документы
 
-**Зависит от:** W14.  
+**Зависит от:** W15.  
 **Файлы:**
 - .zcode/skills/tz-rezultat-hz/references/question-packs.ru.md
 - .zcode/skills/tz-rezultat-hz/references/zcode-harness.ru.md
@@ -313,9 +327,9 @@ W00 — исходное состояние и базовые проверки
 
 **Граница:** никакой новой формулировки или перестановки остальных вопросов без отдельного нормативного основания.
 
-## W16. Остальная пользовательская и техническая документация
+## W17. Остальная пользовательская и техническая документация
 
-**Зависит от:** W15.  
+**Зависит от:** W16.  
 **Файлы:**
 - .zcode/skills/tz-rezultat-hz/scripts/README.md
 - docs/code-review/preflight-fix-spec.md
@@ -334,9 +348,9 @@ W00 — исходное состояние и базовые проверки
 
 **Граница:** не добавлять новые product features и не менять release policy.
 
-## W17. Generated mirror и установленная копия
+## W18. Generated mirror и установленная копия
 
-**Зависит от:** W16.  
+**Зависит от:** W17.  
 **Основные источники:** canonical .zcode/skills/tz-rezultat-hz/.  
 **Назначения:** tracked конвейер/ mirror и локальная ~/.agents/skills/tz-rezultat-hz/ installation.  
 **Тесты:** test_sync_check.py, test_sync_single_install.py.
@@ -350,9 +364,9 @@ W00 — исходное состояние и базовые проверки
 
 **Граница:** не менять canonical source в процессе синхронизации; при необходимости вернуться к соответствующей canonical wave.
 
-## W18. Финальная интеграционная проверка и закрытие
+## W19. Финальная интеграционная проверка и закрытие
 
-**Зависит от:** W17.  
+**Зависит от:** W18.  
 **Scope:** только общая проверка и исправления в соответствующей волне, без широкого рефакторинга.
 
 **Обязательные действия:**
