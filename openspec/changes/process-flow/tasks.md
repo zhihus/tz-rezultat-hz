@@ -1,5 +1,9 @@
 # Tasks
 
+> Historical checked tasks preserve what was delivered at the time. In
+> particular, the old Step5 samples-pack location in task 5.2 is superseded
+> by the follow-up reconciliation in section 8; it is not the current target.
+
 ## 1. process.md (EN canonical)
 
 - [x] 1.1 `references/process.md` (English narration): Steps 1–8, each
