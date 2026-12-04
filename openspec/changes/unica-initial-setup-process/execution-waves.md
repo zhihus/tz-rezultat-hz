@@ -147,7 +147,7 @@ W00 — исходное состояние и базовые проверки
 
 ## W06. Unica Phase A: transport, активная сессия и handoff
 
-**Зависит от:** W04.  
+**Зависит от:** W05.  
 **Основные файлы:** scripts/preflight.py, scripts/tz_common.py.  
 **Тесты:** test_preflight_unica.py, test_preflight_unica_mcp.py, test_unica_session_check.py, test_preflight_harness.py, test_preflight_phase_handoff.py (ADD).
 
