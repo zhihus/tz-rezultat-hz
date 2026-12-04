@@ -1,5 +1,9 @@
 # Tasks
 
+> The checked entries below record the original implementation. The old
+> Step5 samples-pack location in checked task 1.5 is superseded by follow-up
+> tasks in section 3 and is not the current normative target.
+
 - [x] 1.1 SKILL.md Step 2: PACKS RULE — вопросы пользователю выдаются ТОЛЬКО
   пакетами в трёх фиксированных точках ДО создания (content pack перед
   гейтом §6 — вопросы журнала подряд, «вопросов больше нет» предшествует
