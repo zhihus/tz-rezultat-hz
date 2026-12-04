@@ -61,7 +61,7 @@ Samples pack выполняется один раз в конце production Ste
 | openspec/changes/unica-initial-setup-process/design.md | UPDATE | Фиксирует матрицу как итеративный реестр: инвентаризация → самопроверка → повторный поиск оставшихся файлов → добавление находок → повторная самопроверка. | Decisions и Migration Plan не противоречат протоколу разделов 8–9. |
 | openspec/changes/unica-initial-setup-process/tasks.md | UPDATE | Содержит отдельные задачи построения матрицы, проверки каждой строки, повторного полного обхода и добавления всех новых находок. | Нет задачи «обновить документы» без точных путей и критериев. |
 | openspec/changes/unica-initial-setup-process/impact-matrix.md | ADD | Нормативная построчная карта файлов, целевого поведения и проверки. | Самопроверка разделами 8–9; пути сверены с Git tree. |
-| openspec/changes/unica-initial-setup-process/execution-waves.md | ADD | Обязательный dependency-ordered план реализации W00–W18 с ограничениями размера волны/контекста, точными scope, prerequisites, тестами и критериями завершения. | Сверить все UPDATE/ADD строки матрицы с волнами; ни одна implementation dependency не остаётся без владельца или порядка. |
+| openspec/changes/unica-initial-setup-process/execution-waves.md | ADD | Обязательный dependency-ordered план реализации W00–W19 с ограничениями размера волны/контекста, точными scope, prerequisites, тестами и критериями завершения. | Сверить все UPDATE/ADD строки матрицы с волнами; ни одна implementation dependency не остаётся без владельца или порядка. |
 | openspec/changes/unica-initial-setup-process/specs/unica-initial-setup/spec.md | UPDATE | Уточняет порядок Stage 11: описание → description gate → полный скан/research → Self-Grill → content megapack → consistency check → §6. Содержит обязательное требование к полноте матрицы. | Сверить с description-gate, research-phase, question packs и process-flow. |
 | openspec/changes/unica-initial-setup-process/specs/preflight-integration/spec.md | UPDATE | Содержит полный A/B inventory для всех зависимостей, same-run handoff, read-only Phase B dispatch, статусы DEFERRED/INCOMPLETE и границы Unica. | Каждая строка deps template назначена фазе; старые проверки не потеряны и не ослаблены. |
 | openspec/specs/preflight-diagnostics/spec.md | UPDATE | Базовый контракт согласован с общей фазовой моделью: общий write guard, Phase A без workspace/index readiness, сохранённая глубина проверок и диагностика. | Сверить check_write, Unica handshake, renderer/COM, proxy и result registry с preflight-integration. |
@@ -208,7 +208,7 @@ Proposal/design/tasks перечисленных соседних changes про
 | .zcode/skills/tz-rezultat-hz/scripts/find_config.py | UPDATE | Только project association/selection и projects.yaml; не подтверждает source-set discovery; не создаёт/исправляет v8project.yaml; не инициирует restart; exits 0/1/2/3/4. | Каждый exit code; ambiguous selection; проверка отсутствия side effect в v8project. |
 | .zcode/skills/tz-rezultat-hz/scripts/check_layout.py | VERIFY | research.md remains a valid version-kitchen artifact because Deep Research happens only after Stage 10. | Existing KITCHEN allowlist, test_kitchen_files and test_check_layout. |
 | .zcode/skills/tz-rezultat-hz/scripts/final_gate.py | UPDATE | Cross-checks claimed production Steps against script PASS records; Step 8 record uses workspace-relative artifact refs. Progress is never live Unica readiness. | Progress tests cover missing records, relative refs and no live readiness. |
-| .zcode/skills/tz-rezultat-hz/scripts/lint_draft.py | VERIFY | Existing successful Step 7 hook remains compatible with relative artifact refs; lint stays downstream of full setup/analysis. | record_progress receives in-work artifact; no absolute path stored. |
+| .zcode/skills/tz-rezultat-hz/scripts/lint_draft.py | VERIFY | Existing successful Step 7 hook remains compatible with relative artifact refs; lint stays downstream of full setup/analysis. | Owner W19: run lint/progress-hook tests; record_progress receives in-work artifact; no absolute path stored. |
 | .zcode/skills/tz-rezultat-hz/scripts/render_md.py | VERIFY | Substitution through --set КОД uses the already confirmed/persisted Step3 document code; render does not infer the new code from sample filenames. | Code token/title tests and existing render suite. |
 | .zcode/skills/tz-rezultat-hz/scripts/verify_template.py | VERIFY | Template verification remains a downstream Step5 gate after Step3 samples pack and Step4 extraction; it is not a substitute for initial Unica readiness or sample confirmation. | verify_template tests and production process gate tests. |
 | .zcode/skills/tz-rezultat-hz/scripts/build_from_spec.py | VERIFY | Consumes PII mode from spec.meta.pii_mode or explicit validated override set before extract; does not ask/guess PII mode. | test_run59_cli_flags and build PII regression. |
@@ -219,7 +219,7 @@ Proposal/design/tasks перечисленных соседних changes про
 | .zcode/skills/tz-rezultat-hz/references/deps.yaml | GENERATED | Generated registry отражает template, содержит phase и stable ids; вручную не редактируется. | Regenerate и полное structural equality. |
 | .zcode/skills/tz-rezultat-hz/scripts/check_description.py | UPDATE | Проверяет описание после Stage 10; поддерживает --work и --text по активному контракту; exit 42 только при отсутствующем/placeholder описании, 0 — valid; не вызывает restart. | CLI/unit tests: absent, placeholder, min length, valid text, encoding, work path. |
 | .zcode/skills/tz-rezultat-hz/scripts/check_questions.py | UPDATE | Проверяет журнал вопросов только после Stage 10/research/content pack и до §6; absence claims требуют depth evidence. Не запускается до готовности Unica. | Question class/source/duplicate/depth tests and process-order test. |
-| .zcode/skills/tz-rezultat-hz/scripts/check_map.py | UPDATE | Запускается только на Step 6 map gate после создания карты; собирает все нарушения в map pack и выполняет один повторный check. Не относится к initial Unica setup. | G17/G9 and map-pack tests; no call before Stage 10. |
+| .zcode/skills/tz-rezultat-hz/scripts/check_map.py | VERIFY | Запускается только на Step 6 map gate после создания карты; собирает все нарушения в map pack и выполняет один повторный check. Не относится к initial Unica setup. | G17/G9 and map-pack tests в W19 (test_check_map_g17_depth.py, test_check_map_g9_new.py, test_run59_map_fixes.py, test_run59_p3_checkmap.py); no call before Stage 10. |
 | .zcode/skills/tz-rezultat-hz/scripts/sync_check.py | VERIFY | Проверяет полный состав и содержимое canonical/mirror files, включая новые/удалённые файлы. | Sync tests for missing/extra/changed entries. |
 | .zcode/skills/tz-rezultat-hz/scripts/find_samples.py | UPDATE | Поиск/классификация образцов в Step 3; finding candidates отделён от подтверждения пользователем; подтверждённый набор сохраняется для Step 4. | Filter/classification tests; неподтверждённые образцы не передаются в extract. |
 | .zcode/skills/tz-rezultat-hz/scripts/init_project.py | UPDATE | Сохраняет подтверждённый sample set, явный target `--doc-code`, PII mode и template scope; выполняется после Step3 pack и до Step4 extract. Коды из sample filenames используются только как reference-sample/existing-library lookup; они не определяют target code и не должны печатать «НОВОЕ ТЗ». Явный target code из manifest/user answer сохраняется в canonical project manifest; technical PII default `sanitize` сохраняется без вопроса. | Tests: idempotent project init, explicit code persistence, reference code lookup only, no «НОВОЕ ТЗ» inferred from filename, business/technical PII rules. |
@@ -298,7 +298,7 @@ Proposal/design/tasks перечисленных соседних changes про
 | конвейер/tz_common.py | GENERATED | Зеркало fingerprints/handoff helpers. | Hash parity + helper tests. |
 | конвейер/check_description.py | GENERATED | Mirror of existing canonical description gate; same --work/--text and exit 42 description-only behavior. | sync_check parity. |
 | конвейер/check_questions.py | GENERATED | Mirror of the question journal gate; same phase/timing and diagnostic contract. | sync_check parity + question tests. |
-| конвейер/check_map.py | GENERATED | Mirror of the map gate; same map-pack/recheck contract. | sync_check parity + map tests. |
+| конвейер/check_map.py | GENERATED | Mirror of the map gate; same map-pack/recheck contract. | Sync parity (W18) + map tests (W19). |
 | конвейер/user_messages.py | GENERATED | Зеркало user message catalogue. | Hash parity + protocol tests. |
 | конвейер/check_layout.py | GENERATED | Mirror keeps research.md in KITCHEN. | sync_check parity + layout tests. |
 | конвейер/final_gate.py | GENERATED | Mirror of final progress cross-check and Step8 record writer. | sync_check parity + progress hook tests. |
@@ -307,7 +307,7 @@ Proposal/design/tasks перечисленных соседних changes про
 | конвейер/verify_template.py | GENERATED | Mirror of the downstream template gate; it runs only after the confirmed Step3 pack and Step4 extraction. | sync_check parity + verify_template tests. |
 | конвейер/build_from_spec.py | GENERATED | Mirror of PII metadata consumer. | sync_check parity + build PII tests. |
 | ~/.agents/skills/tz-rezultat-hz/** | GENERATED (installed, outside repo) | Update the complete global installed skill tree, including question-packs.ru.md and scripts; never commit this installation copy. | Verify one installation, sync_check, install updated and whether a new session is required. |
-| tests/run_all.py | UPDATE | Все новые contract tests попадают в regression/full; quick mode не скрывает отсутствие запуска phase/process tests. | Проверить discovery, режимы, статусы и CI invocation. |
+| tests/run_all.py | UPDATE | Все новые contract tests попадают в regression/full; quick mode не скрывает отсутствие запуска phase/process tests. | Owner W19: check discovery, modes, statuses, CI invocation and verdict handling. |
 | tests/run_tests.py | VERIFY | Golden DOCX tests остаются sample-dependent и не подменяют startup/process regression tests. | Проверить SKIP/INCOMPLETE и изоляцию sample slot. |
 | scripts/build_release.py | VERIFY | Все tracked skill files, включая новый check_description.py, входят в curated ZIP; OpenSpec matrix и dev-only files не входят. | Build-release tests и содержимое ZIP. |
 | .github/workflows/ci.yml | VERIFY | CI запускает новые детерминированные contract tests либо явно фиксируется причина локального запуска. Не считать их CI-validated, если workflow их не запускает. | Проверить реальные CI steps, зависимости и команду. |
@@ -323,7 +323,7 @@ Proposal/design/tasks перечисленных соседних changes про
 | tests/test_preflight_order.py | UPDATE | check_write → Phase A → view → Phase B prep → final read-only B → search; no workspace probe in A. |
 | tests/test_preflight_deps.py | UPDATE | Full dependency inventory, phase mapping, DEFERRED/SKIP/NOT_APPLICABLE/required disabled. |
 | tests/test_preflight_unica.py | UPDATE | Unica Phase A transport only; no index/workspace readiness claim. |
-| tests/test_preflight_restart.py | UPDATE | No restart on v8project; reconnect only on proven mismatch/link failure. |
+| tests/test_preflight_restart.py | UPDATE | No restart on v8project; reconnect only on proven mismatch/link failure. | Owner W02 (preflight orchestration contract); re-run in W19 full suite. |
 | tests/test_preflight_unica_index.py | UPDATE | Search only after final B; known control symbol; no false ready. |
 | tests/test_preflight_unica_mcp.py | UPDATE | Active-session evidence; initialize alone is insufficient. |
 | tests/test_preflight_unica_pf12.py | UPDATE | Phase order, handoff, structured results and full report. |
@@ -336,7 +336,7 @@ Proposal/design/tasks перечисленных соседних changes про
 | tests/test_preflight_grilling.py | VERIFY | grilling remains Phase A with requiredness preserved. |
 | tests/test_preflight_libreoffice.py | VERIFY | Renderer probe remains Phase A with optionality preserved. |
 | tests/test_preflight_soffice.py | VERIFY | Renderer detection matches aggregate verdict. |
-| tests/test_check_write.py | UPDATE | Write guard precedes every dependent expensive/external check. |
+| tests/test_check_write.py | UPDATE | Write guard precedes every dependent expensive/external check. | Owner W02 (preflight safety guard); re-run in W19. |
 | tests/test_check_projects.py | UPDATE | Project association/manifest check in B; no implicit v8project generation. |
 | tests/test_proxy_host_port.py | VERIFY | Registry proxy parser remains correct. |
 | tests/test_proxy_scheme.py | VERIFY | Proxy schemes and transport diagnostics remain correct. |
@@ -345,29 +345,29 @@ Proposal/design/tasks перечисленных соседних changes про
 | tests/test_unica_no_false_ready.py | UPDATE | Handshake/view/search/check/metadata are not conflated. |
 | tests/test_unica_probe_verdict.py | UPDATE | Empty/error/pending/valid outcomes. |
 | tests/test_unica_warmup_verdict.py | UPDATE | Current task contract, same taskId and bounded wait. |
-| tests/test_unica_mcp_config.py | VERIFY | Package identity and active MCP config remain verified. |
+| tests/test_unica_mcp_config.py | VERIFY | Package identity and active MCP config remain verified. | Owner W06 (Unica Phase A handshake/session evidence); re-run in W19. |
 | tests/test_find_config_exitcodes.py | UPDATE | Exit 0/1/2/3/4 and selection pause. |
 | tests/test_find_config_restart.py | UPDATE | No v8project generation and no exit 42/restart. |
 | tests/test_check_progress.py | UPDATE | Проверяет durable state vs live readiness, fingerprints/изменение артефактов, workspace-relative resolution через --work и reject absolute/traversal/symlink escape; legacy absolute refs unverified. |
 | tests/test_progress_hooks.py | UPDATE | Проверяет, что только owning scripts пишут durable progress, live readiness не сохраняется, а artifacts в progress записываются только workspace-relative без абсолютных путей. |
 | tests/test_description_gate.py | UPDATE | Existing tests cover missing/placeholder/short/valid; extend --text persistence and assert exit 42 is description-only, never restart. Placement is covered by process contract tests. |
-| tests/test_check_map_g17_depth.py | UPDATE | Preserve adopted/new-object depth distinction; map check remains a later production gate, not initial setup. |
-| tests/test_check_map_g9_new.py | UPDATE | Preserve new-object kind detection and confirm its placement in the map-validation stage. |
-| tests/test_run59_map_fixes.py | UPDATE | Preserve map regressions and verify map-pack/recheck ordering. |
-| tests/test_run59_p3_checkmap.py | UPDATE | Preserve P3 check_map coverage; it is not an Unica startup probe. |
+| tests/test_check_map_g17_depth.py | VERIFY | Preserve adopted/new-object depth distinction; map check remains a later production gate, not initial setup. | W19: run in full suite; no new changes expected. |
+| tests/test_check_map_g9_new.py | VERIFY | Preserve new-object kind detection and confirm its placement in the map-validation stage. | W19: run in full suite; no new changes expected. |
+| tests/test_run59_map_fixes.py | VERIFY | Preserve map regressions and verify map-pack/recheck ordering. | W19: run in full suite; no new changes expected. |
+| tests/test_run59_p3_checkmap.py | VERIFY | Preserve P3 check_map coverage; it is not an Unica startup probe. | W19: run in full suite; no new changes expected. |
 | tests/test_run59_preflight_guard.py | UPDATE | Verify cf/cfe path guard occurs in Phase B after workspace/project context, not before first view. |
-| tests/test_run59_diff_description.py | VERIFY | Downstream diff-description check remains independent; it cannot bypass initial readiness gates. |
+| tests/test_run59_diff_description.py | VERIFY | Downstream diff-description check remains independent; it cannot bypass initial readiness gates. | W19: run in full suite; no new changes expected. |
 | tests/test_methodology_contract.py | UPDATE | Adds Stage 10 readiness prerequisite before Step2 dialogue; preserves deep-research → Self-Grill order and blocks early questions/analysis. |
 
 
-| tests/test_kitchen_files.py | VERIFY | research.md remains an allowed version-kitchen artifact after Deep Research is gated behind Stage 10. |
-| tests/test_check_layout.py | VERIFY | Layout scanner recognizes research.md and does not warn after Stage 10 research. |
+| tests/test_kitchen_files.py | VERIFY | research.md remains an allowed version-kitchen artifact after Deep Research is gated behind Stage 10. | W19: run in full suite; no new changes expected. |
+| tests/test_check_layout.py | VERIFY | Layout scanner recognizes research.md and does not warn after Stage 10 research. | W19: run in full suite; no new changes expected. |
 | tests/test_run59_p7_docs.py | UPDATE | Remove Step2 §2 code-question assertion; verify unique Step3 samples-pack ownership and no filename inference. |
 | tests/test_run59_new_scripts.py | UPDATE | Assert cf/cfe path guard runs in Phase B after workspace view/project context, not as Phase A workspace probe. |
 | tests/test_run59_cli_flags.py | UPDATE | PII choice is persisted in Step3 state before extract and consumed by build; --text description gate remains post-Stage10. |
 | tests/test_naming_convention.py | VERIFY | Data-derived prefix logic remains intact after moving sample/PII confirmation before extraction. |
 | tests/test_message_emphasis.py | VERIFY | Data-derived emphasis remains intact after samples-pack change. |
-| tests/test_process_contract.py | UPDATE | Exact startup/production step order; Step3 samples pack (PII/code included) precedes extraction; reject obsolete Step5 pack claims. |
+| tests/test_process_contract.py | UPDATE | Exact startup/production step order; Step3 samples pack (PII/code included) precedes extraction; reject obsolete Step5 pack claims. | Owner W14 (handoff) + W15 (agent instructions); re-run in W19. |
 | tests/test_question_packs_contract.py | UPDATE | §1/content after readiness; PII/code absent from Step2 megapack and occur once in Step3 samples pack; PII business-only; no Step5 repeat. |
 | tests/test_init_project_new_tz.py | UPDATE | New code not inferred from sample filename; explicit code persists. |
 | tests/test_init_project_layout.py | UPDATE | Confirmed sample set and pack state persist. |
@@ -377,8 +377,8 @@ Proposal/design/tasks перечисленных соседних changes про
 | tests/test_user_message_protocol.py | UPDATE | Phase, selection, description and blockers map to correct user messages. |
 | tests/test_sync_check.py | UPDATE | Each changed canonical file has matching mirror. |
 | tests/test_sync_single_install.py | VERIFY | One installed skill copy and mirror discipline preserved. |
-| tests/test_run_all_verdict.py | VERIFY | SKIP/INCOMPLETE cannot become false PASS. |
-| tests/test_build_release.py | UPDATE | New canonical script packaged; OpenSpec matrix/dev-only files excluded. |
+| tests/test_run_all_verdict.py | VERIFY | SKIP/INCOMPLETE cannot become false PASS. | Owner W19: run in full suite (verdict-accuracy check). |
+| tests/test_build_release.py | UPDATE | New canonical script packaged; OpenSpec matrix/dev-only files excluded. | Owner W19 (release package build); run build_release.py + package contents check. |
 | tests/test_bootstrap.py | VERIFY | Bootstrap remains independent of Preflight exits. |
 | tests/test_bootstrap_ps1.py | VERIFY | Windows wrapper remains independent of Preflight exits. |
 | tests/test_no_pii.py | VERIFY | Matrix/docs/config contain no customer/personal data; PII policy preserved. |
@@ -480,9 +480,9 @@ execution-waves.md; tasks.md отражает только фактическо�
    preflight.py или tz_common.py), должен быть явно указан в каждой такой
    карточке с разными ограниченными целями.
 2. UPDATE/ADD test-файлы назначаются волне, поведение которой они проверяют.
-   Focused tests выполняются внутри этой волны; полный набор — в W18.
+   Focused tests выполняются внутри этой волны; полный набор — в W19.
 3. VERIFY-файлы и тесты проверяются в первой волне, чьё поведение они
-   непосредственно потребляют, либо в W18, если это интеграционная проверка.
+   непосредственно потребляют, либо в W19, если это интеграционная проверка.
 4. GENERATED-файлы создаются только штатным генератором в назначенной волне.
    Ручные изменения зеркала запрещены.
 5. RETAIN-файлы не включаются в implementation scope; их обоснование остаётся

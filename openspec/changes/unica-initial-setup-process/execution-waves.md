@@ -57,14 +57,15 @@ W00 — исходное состояние и базовые проверки
 **Scope:** без изменения runtime-файлов.
 
 **Действия:**
-- подтвердить ветку и HEAD;
+- подтвердить ветку (spec/unica-initial-setup-process) и HEAD;
 - проверить рабочее дерево и отсутствие чужих незакоммиченных изменений;
-- выполнить openspec validate --strict для текущего change и затронутых active changes, перечисленных в impact-matrix.md;
+- выполнить `openspec validate --strict unica-initial-setup-process` для текущего change (item-name form; filepath form НЕ поддерживается) и `openspec validate --strict <item-name>` для затронутых active changes, перечисленных в impact-matrix.md; использовать фактический exit code и issues-список, не интерпретировать warnings как success;
+- зафиксировать baseline: все issues и их severity (предполагаемо только WARNING-уровень; при любой ERROR-level находке — STOP с отдельным решением);
 - проверить, что нормативная сверка 113 active OpenSpec документов, зафиксированная в impact-matrix.md, не получила новых противоречий; не перечитывать все документы без конкретной находки;
 - определить по существующему tests/run_all.py поддерживаемый способ запуска целевых тестов; не придумывать CLI-флаги;
 - зафиксировать baseline-ошибки отдельно от будущих регрессий.
 
-**Завершение:** ветка верна, дерево чистое, OpenSpec валиден, тестовый способ запуска известен. При проблемах — STOP; сначала отдельное решение по blocker.
+**Завершение:** ветка верна, дерево чистое, OpenSpec валиден (строго по фактическому exit code/issues, с зафиксированными baseline-warnings), тестовый способ запуска известен. При ERROR-level проблеме — STOP; сначала отдельное решение по blocker. WARNING-level baseline фиксируется как известный и не считается чистой валидацией.
 
 ## W01. Реестр зависимостей
 
@@ -91,7 +92,7 @@ W00 — исходное состояние и базовые проверки
 
 **Зависит от:** W01.  
 **Основной файл:** scripts/preflight.py.  
-**Тесты:** test_check_write.py, test_preflight_main.py, test_preflight_order.py.
+**Тесты:** test_check_write.py, test_preflight_main.py, test_preflight_order.py, test_preflight_restart.py.
 
 **Действия и критерии:**
 - закрепить единый формат результатов, агрегированный verdict и phase-aware entry points;
@@ -149,7 +150,7 @@ W00 — исходное состояние и базовые проверки
 
 **Зависит от:** W05.  
 **Основные файлы:** scripts/preflight.py, scripts/tz_common.py.  
-**Тесты:** test_preflight_unica.py, test_preflight_unica_mcp.py, test_unica_session_check.py, test_preflight_harness.py, test_preflight_phase_handoff.py (ADD).
+**Тесты:** test_preflight_unica.py, test_preflight_unica_mcp.py, test_unica_session_check.py, test_preflight_harness.py, test_unica_mcp_config.py, test_preflight_phase_handoff.py (ADD).
 
 **Действия и критерии:**
 - ограничить Unica в Phase A package/runtime/handshake/transport и доказательством активной сессии;
@@ -158,6 +159,18 @@ W00 — исходное состояние и базовые проверки
 - не вызывать unica.view/search/check и другие workspace operations в Phase A;
 - реализовать same-run A→B handoff с проверкой run identity, срока действия, целостности и контекста;
 - при отсутствии обязательного evidence возвращать INCOMPLETE, а не PASS.
+
+**Контракт handoff (same-run A→B), обязательный для реализации:**
+- Phase A генерирует run_id: 128-bit random hex (32 нижний-регистр hex chars, `secrets.token_hex(16)`);
+- sidecar `<system-temp>/tz-rezultat-hz/preflight/<run_id>/phase-a.json`, schema `tz-preflight-phase-a/v1`;
+- содержимое sidecar: run_id, created_at_utc, expires_at_utc (max 4 ч), work_root_sha256 (SHA-256 нормализованного реального пути), host_fingerprint_sha256, deps_sha256 (digest сгенерированного deps + template), preflight_build_sha256, checks (stable rows: check id/verdict/requiredness/input fingerprint/reuse marker), optional session_id_sha256, payload_sha256;
+- payload_sha256: SHA-256 над canonical UTF-8 JSON (sorted keys, compact separators) всего тела sidecar минус сам payload_sha256;
+- atomic write: temp file → fsync → rename; restrictive permissions; sidecar ephemeral, одноразовый, не сохраняется/не коммитится/не переиспользуется позже;
+- Phase A печатает stdout line `[PHASE_A_HANDOFF] run_id=<32-lowercase-hex> expires_at_utc=<RFC3339-UTC>`;
+- orchestrator парсит токен, хранит его в orchestration context и передаёт в `preflight.py --phase B --run-id <run_id>`; токен никогда не записывается в прогресс.json;
+- Phase B выводит sidecar по run_id; при отсутствии/невалидном/checksum-invalid/expired/wrong-work-root/wrong-host/wrong-deps/wrong-build handoff — exit 1 с инструкцией перезапуска, далее Phase A;
+- reuse только stable-rows с совпадающими fingerprints; session-bound rows перевалидируются; session_id_sha256 mismatch invalidates только session-bound results;
+- A→B не является сертификатом живой MCP-сессии после restart; durable progress не сохраняется live-состояние.
 
 **Граница:** не запускать индексацию и не подтверждать workspace readiness.
 
@@ -186,9 +199,9 @@ W00 — исходное состояние и базовые проверки
 
 **Действия и критерии:**
 - реализовать final preflight.py --phase B как read-only verification dispatch;
+- отдельный процесс Phase B должен проверить run-scoped handoff: `--run-id` → вывод sidecar из `<system-temp>/tz-rezultat-hz/preflight/<run_id>/phase-a.json`; проверить payload_sha256, run identity (run_id/work_root_sha256/host_fingerprint_sha256/deps_sha256/preflight_build_sha256), created_at/expires_at (max 4 ч); при любой невалидности — exit 1 с инструкцией перезапуска через Phase A;
+- Phase B переиспользует только stable-rows с совпадающими fingerprints; session-bound rows перевалидируются в новом процессе; session_id_sha256 mismatch invalidates только session-bound results, другие rows не задействованы;
 - проверить все Phase B dependencies и подготовленные project artifacts;
-- повторно использовать валидные same-run Phase A results;
-- отдельный процесс Phase B должен проверить run-scoped handoff;
 - финальный dispatcher не создаёт v8project.yaml, не меняет Git и не повторяет подготовительные мутации;
 - до успешного Phase B индексация запрещена.
 
@@ -203,9 +216,10 @@ W00 — исходное состояние и базовые проверки
 **Действия и критерии:**
 - только после final Phase B выполнить первый индексирующий вызов unica.search;
 - соблюдать фактическую текущую схему native MCP Tasks/task-result;
-- при асинхронном ответе сохранить исходный taskId и использовать его при polling;
-- применить ограниченный backoff к dependencyPending/indexing;
-- не трактовать pending, timeout, пустой или частичный ответ как готовность.
+- при асинхронном ответе сохранить исходный taskId и использовать тот же taskId при polling (одинаковое значение в task-get/task-result);
+- bounded local backoff к dependencyPending/indexing: политика backoff (интервал/попытки/время) не фиксируется этой спецификацией — она определяется реализацией при фиксированной верхней границе попыток и общего времени; фиксация конкретных чисел — задача реализации с тестами, а не этой волны;
+- не трактовать pending, timeout, пустой или частичный ответ как готовность;
+- если native task contract не может быть доказан — INCOMPLETE и blocker, а не импровизированное ожидание.
 
 **Граница:** не запускать аналитические вопросы или DESCRIPTION GATE.
 
@@ -235,6 +249,8 @@ W00 — исходное состояние и базовые проверки
 - реализовать versioned fingerprints для setup artifacts и Git state;
 - отдельно проверять Unica source inventory и сопоставимость с индексным snapshot;
 - учитывать требуемые tracked/untracked/ignored source changes; Git diff не является заменой source inventory;
+- source inventory fingerprint — отдельная проверка: добавление/удаление/переименование/изменение содержимого tracked/untracked source files; если индексный snapshot недоступен или файловую идентичность невозможно доказать, — INCOMPLETE, а не PASS; конкретная схема source inventory (что считается source-файлом, какие git-ignore-правила применяются) не зафиксирована этой спецификацией — фиксируется реализацией с тестами в этой волне;
+- не сохранять содержимое файлов, credentials, raw machine paths или полный source file list в progress.json;
 - сохранять только workspace-relative artifact refs; отклонять absolute path, traversal и symlink/reparse escape;
 - live MCP connection, RAM index, control search и прочая session readiness не сохраняются как durable PASS;
 - resume сначала проверяет persistent state, затем повторяет все volatile/session-bound checks.
@@ -370,16 +386,17 @@ W00 — исходное состояние и базовые проверки
 **Зависит от:** W18.  
 **Scope:** только общая проверка и исправления в соответствующей волне, без широкого рефакторинга.
 
-**Обязательные действия:**
-- выполнить openspec validate --strict для текущего и всех затронутых active changes;
-- запустить tests/run_all.py и применимые stage-specific runners; записать точные команды и результаты;
-- запустить sync_check.py и scripts/build_release.py; проверить содержимое package;
-- проверить фактические CI/release workflow и при необходимости добавить недостающие deterministic tests;
-- выполнить stale-contract search по текущим, неархивным файлам;
+**Обязательные действия (каждая проверка — PASS/FAIL/SKIPPED-with-reason):**
+- выполнить `openspec validate --strict <item-name>` для текущего change и всех затронутых active changes (impact-matrix раздел 3); записать фактические exit codes и issue counts; любой ERROR-level issue — blocker; WARNING-level baseline (если совпадает с W00) фиксируется как известное явное отклонение;
+- запустить `portable/python/python.exe tests/run_all.py` (или эквивалент по tests/run_all.py) и записать точный результат;
+- запустить `scripts/sync_check.py` — обязателен PASS (нулевой drift: нет пропусков, лишних или отличающихся файлов);
+- запустить `scripts/build_release.py` и проверить содержимое package: canonical scripts/references included, OpenSpec matrix/dev-only files excluded, ZIP правильно собран; записать результат;
+- повторно запустить целевые VERIFY-тесты матрицы (map/kitchen/layout/lint_draft/diff_description/run_all_verdict/verify_template/build_from_spec/no_pii); их PASS не должен опираться только на W19;
+- выполнить stale-contract search по текущим, неархивным файлам (search-first, exit-42 restart, fixed waits, v8project auto-generation, Step5 pack, code-from-filename);
 - выполнить privacy/no-PII scan;
 - проверить полный diff, impact-matrix coverage, все новые/изменённые файлы и отсутствие неучтённых dependencies.
 
-**Завершение:** все обязательные проверки PASS; неподдерживаемые внешние проверки явно перечислены как blockers, а change не объявляется завершённым при blocker, который влияет на readiness или корректность процесса.
+**Завершение:** все обязательные проверки PASS (или явно задокументированные SKIPPED-with-reason); неподдерживаемые внешние проверки явно перечислены как blockers, а change не объявляется завершённым при blocker, который влияет на readiness или корректность процесса.
 
 ## Правило закрытия волны
 
