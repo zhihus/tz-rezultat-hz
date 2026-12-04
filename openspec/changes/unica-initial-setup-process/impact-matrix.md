@@ -242,8 +242,8 @@ Proposal/design/tasks перечисленных соседних changes про
 | README.ru.md | VERIFY | Русское описание не обещает начать с вопросов и не считает handshake готовностью Unica. | Смысловой паритет с README.md. |
 | llms.txt | UPDATE | Убирает «goal question first» до setup и ошибочное представление о v8project; кратко фиксирует 11-stage init, readiness gate и Step 3 pack. | Проверка Process outline и всех путей/ссылок. |
 | AGENTS.md | RETAIN | Общие правила разработки/OpenSpec/Git/mirror не задают runtime-порядок Unica. | Ручная проверка отсутствия operational claims. |
-| docs/development-and-publication-policy.md | VERIFY | Public-only publication rules apply to the matrix and all later implementation files; no process rewrite is required. | Privacy/public-scope scan. |
-| docs/development-and-publication-policy.md | RETAIN | Политика публикации не описывает запуск Unica. | Проверка отсутствия старого процесса. |
+| docs/development-and-publication-policy.md | VERIFY | Публичная политика публикации продолжает применяться к матрице и всем последующим изменениям; она не описывает runtime-порядок Unica и не требует переписывания. | Privacy/public-scope scan; absence of contradictory process instructions. |
+
 | docs/project-boundaries-and-publication.md | RETAIN | Границы публикации не описывают запуск Unica. | Проверка отсутствия старого процесса. |
 | PUBLISHING.md | RETAIN | Release procedure не меняет runtime flow; matrix не включается в release ZIP. | Проверка package source/allowlist. |
 | docs/code-review/preflight-review-2026-12-02.md | RETAIN | Датированный review — историческое свидетельство, не актуальная инструкция. | Не переписывать; ссылки помечать как historical. |
@@ -314,8 +314,8 @@ Proposal/design/tasks перечисленных соседних changes про
 | tests/test_unica_mcp_config.py | VERIFY | Package identity and active MCP config remain verified. |
 | tests/test_find_config_exitcodes.py | UPDATE | Exit 0/1/2/3/4 and selection pause. |
 | tests/test_find_config_restart.py | UPDATE | No v8project generation and no exit 42/restart. |
-| tests/test_check_progress.py | UPDATE | Durable state vs live readiness; fingerprints and changed artifacts. |
-| tests/test_progress_hooks.py | UPDATE | Only owning scripts write durable progress; live readiness never persisted. |
+| tests/test_check_progress.py | UPDATE | Проверяет durable state vs live readiness, fingerprints/изменение артефактов, workspace-relative resolution через --work и reject absolute/traversal/symlink escape; legacy absolute refs unverified. |
+| tests/test_progress_hooks.py | UPDATE | Проверяет, что только owning scripts пишут durable progress, live readiness не сохраняется, а artifacts в progress записываются только workspace-relative без абсолютных путей. |
 | tests/test_description_gate.py | UPDATE | Existing tests cover missing/placeholder/short/valid; extend --text persistence and assert exit 42 is description-only, never restart. Placement is covered by process contract tests. |
 | tests/test_check_map_g17_depth.py | UPDATE | Preserve adopted/new-object depth distinction; map check remains a later production gate, not initial setup. |
 | tests/test_check_map_g9_new.py | UPDATE | Preserve new-object kind detection and confirm its placement in the map-validation stage. |
@@ -324,8 +324,8 @@ Proposal/design/tasks перечисленных соседних changes про
 | tests/test_run59_preflight_guard.py | UPDATE | Verify cf/cfe path guard occurs in Phase B after workspace/project context, not before first view. |
 | tests/test_run59_diff_description.py | VERIFY | Downstream diff-description check remains independent; it cannot bypass initial readiness gates. |
 | tests/test_methodology_contract.py | UPDATE | Adds Stage 10 readiness prerequisite before Step2 dialogue; preserves deep-research → Self-Grill order and blocks early questions/analysis. |
-| tests/test_progress_hooks.py | UPDATE | check_map/check_questions/lint_draft/tz_tool/final_gate write workspace-relative artifact refs only; assert no absolute local path is serialized. |
-| tests/test_check_progress.py | UPDATE | Test relative artifact resolution against --work, legacy absolute-path rejection, traversal/symlink escape and durable-vs-live readiness. |
+
+
 | tests/test_kitchen_files.py | VERIFY | research.md remains an allowed version-kitchen artifact after Deep Research is gated behind Stage 10. |
 | tests/test_check_layout.py | VERIFY | Layout scanner recognizes research.md and does not warn after Stage 10 research. |
 | tests/test_run59_p7_docs.py | UPDATE | Remove Step2 §2 code-question assertion; verify unique Step3 samples-pack ownership and no filename inference. |
