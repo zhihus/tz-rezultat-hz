@@ -267,8 +267,13 @@ readinessState), `checks[]` и `diagnostics[]` по всем страницам
 сохранить исходное описание доработки (§1); (2) выполнить
 `check_description.py` и продолжить только при exit 0; (3) выполнить полный
 скан и глубокое исследование конфигурации; (4) провести Self-Grill после
-исследования; (5) провести content megapack и проверку согласованности
-ответов; (6) запросить подтверждение §6. До Stage 10 разрешены только
+исследования; (5) провести content megapack; (6) выполнить требуемое
+точечное дополнительное исследование новых зависимостей и проверку
+согласованности ответов; (7) выполнить `check_questions.py` до §6; (8)
+сформировать скорректированное описание и запросить подтверждение §6.
+Уточняющие вопросы допускаются только для конкретных противоречий между
+ответами, исходным описанием, сканом и исследованием; после §6 вопросы о
+содержании ТЗ запрещены. До Stage 10 разрешены только
 операционные вопросы, необходимые для определения workspace/project context.
 Exit 42 у `check_description.py` означает только отсутствие/непригодность
 описания и MUST NOT трактоваться как требование перезапуска Harness. Результат
@@ -523,11 +528,15 @@ The handoff is deleted after a terminal Phase B result or expiry.
 The mandatory samples pack MUST be completed once at the end of Step 3, after
 the sample set has been confirmed/classified and BEFORE Step 4 runs
 `extract_spec`. It consolidates the confirmed sample set, document code, PII
-mode and template scope. Values already supplied by the user or saved in
-Step 2/3 MUST be reused; the agent MUST ask only for unresolved mandatory
-values. The document code MUST NOT be inferred from sample file names. If the
-document-type contract omits a PII question, the documented default MUST be
-recorded. Step 5 consumes the saved values and MUST NOT issue the pack again.
+mode and template scope. The PII-mode question and unresolved new-TZ code
+question MUST be moved out of the Step 2 §2 megapack into this Step 3 pack.
+Values already supplied by the canonical project manifest or direct user
+answer MUST be reused; the agent MUST ask only for unresolved mandatory
+values. The document code MUST NOT be inferred from sample file names. PII
+is asked only for business-TZ; for technical-TZ the question is skipped and
+the documented default is recorded. Step 3a classifies the already-known code
+as new/existing in the library and MUST NOT ask it again. Step 5 consumes the
+saved values and MUST NOT issue the pack again.
 
 #### Scenario: samples pack is complete before extraction
 - **WHEN** Step 3 has confirmed the sample set and Step 4 is about to run
@@ -608,29 +617,54 @@ second-pass search produces no new affected files.
   affected file is found
 - **THEN** the matrix may be marked closed for the specification phase;
   runtime implementation and tests remain separate incomplete tasks
-### Requirement: Samples pack owns unresolved document code exactly once
-The mandatory samples pack MUST be completed at the end of production Step 3,
-after candidate samples have been discovered/classified and before Step 4
-runs extract_spec. It MUST capture the confirmed sample selection, document
-code, PII mode and template scope. A document code explicitly present in the
-canonical project manifest or already provided by the user MUST be reused.
-If it is unresolved, the question MUST be asked in this Step 3 pack only; it
-MUST NOT also appear in the Step 2 content megapack or be repeated in Step 5.
-A code MUST NOT be inferred from sample filenames. Step 4 extraction is
-blocked while any required pack value remains unresolved; Step 5 consumes
-the saved values.
+### Requirement: Step 2 megapack does not own PII mode or new-TZ code
+The Step 2 content megapack MUST NOT ask the PII-mode question or the
+unresolved new-TZ document-code question. Those questions belong exclusively
+to the Step 3 samples pack, after the sample set is confirmed and before
+`extract_spec`. The PII question remains conditional on business-TZ; for
+technical-TZ the documented default MUST be recorded. An already-known code
+from the canonical project manifest or a direct user answer is reused. The
+Step 3a new/existing library question MUST use the already established code
+and MUST NOT ask for it again. A code MUST NOT be inferred from sample names.
 
-#### Scenario: code already supplied
-- **WHEN** the document code is explicitly present in the canonical project
-  manifest or was already provided by the user
-- **THEN** the Step 3 samples pack reuses it and does not ask again
+#### Scenario: PII and code questions are issued
+- **WHEN** the agent issues the Step 2 content megapack
+- **THEN** it contains neither the PII-mode question nor the new-TZ code
+  question; unresolved values are collected once in Step 3
 
-#### Scenario: code is unresolved
-- **WHEN** Step 3 reaches the samples pack and no canonical/user code exists
-- **THEN** the code question is asked in the samples pack before extraction;
-  it is omitted from the Step 2 megapack and not repeated at Step 5
+#### Scenario: Step 3a classifies an existing or new TZ
+- **WHEN** the agent reaches Step 3a after the samples pack
+- **THEN** it classifies the already-known code as new/existing in the library
+  without asking for the code again
 
 #### Scenario: sample filename contains a plausible code
 - **WHEN** a sample filename contains a code-like string
-- **THEN** that string is not adopted as the new document code; the user or
-  canonical project manifest remains the authority
+- **THEN** that string is not adopted as the new document code
+
+
+### Requirement: Progress records do not persist absolute machine paths
+Every record written to `прогресс.json` MUST identify durable output
+artifacts by workspace-relative paths rooted at the directory containing
+`прогресс.json`, never by absolute machine-local paths. The owning writer
+MUST reject an artifact that resolves outside the work root. `check_progress.py`
+MUST resolve relative artifact references against `--work` and MUST reject
+absolute paths, parent traversal (`..`), symlink/reparse-point escapes and
+invalid references outside the work root. Legacy records containing absolute
+artifact paths MUST be treated as unverified and MUST NOT be accepted as
+evidence that a step is complete. Persistent file contents, credentials,
+full source file lists and raw machine-local paths MUST NOT be written.
+
+#### Scenario: record contains a workspace-relative artifact
+- **WHEN** a gate records an artifact inside the work folder
+- **THEN** прогресс.json stores a normalized relative reference and
+  check_progress resolves it against the supplied work root
+
+#### Scenario: artifact lies outside the work root
+- **WHEN** a gate attempts to record an artifact outside the work folder or
+  through a symlink/reparse point that escapes it
+- **THEN** the write is rejected and the owning gate cannot mark the step PASS
+
+#### Scenario: legacy absolute path
+- **WHEN** check_progress reads an older record containing an absolute path
+- **THEN** it marks that record unverified and requires the owning stage/gate
+  to validate the artifact again

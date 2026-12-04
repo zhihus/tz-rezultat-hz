@@ -58,10 +58,17 @@ actually executed; this task list only defines their required future changes.
   Follow impact-matrix.md; do not update
   unrelated proposals/designs/tasks merely because they are adjacent.
 
-- [ ] 1.9 Resolve the ownership conflict for the new ТЗ code: move its
-  question from Step 2 §2 megapack into the Step 3 samples pack. Reuse an
-  explicit project-manifest/user code; never infer from sample filenames and
-  never ask again in Step 5.
+- [ ] 1.9 Resolve Step 2/Step 3 question ownership: move BOTH PII mode and
+  unresolved new-TZ code questions from Step 2 §2 into the Step 3 samples pack.
+  Preserve business-only PII questioning and record the technical-TZ default.
+  Reuse manifest/user code; never infer from sample filenames; Step 3a only
+  classifies new/existing TZ; Step 5 never repeats the pack.
+- [ ] 1.10 Change the source question pack only at these two prompt locations;
+  preserve all other verbatim questions/options. Update question-packs,
+  integrate-analyst-methodology and fix-run-59-defects contracts/tests.
+- [ ] 1.11 Make прогресс.json artifact refs workspace-relative, not absolute.
+  Resolve through --work; reject absolute paths, `..`, symlink escapes and
+  references outside the work root; legacy absolute-path records are unverified.
 
 ## 2. Runtime implementation — canonical source
 
@@ -247,3 +254,18 @@ behavior.
   target → caller/instruction → regression test → mirror/package where applicable.
 - [ ] 7.3 Do not close the matrix when only initially known files are listed.
   Closure requires the second-pass sweep and a repeat pass with no new files.
+## 8. Second-pass traceability additions
+
+- [ ] 8.1 Verify all active OpenSpec design files listed in impact-matrix.md
+  section 3.2, including assumptions about Step 1/Step 2, fixed wait budgets,
+  pack placement and final Phase B dispatch.
+- [ ] 8.2 Relocate PII and code prompts in question-packs.ru.md and update
+  SKILL.md, process.md, question-pack contracts and tests; Step 2 megapack
+  no longer owns either value.
+- [ ] 8.3 Use workspace-relative progress artifact refs only; check_progress
+  resolves them against --work and rejects absolute/traversal/symlink escape;
+  update final_gate and progress-hook tests.
+- [ ] 8.4 Verify check_layout/final_gate/lint_draft/build_from_spec callers,
+  their tracked mirrors and the installed ~/.agents skill copy.
+- [ ] 8.5 Repeat full matrix validation after additions; new dependencies
+  must be added and the entire matrix rechecked.

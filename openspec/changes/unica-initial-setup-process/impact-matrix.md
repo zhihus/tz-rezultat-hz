@@ -155,14 +155,47 @@ Proposal/design/tasks перечисленных соседних changes про
 | openspec/changes/purge-git-history/specs/public-distribution/spec.md | VERIFY | Сохранить active/archived OpenSpec paths и public history; матрица — обычный tracked OpenSpec file. | Нет rewrite/force-push; OpenSpec retained. |
 | openspec/changes/purge-git-history/tasks.md | RETAIN | Cleanup tasks независимы; текущая работа не переписывает history. | No current task requires force push. |
 
+### 3.2 OpenSpec design documents, rechecked in the second pass
+
+| openspec/changes/description-gate-script/design.md | UPDATE | Удалить решение «НЕ трогаем Step 1» и раннее размещение description gate: он выполняется только внутри Stage 11 после полного readiness и после запроса/сохранения описания; exit 42 остаётся description-only. | Stage 10 → initial description → check_description → scan. |
+| openspec/changes/integrate-analyst-methodology/design.md | UPDATE | Production Step 2 начинается только после 11 Unica setup stages; прежнее «не меняя Step 1» не запрещает Unica setup внутри Step 1. Порядок: scan → deep research → Self-Grill → content megapack → targeted follow-up research/consistency → §6. | Stage 10 readiness and methodology sequence agree. |
+| openspec/changes/fix-run-59-defects/design.md | UPDATE | Удалить ownership вопроса кода нового ТЗ в Step 2 §2 п.4; перенести code ownership в Step 3 samples pack. | Design agrees with question-pack source and tests. |
+| openspec/changes/unica-first-call-order/design.md | UPDATE | Step 2 / check_description не запускаются после одного search: Step 1 exit требует full Phase B + search/control search + all-page unica.check + metadata read. Удалить fixed ≤7000 ms. | Exact Stage 1–11 sequence; no obsolete wait limit. |
+| openspec/changes/unica-live-session-warmup/design.md | UPDATE | Phase A не требует v8project.yaml и не проверяет workspace; убрать v8project из Preflight Unica block. Ожидание — по current task schema, без ≤7000 ms; добавить final read-only Phase B перед search и весь readiness tail. | No Phase A project/workspace dependency; Stage 10 complete. |
+| openspec/changes/process-flow/design.md | UPDATE | D3 pack points: content Step 2, samples Step 3, map Step 6; Step 3 pack owns PII/code. Resume/current-session contract aligned; add source_inventory_sha256 over tracked/untracked/ignored indexed files; Git diff alone is insufficient. | Match process-flow spec, question packs and source/index freshness contract. |
+| openspec/changes/progress-check-project-lifecycle/design.md | UPDATE | Resume contract includes current Phase A/session checks, view and control search; no live readiness persisted. Full initial readiness includes all check pages and metadata read. Add source inventory freshness and relative artifact refs. | Fingerprints/resume semantics agree; no absolute paths. |
+| openspec/changes/question-necessity-gate/design.md | UPDATE | check_questions remains a post-dialog validator before §6, but only after Stage 10 readiness, scan/research and content dialogue. | No analytical question gate before readiness. |
+| openspec/changes/question-packs-batching/design.md | UPDATE | D1 positions are Step 2 content, Step 3 samples, Step 6 map. D4 immutability is narrowed: PII/code prompts move from §2; rest remains verbatim. D5 clarifications stay post-readiness, after content pack/research and before §6. | D1/D4/D5 match source pack and process flow. |
+| openspec/changes/answer-consistency-check/design.md | UPDATE | Add Stage 10 readiness prerequisite; preserve content pack → targeted supplementary research → one-fact clarification → corrected description/§6. | No consistency dialogue before readiness/research. |
+| openspec/changes/fix-pipeline-live-run-defects/design.md | UPDATE | Add final read-only Phase B after project prep/post-Git view and before search; readiness tail includes all check pages and metadata read. | No stopping at view/v8project/Git/search. |
+| openspec/changes/deps-template/design.md | UPDATE | Phase B preparation precedes final B dispatcher; dispatcher is read-only, validates rows and never repeats mutations. Reuse same-run A results; standalone B requires handoff. | Match preflight-integration and deps-template spec. |
+| openspec/changes/deps-walk/design.md | UPDATE | Add final read-only Phase B after ordered preparation/post-Git view; preserve full-depth A/B inventory and same-run result reuse. | No Phase B mutation/duplicate preparation in dispatcher. |
+| openspec/changes/preflight-algorithm-fixes/design.md | VERIFY | Already separates A/B, assigns v8project to B and defines exits 0/1/2 and find_config 0–4; retain if final read-only dispatch/handoff aligns. | Compare every exit/phase claim. |
+| openspec/changes/preflight-restart-check/design.md | VERIFY | Already limits restart to real link failure/plugin update and uses unica.view revalidation after config change. | No unconditional restart or find_config exit 42. |
+| openspec/changes/self-grill-immediate-question/design.md | VERIFY | Immediate first Grill question remains, but only after Stage 10 and completed Deep Research. | No Grill call before readiness/research. |
+| openspec/changes/synthetic-samples/design.md | VERIFY | Synthetic demo, privacy and separate golden slot remain unchanged; Step 3 handoff cannot copy user samples into public fixtures. | PII/privacy/sample-slot tests. |
+| openspec/changes/public-repo-scope/design.md | VERIFY | Public OpenSpec matrix remains tracked, release allowlist remains curated; no customer/local data. | Privacy test and release allowlist. |
+| openspec/changes/naming-and-emphasis-universal/proposal.md | VERIFY | Naming/emphasis inference remains downstream of Step 4 and uses confirmed sample/PII state; no startup-order behavior. | Existing naming/emphasis behavior passes. |
+| openspec/changes/naming-and-emphasis-universal/design.md | VERIFY | Data-derived naming and message-emphasis behavior remains downstream; moving sample pack does not weaken extraction/build semantics. | Prefix/emphasis tests. |
+| openspec/changes/naming-and-emphasis-universal/specs/naming-convention/spec.md | VERIFY | Prefix derivation/G7 unchanged; extraction is gated until sample/code/PII state complete. | test_naming_convention and map regressions. |
+| openspec/changes/naming-and-emphasis-universal/specs/message-emphasis/spec.md | VERIFY | Message emphasis remains derived from sample formatting after pre-extraction confirmation. | test_message_emphasis and build/render tests. |
+| openspec/changes/naming-and-emphasis-universal/tasks.md | VERIFY | Completed downstream implementation history remains; new setup must not regress it. | Run naming/emphasis test group. |
+| openspec/changes/mit-license/proposal.md | RETAIN | License and attribution do not describe setup, questions, Preflight or runtime. | No process dependency. |
+| openspec/changes/mit-license/tasks.md | RETAIN | Completed license delivery is independent of startup behavior. | No process dependency. |
+| openspec/changes/report-skill-install-status/design.md | VERIFY | Universal mirror/install reporting applies after implementation delivery; it does not change runtime ordering. | Final delivery reports sync/install/session state. |
+
 ## 4. Канонический runtime и конфигурация
 
 | Файл | Статус | Целевое содержание | Проверка |
 |---|---|---|---|
 | .zcode/skills/tz-rezultat-hz/scripts/preflight.py | UPDATE | Phase A/B orchestration; все прежние проверки сохранены; Phase A не вызывает workspace operations; Phase B read-only после prep; same-run handoff; exits 0/1/2; exit 42 restart path удалён; индексная готовность не заявляется. | Полный check-function inventory; порядок, verdict, handoff и exit tests. |
 | .zcode/skills/tz-rezultat-hz/scripts/find_config.py | UPDATE | Только project association/selection и projects.yaml; не подтверждает source-set discovery; не создаёт/исправляет v8project.yaml; не инициирует restart; exits 0/1/2/3/4. | Каждый exit code; ambiguous selection; проверка отсутствия side effect в v8project. |
-| .zcode/skills/tz-rezultat-hz/scripts/check_progress.py | UPDATE | Durable stages сверяются с артефактами/fingerprints; resume начинается с него, но он не подтверждает MCP connection/RAM index/control search. Source inventory не подменяется Git tracked diff. | New session, changed/untracked BSL file, legacy progress without fingerprints. |
-| .zcode/skills/tz-rezultat-hz/scripts/tz_common.py | UPDATE | Общие helpers versioned fingerprints, Git/source inventory digest и ephemeral Phase A handoff; не сохраняются file contents, credentials, raw paths и полный source file list. | Deterministic digest, privacy, expiry, tamper/cross-workspace rejection. |
+| .zcode/skills/tz-rezultat-hz/scripts/check_layout.py | VERIFY | research.md remains a valid version-kitchen artifact because Deep Research happens only after Stage 10. | Existing KITCHEN allowlist, test_kitchen_files and test_check_layout. |
+| .zcode/skills/tz-rezultat-hz/scripts/final_gate.py | UPDATE | Cross-checks claimed production Steps against script PASS records; Step 8 record uses workspace-relative artifact refs. Progress is never live Unica readiness. | Progress tests cover missing records, relative refs and no live readiness. |
+| .zcode/skills/tz-rezultat-hz/scripts/lint_draft.py | VERIFY | Existing successful Step 7 hook remains compatible with relative artifact refs; lint stays downstream of full setup/analysis. | record_progress receives in-work artifact; no absolute path stored. |
+| .zcode/skills/tz-rezultat-hz/scripts/build_from_spec.py | VERIFY | Consumes PII mode from spec.meta.pii_mode or explicit validated override set before extract; does not ask/guess PII mode. | test_run59_cli_flags and build PII regression. |
+| .zcode/skills/tz-rezultat-hz/scripts/check_progress.py | UPDATE | Durable stages сверяются с артефактами/fingerprints; resume начинается с него, но он не подтверждает MCP connection/RAM index/control search. Артефакты разрешаются относительно --work; absolute/escaping legacy refs не принимаются. Source inventory не подменяется Git tracked diff. | New session, relative resolution, reject absolute/../symlink escape, changed/untracked BSL, legacy no-fingerprint. |
+| .zcode/skills/tz-rezultat-hz/scripts/tz_common.py | UPDATE | Общие helpers versioned fingerprints, Git/source inventory digest and ephemeral Phase A handoff. record_progress stores artifact refs relative to work root (dirname прогресс.json); rejects outside-work artifacts, absolute/raw local paths and traversal. No file contents, credentials or full source lists. | Deterministic digest, relative resolution, outside-work rejection, privacy, expiry, tamper/cross-workspace rejection. |
 | .zcode/skills/tz-rezultat-hz/scripts/gen_deps.py | UPDATE | Генерирует stable id/name/phase/required/enabled/platforms в порядке template; invalid/duplicate phase/id не принимаются. | Детерминированная генерация и parity с template. |
 | .zcode/skills/tz-rezultat-hz/references/deps.template.ru.yaml | UPDATE | Все зависимости назначены A/B по входным данным проверки: host dependencies — A; project/workspace/sample/Git/v8project — B. Requiredness/platforms сохраняются. | Построчное сопоставление всех прежних checks с preflight-integration. |
 | .zcode/skills/tz-rezultat-hz/references/deps.yaml | GENERATED | Generated registry отражает template, содержит phase и stable ids; вручную не редактируется. | Regenerate и полное structural equality. |
@@ -188,7 +221,7 @@ Proposal/design/tasks перечисленных соседних changes про
 | .zcode/skills/tz-rezultat-hz/references/process.md | UPDATE | Steps 1–8; Step 1 содержит setup flow; Step 2 только после Stage 10; Step 3 включает samples pack; Step 4 — extract. | Titles/order match SKILL and Russian mirror. |
 | .zcode/skills/tz-rezultat-hz/references/step-protocol.ru.md | UPDATE | Все команды/роли/переходы соответствуют 11 setup stages; samples pack не повторяется на Step 5; no analysis before readiness. | Every script/exit/status matches implementation. |
 | .zcode/skills/tz-rezultat-hz/references/unica-setup.ru.md | UPDATE | Удалены pinned 0.13.0, auto-v8project из find_config, обязательный restart, фиксированные 7s/900s/2×7s и fallback на initial readiness. Описаны actual runtime manifest, Phase A/B, view → prep → final B → search → check → metadata. | Stale phrase scan and current tool schema cross-check. |
-| .zcode/skills/tz-rezultat-hz/references/question-packs.ru.md | UPDATE | Verbatim wording сохранена; §1 только после Stage 10; content pack after scan/research/grill; samples pack Step 3 before extract; Step 5 не повторяет пакет; сохраняются code/PII/scope answers. | Verbatim sections untouched; placement tests. |
+| .zcode/skills/tz-rezultat-hz/references/question-packs.ru.md | UPDATE | Из §2 мегапакета убрать вопросы ПДн/PII mode и КОД нового ТЗ и перенести их в samples pack в конце Step 3 после подтверждения набора образцов и до Step 4 extract. ПДн спрашивается только для бизнес-ТЗ; для технического ТЗ фиксируется документированный default. Остальные дословные формулировки §2 и других разделов сохраняются. Step 3a «новое или существующее ТЗ» остаётся классификацией уже известного кода и не спрашивает его повторно. | Сверить §2 п.2 и п.4, samples pack Step 3 и Step 3a; tests enforce single ownership, PII by doc_type and no Step 5 repeat. |
 | .zcode/skills/tz-rezultat-hz/references/zcode-harness.ru.md | UPDATE | Question tool contract действует на разрешённой аналитической фазе; до Stage 10 только operational questions; Phase A evidence не выводится из неподтверждённого session ID/tool pool. | Cross-check с Phase A evidence и timing вопросов. |
 | docs/process-ru.md | UPDATE | Пользовательские Steps без script internals; Step 1 не обещает index build сразу после preflight; Step 2 только после полной readiness; samples pack конец Step 3 до extraction. | Номера/названия совпадают с process.md. |
 | docs/code-review/preflight-fix-spec.md | UPDATE | Активный checklist отражает A/B, exits 0/1/2, association-only find_config, no forced restart и новые проверки; не требует старого внешнего контракта 0/42. | Нет актуальных инструкций, противоречащих OpenSpec. |
@@ -222,6 +255,11 @@ Proposal/design/tasks перечисленных соседних changes про
 | конвейер/check_questions.py | GENERATED | Mirror of the question journal gate; same phase/timing and diagnostic contract. | sync_check parity + question tests. |
 | конвейер/check_map.py | GENERATED | Mirror of the map gate; same map-pack/recheck contract. | sync_check parity + map tests. |
 | конвейер/user_messages.py | GENERATED | Зеркало user message catalogue. | Hash parity + protocol tests. |
+| конвейер/check_layout.py | GENERATED | Mirror keeps research.md in KITCHEN. | sync_check parity + layout tests. |
+| конвейер/final_gate.py | GENERATED | Mirror of final progress cross-check and Step8 record writer. | sync_check parity + progress hook tests. |
+| конвейер/lint_draft.py | GENERATED | Mirror of lint/progress hook compatibility. | sync_check parity. |
+| конвейер/build_from_spec.py | GENERATED | Mirror of PII metadata consumer. | sync_check parity + build PII tests. |
+| ~/.agents/skills/tz-rezultat-hz/** | GENERATED (installed, outside repo) | Update the complete global installed skill tree, including question-packs.ru.md and scripts; never commit this installation copy. | Verify one installation, sync_check, install updated and whether a new session is required. |
 | tests/run_all.py | UPDATE | Все новые contract tests попадают в regression/full; quick mode не скрывает отсутствие запуска phase/process tests. | Проверить discovery, режимы, статусы и CI invocation. |
 | tests/run_tests.py | VERIFY | Golden DOCX tests остаются sample-dependent и не подменяют startup/process regression tests. | Проверить SKIP/INCOMPLETE и изоляцию sample slot. |
 | scripts/build_release.py | VERIFY | Все tracked skill files, включая новый check_description.py, входят в curated ZIP; OpenSpec matrix и dev-only files не входят. | Build-release tests и содержимое ZIP. |
@@ -272,8 +310,18 @@ Proposal/design/tasks перечисленных соседних changes про
 | tests/test_run59_p3_checkmap.py | UPDATE | Preserve P3 check_map coverage; it is not an Unica startup probe. |
 | tests/test_run59_preflight_guard.py | UPDATE | Verify cf/cfe path guard occurs in Phase B after workspace/project context, not before first view. |
 | tests/test_run59_diff_description.py | VERIFY | Downstream diff-description check remains independent; it cannot bypass initial readiness gates. |
-| tests/test_process_contract.py | UPDATE | Exact startup/production step order; obsolete claims rejected. |
-| tests/test_question_packs_contract.py | UPDATE | §1/content questions after readiness; Step3 samples pack before Step4; no Step5 repeat. |
+| tests/test_methodology_contract.py | UPDATE | Adds Stage 10 readiness prerequisite before Step2 dialogue; preserves deep-research → Self-Grill order and blocks early questions/analysis. |
+| tests/test_progress_hooks.py | UPDATE | check_map/check_questions/lint_draft/tz_tool/final_gate write workspace-relative artifact refs only; assert no absolute local path is serialized. |
+| tests/test_check_progress.py | UPDATE | Test relative artifact resolution against --work, legacy absolute-path rejection, traversal/symlink escape and durable-vs-live readiness. |
+| tests/test_kitchen_files.py | VERIFY | research.md remains an allowed version-kitchen artifact after Deep Research is gated behind Stage 10. |
+| tests/test_check_layout.py | VERIFY | Layout scanner recognizes research.md and does not warn after Stage 10 research. |
+| tests/test_run59_p7_docs.py | UPDATE | Remove Step2 §2 code-question assertion; verify unique Step3 samples-pack ownership and no filename inference. |
+| tests/test_run59_new_scripts.py | UPDATE | Assert cf/cfe path guard runs in Phase B after workspace view/project context, not as Phase A workspace probe. |
+| tests/test_run59_cli_flags.py | UPDATE | PII choice is persisted in Step3 state before extract and consumed by build; --text description gate remains post-Stage10. |
+| tests/test_naming_convention.py | VERIFY | Data-derived prefix logic remains intact after moving sample/PII confirmation before extraction. |
+| tests/test_message_emphasis.py | VERIFY | Data-derived emphasis remains intact after samples-pack change. |
+| tests/test_process_contract.py | UPDATE | Exact startup/production step order; Step3 samples pack (PII/code included) precedes extraction; reject obsolete Step5 pack claims. |
+| tests/test_question_packs_contract.py | UPDATE | §1/content after readiness; PII/code absent from Step2 megapack and occur once in Step3 samples pack; PII business-only; no Step5 repeat. |
 | tests/test_init_project_new_tz.py | UPDATE | New code not inferred from sample filename; explicit code persists. |
 | tests/test_init_project_layout.py | UPDATE | Confirmed sample set and pack state persist. |
 | tests/test_find_samples_type.py | UPDATE | Candidate classification is not user confirmation. |
@@ -336,3 +384,27 @@ Proposal/design/tasks перечисленных соседних changes про
 - Дополнительно просмотрены base specs compare-spec, document-language, document-output, golden-slot-references-business, miniprofiles, public-distribution, stage2-golden-render-fixes и test-runner-verdict.
 
 Этот раздел не означает закрытие полного обхода. Остаётся машинно сверить все пути матрицы с branch tree и содержательно проверить оставшиеся active OpenSpec documents. Любая новая находка добавляется в таблицы выше и требует повторной самопроверки.
+
+## 12. Дополнительные результаты второго прохода и исправления матрицы
+
+### 12.1 Конфликт PII/code question ownership
+
+В source question-packs.ru.md обнаружено, что Step 2 §2 содержит два вопроса, относящиеся к samples pack: (а) PII mode в §2 п.2; (б) код нового ТЗ в §2 п.4. Это нельзя решить только изменением SKILL.md.
+
+Нормативное решение: оба вопроса переносятся в один samples pack в конце production Step 3, после подтверждения sample set и до Step 4 extract. PII спрашивается только для бизнес-ТЗ; для технического ТЗ записывается документированный default. Если код известен из canonical project manifest или прямого ответа пользователя, он переиспользуется; иначе спрашивается один раз в Step 3. Код из имён файлов не выводится. Step 3a «новое/существующее» остаётся классификацией уже известного кода. Остальные дословные вопросы §2 сохраняются.
+
+Поэтому требуется изменить references/question-packs.ru.md, question-packs-batching, integrate-analyst-methodology, fix-run-59-defects и tests/test_question_packs_contract.py/test_run59_p7_docs.py. Эти строки включены в таблицы разделов 3.1/3.2/5/7.
+
+### 12.2 Абсолютные пути в прогрессе
+
+Текущий tz_common.record_progress преобразует каждый artifact в os.path.abspath, а check_progress проверяет путь напрямую. Это противоречит требованию не сохранять raw local paths в прогресс.json. Новый контракт: artifact refs относительны work root (dirname прогресс.json), разрешаются check_progress относительно --work; абсолютные пути, traversal и symlink/reparse-point escapes отклоняются. Старые записи с абсолютными путями считаются неподтверждёнными. Соответствующие runtime/tests/mirrors добавлены.
+
+### 12.3 Терминология
+
+В матрице различаются 11 стадий первоначальной Unica подготовки (Stage 1–11) и production Steps 1–8. Samples pack принадлежит production Step 3; он не относится к Unica initialization Stage 3.
+
+### 12.4 Сверка путей
+
+На HEAD c71397322f8fb1c61dada8415c063d43c7a0a872 проверено 431 tracked blob. Все пути матрицы существуют, кроме четырёх явно помеченных ADD regression tests: test_preflight_phase_handoff.py, test_source_inventory_fingerprint.py, test_samples_pack_handoff.py и test_documentation_parity.py. External install mirror (~/.agents/skills/...) обозначен как GENERATED и не является tracked repo path.
+
+Полный содержательный обход ещё не закрыт: после добавления строк требуется повторно проверить их согласованность и завершить семантический поиск по operational text/tests/runtime call graph. Наличие путей не доказывает корректность требований.

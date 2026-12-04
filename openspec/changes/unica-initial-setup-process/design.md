@@ -251,3 +251,21 @@ imports, instructions, test assertions, generation and release dependencies;
 add every new affected file; then recheck the whole matrix. No non-OpenSpec
 implementation edit starts until this normative closure review has no
 unresolved row or newly discovered dependency.
+## Second-pass decisions: question ownership and progress path safety
+
+1. The eleven Unica initialization stages are distinct from production
+   skill Steps 1–8. The Step 3 samples pack refers to the production
+   pipeline, not Unica initialization Stage 3.
+2. The production Step 3 samples pack is the sole owner of PII mode and an
+   unresolved new-TZ code. Those prompts move from Step 2 §2; the rest of
+   §2 wording remains verbatim. PII remains business-TZ-only; for
+   technical-TZ the documented default is recorded. Step 3a remains only
+   the new-vs-existing library classification after the code is known.
+3. Progress records MUST NOT persist absolute artifact paths. record_progress
+   stores workspace-relative artifact references resolved from the directory
+   containing прогресс.json; check_progress resolves them from --work and
+   rejects absolute paths, traversal, symlink/reparse-point escape and
+   references outside the work root. Existing absolute-path records are
+   unverified.
+4. Changes to canonical scripts/question-pack sources are mirrored to the
+   installed skill and applicable tracked flat mirror in the same delivery.

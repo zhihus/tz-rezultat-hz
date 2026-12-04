@@ -44,6 +44,8 @@
   фаза A не блокируется отсутствием ещё не созданного файла; фаза B обязана
   проверить наличие и корректность; статус отложенной записи — явный `[DEFERRED]`;
   обязательная запись нельзя отключить (`enabled: false` → FAIL).
+- Samples pack выполняется один раз в конце production Step 3 после подтверждения набора образцов и до Step 4 extraction. Вопросы PII mode (только business-TZ; technical-TZ получает записанный default) и незаполненного кода нового ТЗ переносятся из Step 2 §2 в этот pack; известные значения переиспользуются, код из имён файлов не выводится, повторного вопроса в Step 5 нет.
+- Прогресс процесса хранит workspace-relative artifact refs, но не абсолютные машинные пути; check_progress разрешает их относительно --work и отклоняет traversal/escape.
 - Согласовать в их собственных активных change-файлах следующие нормативные
   контракты: `unica-first-call-order`, `unica-live-session-warmup`,
   `preflight-restart-check`, `fix-pipeline-live-run-defects`,
@@ -51,7 +53,8 @@
   `progress-check-project-lifecycle`, `public-repo-scope`, `synthetic-samples`,
   `answer-consistency-check`, `question-packs-batching`, `description-gate-script`,
   `integrate-analyst-methodology`, `question-necessity-gate`,
-  `self-grill-immediate-question`, `fix-publication-defects`, `run-59-fixes`
+  `self-grill-immediate-question`, `question-packs-batching`,
+  `naming-and-emphasis-universal`, `fix-publication-defects`, `run-59-fixes`
   and the directly related `fix-run-59-defects` requirements.
 - Контракты ожидания: native MCP Tasks / текущая task-result operation по
   актуальной tool schema/task contract (тот же taskId; без фиксированного
@@ -109,7 +112,9 @@ archived base capabilities. The active `public-repo-scope`, `synthetic-samples`,
 `fix-run-59-defects`, `format-agent-upstream`, `sanitize-identifiers` and
 `report-skill-install-status` changes are reconciled or explicitly retained as
 independent. The complete path-by-path target behavior and verification are
-recorded in `impact-matrix.md`; this matrix is the acceptance inventory.
+recorded in `impact-matrix.md`; this matrix is the acceptance inventory. The
+question-pack source changes only to relocate the PII/code prompts; all other
+verbatim wording remains unchanged.
 
 ## Impact
 
@@ -129,7 +134,8 @@ defer the files listed below.
 - `.zcode/skills/tz-rezultat-hz/scripts/preflight.py`,
   `find_config.py`, `check_progress.py`, `gen_deps.py`,
   `init_project.py`, `find_samples.py`, `tz_tool.py`,
-  `extract_spec.py`, `tz_common.py`, `user_messages.py`;
+  `extract_spec.py`, `tz_common.py`, `user_messages.py`, `check_layout.py`,
+  `final_gate.py`, `lint_draft.py`, `build_from_spec.py`;
 - `.zcode/skills/tz-rezultat-hz/references/deps.template.ru.yaml` and its
   generated `references/deps.yaml`;
 - Bootstrap entry points `bootstrap.py`, `bootstrap.ps1`, `bootstrap.sh`
@@ -167,7 +173,10 @@ defer the files listed below.
   `test_check_progress.py`, `test_process_contract.py`,
   `test_question_packs_contract.py`, `test_init_project_new_tz.py`,
   `test_init_project_layout.py`, `test_samples_layout.py`,
-  `test_sync_check.py` and `test_sync_single_install.py`.
+  `test_sync_check.py`, `test_sync_single_install.py`, `test_methodology_contract.py`,
+  `test_progress_hooks.py`, `test_kitchen_files.py`, `test_check_layout.py`,
+  `test_run59_p7_docs.py`, `test_run59_new_scripts.py`, `test_run59_cli_flags.py`,
+  `test_naming_convention.py` and `test_message_emphasis.py`.
 - Add contract coverage for documentation parity and for any new host-evidence,
   phase-handoff or source-inventory behavior not covered by those tests.
 
