@@ -14,7 +14,7 @@
 
 ## Последовательность
 
-- [ ] W00. Проверить branch/HEAD, чистоту дерева, OpenSpec всех затронутых active changes; зафиксировать baseline в `openspec/changes/unica-initial-setup-process/validation-baseline.json` (создаётся и коммитится в W00).
+- [x] W00. Проверить branch/HEAD, чистоту дерева, OpenSpec всех затронутых active changes; зафиксировать baseline в `openspec/changes/unica-initial-setup-process/validation-baseline.json` (создаётся и коммитится в W00).
 - [ ] W01. Реестр зависимостей и генерация deps.yaml.
 - [ ] W02. Общий контракт Preflight, verdicts, exits и check_write.
 - [ ] W03. Базовые host-level проверки Phase A.
