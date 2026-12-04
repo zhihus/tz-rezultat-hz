@@ -12,7 +12,8 @@ W00 — исходное состояние и базовые проверки
 → W01 — реестр зависимостей  
 → W02 — общий контракт Preflight и safety guard  
 → W03 — базовые host-level проверки Phase A  
-→ W04 — остальные host-level проверки Phase A  
+→ W04 — skill/pinned dependencies Phase A  
+→ W05 — platform tools, renderer и process cleanup Phase A  
 → W06 — Unica Phase A, доказательство активной сессии и передача результата  
 → W07 — выбор проекта через find_config  
 → W08 — read-only Phase B после подготовки workspace  
