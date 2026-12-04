@@ -1,5 +1,21 @@
 # Tasks
 
+## 0. Mandatory impact-matrix closure
+
+- [ ] 0.1 Maintain impact-matrix.md as the per-file inventory. Every UPDATE/ADD
+  row states target behavior and concrete verification; every VERIFY/RETAIN
+  row states why no normative change is required.
+- [ ] 0.2 Cross-check every row against the 11-stage algorithm, Phase A/B,
+  session/resume, description/research/questions and Step 3 samples pack.
+- [ ] 0.3 Perform a second full-tree sweep: remaining OpenSpec changes/specs,
+  scripts/importers/callers, references/docs, tests/runners, mirrors, CI
+  and release tooling. Search semantic dependencies, not only keywords.
+- [ ] 0.4 Add every newly discovered dependent file with target behavior and
+  verification, then repeat the consistency review of the ENTIRE matrix.
+  Repeat until a full pass produces no new rows.
+- [ ] 0.5 Verify exact paths against branch tree. Historical and retained
+  files require an explicit reason; a filename match is not enough.
+
 **Scope:** one end-to-end OpenSpec change. The normative process, runtime
 implementation, regression tests, agent instructions, user/maintainer
 documentation, generated dependency files and deployment mirror MUST be
@@ -33,8 +49,12 @@ actually executed; this task list only defines their required future changes.
   `preflight-restart-check`, `fix-pipeline-live-run-defects`,
   `preflight-algorithm-fixes`, `deps-template`, `deps-walk`,
   `process-flow`, `progress-check-project-lifecycle`,
-  `synthetic-samples`, `answer-consistency-check` and
-  `question-packs-batching`. Do not duplicate unrelated capabilities.
+  `synthetic-samples`, `answer-consistency-check`, `question-packs-batching`,
+  `description-gate-script`, `integrate-analyst-methodology`,
+  `question-necessity-gate`, `self-grill-immediate-question`,
+  `fix-publication-defects`, `run-59-fixes` and the directly related
+  requirements in `fix-run-59-defects`. Follow impact-matrix.md; do not update
+  unrelated proposals/designs/tasks merely because they are adjacent.
 
 ## 2. Runtime implementation — canonical source
 
@@ -117,7 +137,7 @@ behavior.
   message and CLI help text must match the same exit/status semantics.
 - [ ] 3.5 Reconcile references in related active OpenSpec change files so their
   proposals, designs, tasks and specs do not preserve obsolete behavior.
-- [ ] 3.6 Review the complete repository text-file inventory for references to
+- [ ] 3.6 Review the complete repository text-file inventory against impact-matrix.md for references to
   the old sequence and record an explicit disposition for every hit:
   update if operational/current; retain only if it is clearly historical and
   non-normative. Keep the dated
@@ -146,7 +166,10 @@ behavior.
   `test_preflight_unica_mcp.py`, `test_preflight_unica_pf12.py`,
   `test_preflight_proc_cleanup.py`, `test_preflight_harness.py`,
   `test_preflight_skills.py`, `test_preflight_extras.py`,
-  `test_preflight_gen_py.py`, `test_preflight_format_agent.py`.
+  `test_preflight_gen_py.py`, `test_preflight_format_agent.py`,
+  `test_preflight_grilling.py`, `test_preflight_libreoffice.py`,
+  `test_preflight_soffice.py`, `test_check_write.py`, `test_check_projects.py`,
+  `test_proxy_host_port.py`, `test_proxy_scheme.py`.
 - [ ] 5.2 Update Unica tests:
   `test_unica_first_call_order.py`, `test_unica_session_check.py`,
   `test_unica_no_false_ready.py`, `test_unica_probe_verdict.py`,
@@ -155,11 +178,12 @@ behavior.
   `test_find_config_exitcodes.py`, `test_find_config_restart.py`,
   `test_check_progress.py`, `test_process_contract.py`,
   `test_question_packs_contract.py`, `test_init_project_new_tz.py`,
-  `test_init_project_layout.py`, `test_samples_layout.py`,
-  `test_progress_hooks.py`.
+  `test_init_project_layout.py`, `test_find_samples_type.py`,
+  `test_samples_layout.py`, `test_progress_hooks.py`.
 - [ ] 5.4 Update dependency/runtime and mirror tests where affected:
   `test_runtime_dependencies.py`, `test_sync_check.py`,
   `test_sync_single_install.py`, `test_user_message_protocol.py`,
+  `test_no_pii.py`, `test_bootstrap.py`, `test_bootstrap_ps1.py`,
   `test_run_all_verdict.py`, `test_build_release.py`.
 - [ ] 5.5 Review all tests importing or exercising changed runtime functions;
   update them in the same change even when they are not listed in 5.1–5.4.
@@ -189,7 +213,12 @@ behavior.
   delivered in a separate follow-up.
 - [ ] 6.4 Confirm there is no canonical/mirror drift, no stale CLI/help/comment
   text, and no test or document that still encodes the previous process.
-- [ ] 6.5 Commit the complete, validated change on
+- [ ] 6.5 Repeat the full-tree search after checking the matrix against its
+  own contents. Add every additional hit and repeat the complete matrix review.
+- [ ] 6.6 Verify matrix closure: no missing paths, no target without a test or
+  explicit acceptance criterion, no generated mirror without parity check,
+  and no active requirement preserves obsolete ordering.
+- [ ] 6.7 Commit the complete, validated change on
   `spec/unica-initial-setup-process`. Do not modify `develop` or rewrite
   public history.
 
@@ -202,3 +231,12 @@ behavior.
   `AGENTS.md` unless the implementation review discovers a direct dependency
   on the changed setup contract.
 - Do not change the external Unica plugin/runtime source in this repository.
+
+## 7. Impact matrix authority
+
+- [ ] 7.1 Update impact-matrix.md in the same commit whenever a normative
+  correction changes a file's target behavior.
+- [ ] 7.2 Review every UPDATE/ADD row as a chain: requirement → implementation
+  target → caller/instruction → regression test → mirror/package where applicable.
+- [ ] 7.3 Do not close the matrix when only initially known files are listed.
+  Closure requires the second-pass sweep and a repeat pass with no new files.

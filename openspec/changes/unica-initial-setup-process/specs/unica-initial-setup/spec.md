@@ -262,17 +262,37 @@ readinessState), `checks[]` и `diagnostics[]` по всем страницам
 
 ### Requirement: Стадия 11 — допуск к анализу и DESCRIPTION GATE
 Агент MUST NOT выполнять DESCRIPTION GATE, вопросы по содержанию и анализ ТЗ
-до завершения стадий 2–10. Перед первым живым вызовом — только операционные
-вопросы (корень проекта, пути исходников); аналитические вопросы — только после
-стадии 10. Результат проверки индекса НЕ фиксируется в `прогресс.json` как
-постоянный результат; `прогресс.json` записывается только скриптами.
+до завершения стадий 2–10. После успешного контрольного чтения метаданных
+(Stage 10) порядок Stage 11 MUST быть строго следующим: (1) запросить и
+сохранить исходное описание доработки (§1); (2) выполнить
+`check_description.py` и продолжить только при exit 0; (3) выполнить полный
+скан и глубокое исследование конфигурации; (4) провести Self-Grill после
+исследования; (5) провести content megapack и проверку согласованности
+ответов; (6) запросить подтверждение §6. До Stage 10 разрешены только
+операционные вопросы, необходимые для определения workspace/project context.
+Exit 42 у `check_description.py` означает только отсутствие/непригодность
+описания и MUST NOT трактоваться как требование перезапуска Harness. Результат
+проверки индекса НЕ фиксируется в `прогресс.json` как постоянный результат;
+`прогресс.json` записывается только скриптами.
 
-#### Scenario: допустимый вопрос
-- **WHEN** нет корня проекта или путей исходников
-- **THEN** агент задаёт операционный вопрос; никаких вопросов по содержанию ТЗ
+#### Scenario: допустимый вопрос до readiness
+- **WHEN** нет корня workspace или source locations и Stage 10 ещё не пройден
+- **THEN** агент задаёт только необходимый операционный вопрос; никаких
+  вопросов по содержанию ТЗ, Self-Grill или анализа
+
+#### Scenario: описание запрашивается после Stage 10
+- **WHEN** все стадии 2–10 успешно завершены
+- **THEN** агент запрашивает/сохраняет исходное описание, выполняет
+  `check_description.py`, затем запускает полный скан и исследование
+
+#### Scenario: описание не прошло description gate
+- **WHEN** `check_description.py` возвращает exit 42
+- **THEN** агент выполняет только предписание получения/исправления описания;
+  MCP/Harness restart не требуется по одному этому коду
 
 #### Scenario: аналитика до готовности
-- **WHEN** агент начинает аналитические действия до стадий 2–10
+- **WHEN** агент начинает DESCRIPTION GATE, полный скан, Self-Grill или
+  content questions до завершения стадий 2–10
 - **THEN** это нарушение; агент останавливается
 
 ### Requirement: Phase A/B preflight
@@ -557,3 +577,34 @@ not current operational instructions, and MUST NOT be rewritten.
 - **WHEN** runtime, tests, canonical instructions, user documentation and
   generated mirror all pass their validation gates
 - **THEN** this change may be considered complete and reviewed as one unit
+
+
+### Requirement: Per-file impact matrix is a normative closure gate
+This change MUST maintain `impact-matrix.md` as the per-file inventory of
+all runtime, configuration, OpenSpec, test, documentation, mirror and
+packaging artifacts affected by the new startup process. Every affected file
+MUST have a specific target behavior and a concrete verification criterion.
+A file may remain unchanged only with an explicit VERIFY/RETAIN disposition
+and a reason. After completing the initial inventory, the repository MUST be
+searched again for indirect dependencies and obsolete process claims. Every
+newly found file MUST be added to the matrix, followed by a repeat consistency
+review of the entire matrix. The matrix is not closed until a complete
+second-pass search produces no new affected files.
+
+#### Scenario: a newly affected document is found
+- **WHEN** a second-pass search finds a current document, script, test, mirror
+  or packaging dependency not represented in the matrix
+- **THEN** the file is added with target behavior and verification, and the
+  whole matrix is rechecked before implementation proceeds
+
+#### Scenario: a matrix row has no verifiable target
+- **WHEN** an UPDATE/ADD row has no specific expected behavior or acceptance
+  criterion, or a RETAIN row has no rationale
+- **THEN** the normative inventory is incomplete and implementation MUST NOT
+  start
+
+#### Scenario: the full second pass finds no new files
+- **WHEN** all remaining repository areas have been checked and no new
+  affected file is found
+- **THEN** the matrix may be marked closed for the specification phase;
+  runtime implementation and tests remain separate incomplete tasks

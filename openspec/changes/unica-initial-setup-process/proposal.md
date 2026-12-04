@@ -49,7 +49,10 @@
   `preflight-restart-check`, `fix-pipeline-live-run-defects`,
   `preflight-algorithm-fixes`, `deps-template`, `deps-walk`, `process-flow`,
   `progress-check-project-lifecycle`, `public-repo-scope`, `synthetic-samples`,
-  `answer-consistency-check`, `question-packs-batching`.
+  `answer-consistency-check`, `question-packs-batching`, `description-gate-script`,
+  `integrate-analyst-methodology`, `question-necessity-gate`,
+  `self-grill-immediate-question`, `fix-publication-defects`, `run-59-fixes`
+  and the directly related `fix-run-59-defects` requirements.
 - Контракты ожидания: native MCP Tasks / текущая task-result operation по
   актуальной tool schema/task contract (тот же taskId; без фиксированного
   polling interval или global timeout),
@@ -99,11 +102,18 @@ The changes `unica-first-call-order`, `unica-live-session-warmup`,
 and `progress-check-project-lifecycle` remain independent active OpenSpec
 changes. Their normative files are updated in their own change directories;
 they are not declared as Modified Capabilities here because they are not yet
-archived base capabilities. The active `public-repo-scope`,
-`synthetic-samples`, `answer-consistency-check` and `question-packs-batching`
-changes are also aligned.
+archived base capabilities. The active `public-repo-scope`, `synthetic-samples`, `answer-consistency-check`,
+`question-packs-batching`, `description-gate-script`,
+`integrate-analyst-methodology`, `question-necessity-gate`,
+`self-grill-immediate-question`, `fix-publication-defects` and `run-59-fixes`
+changes are also aligned. The complete path-by-path scope and target behavior
+are recorded in `impact-matrix.md`; this matrix is the acceptance inventory.
 
 ## Impact
+
+### Normative impact inventory
+
+`impact-matrix.md` is the per-file source of truth for affected artifacts, target behavior, verification and justified retain decisions. The inventory is iterative: after the initial mapping, the remaining repository is searched again for indirect dependencies; every new hit is added and the entire matrix is rechecked. The change is not complete while this closure review is open.
 
 ### Implementation and synchronization scope
 

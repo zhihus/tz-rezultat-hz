@@ -27,7 +27,7 @@ source sets; `unica.search` инициирует индексирование т
   компонентов общей схемы.
 - Разделение `find_config.py`: регистрация в projects.yaml — только регистрация и выбор проекта; создание `v8project.yaml` — стадия агента по фактическим данным `unica.view` (не локальный скан).
 - Фазовая проверка deps манифеста (A/B).
-- Согласование смежных изменений (10+) без противоречия.
+- Согласование всех смежных активных изменений и построчная матрица влияния каждого файла. Матрица проходит самопроверку и повторный поиск по оставшемуся репозиторию; каждая новая находка добавляется до закрытия.
 - Актуальные контракты Unica (версия определяется фактически установленной) (`unica.view` — обзор, `unica.search` —
   индексация, `unica.check` — все страницы, MCP Tasks / `unica.task.*`).
 
@@ -236,3 +236,18 @@ It exits 0 only when every applicable mandatory check in both phases has
 completed successfully; exit 1 means a blocker or invalid phase/order;
 exit 2 means Phase A passed but Phase B remains pending. No code 42 is used.
 Analysis and DESCRIPTION GATE are allowed only after exit 0.
+
+## Impact matrix and closure protocol
+
+impact-matrix.md is the normative per-file inventory for this change. Each row
+states the required target behavior and its verification, or explains why the
+file is retained unchanged. It covers runtime, configuration, OpenSpec, tests,
+documentation, mirrors, test runners and packaging.
+
+The review is iterative, not a one-time grep: build the matrix from the current
+OpenSpec and call/dependency graph; check every row against the 11-stage
+algorithm and neighboring rows; search the remaining repository for calls,
+imports, instructions, test assertions, generation and release dependencies;
+add every new affected file; then recheck the whole matrix. No non-OpenSpec
+implementation edit starts until this normative closure review has no
+unresolved row or newly discovered dependency.
