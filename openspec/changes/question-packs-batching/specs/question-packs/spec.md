@@ -5,9 +5,10 @@
 ### Requirement: Question packs at three fixed points with bounded exceptions
 
 Questions to the user MUST normally be issued only in packs at three fixed
-points BEFORE creation: the content pack (before the §6 gate), the samples
-pack (Step 5, before the first template build), and the map pack (after
-check_map violations). One-at-a-time interleaving with other work is
+points BEFORE creation: the content pack (after Stage10 readiness and before
+the §6 gate), the samples pack (once at the end of production Step3, after
+sample/project confirmation and before Step4 extraction), and the map pack
+(after check_map violations). One-at-a-time interleaving with other work is
 FORBIDDEN.
 
 Two narrowly scoped exceptions are allowed:
@@ -32,10 +33,12 @@ SKILL.md wording and contract-test enforcement.
 - **THEN** all ledger questions have been issued consecutively in one pack and
   «вопросов больше нет» precedes «Могу ли я начинать?»
 
-#### Scenario: samples pack before the first template build
+#### Scenario: samples pack before extraction
 
-- **WHEN** the agent is about to build the template for the first time (Step 5)
-- **THEN** the samples pack has been issued and answered before the build
+- **WHEN** the confirmed sample set and project identity are ready at the end
+  of production Step3 and Step4 extraction is next
+- **THEN** the samples pack has been issued once and saved before extract_spec;
+  Step5 consumes saved state without repeating the pack
 
 #### Scenario: map pack after check_map violations
 
