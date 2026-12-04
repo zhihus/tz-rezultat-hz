@@ -328,7 +328,7 @@ Proposal/design/tasks перечисленных соседних changes про
 | tests/test_preflight_unica_mcp.py | UPDATE | Active-session evidence; initialize alone is insufficient. |
 | tests/test_preflight_unica_pf12.py | UPDATE | Phase order, handoff, structured results and full report. |
 | tests/test_preflight_proc_cleanup.py | VERIFY | Child process cleanup/resource safety preserved. |
-| tests/test_preflight_harness.py | UPDATE | ZCode/non-ZCode evidence; no inference from missing session ID. |
+| tests/test_preflight_harness.py | UPDATE | ZCode-only evidence; no inference from missing session ID; non-ZCode NOT supported (needs separate decision). |
 | tests/test_preflight_skills.py | VERIFY | Skill-integrity checks remain full-depth Phase A checks. |
 | tests/test_preflight_extras.py | VERIFY | Optional/OS checks remain correctly classified. |
 | tests/test_preflight_gen_py.py | VERIFY | Dependency generation/runtime probes remain covered. |
@@ -420,6 +420,8 @@ Proposal/design/tasks перечисленных соседних changes про
 Эта отметка фиксирует результат первичного обхода. Полный повторный поиск по оставшемуся дереву и его итоговая проверка зафиксированы в разделе 13. Runtime, tests, user-facing docs и mirrors в ходе закрытия матрицы не изменялись.
 
 ## 11. Результаты второго прохода и новые зависимости
+> **Исторический снимок состояния.** Этот раздел фиксирует ход и результаты второго прохода на момент спецификационного этапа. Снимок не считается актуальным критерием готовности. Актуальные W00/W19 требования и политика валидации находятся в execution-waves.md (раздел W00 — baseline; раздел W19 — final gate) и в design.md («Политика валидации OpenSpec»).
+
 
 Второй проход добавил группы proposal/design/tasks из раздела 3.1, дополнительные базовые спецификации и тесты. В частности:
 
@@ -457,6 +459,8 @@ Proposal/design/tasks перечисленных соседних changes про
 Полный содержательный обход ещё не закрыт: после добавления строк требуется повторно проверить их согласованность и завершить семантический поиск по operational text/tests/runtime call graph. Наличие путей не доказывает корректность требований.
 
 ## 13. Закрытие второго прохода (спецификационная фаза)
+> **Исторический снимок состояния.** Этот раздел фиксирует итог второго прохода на момент спецификационного этапа и текущий статус проверки CLI-инструментов. Снимок не считается актуальным критерием готовности: актуальные W00/W19 требования и политика валидации находятся в execution-waves.md (раздел W00 — baseline; раздел W19 — final gate) и в design.md («Политика валидации OpenSpec»). `openspec validate --strict`, `tests/run_all.py`, `sync_check.py` и `scripts/build_release.py` должны быть запущены в W00/W19, а не считаются проверенными этим разделом.
+
 
 Повторный обход охватил все активные OpenSpec-нормативные документы: 113 файлов proposal/design/tasks/specs в 27 активных changes. Все эти файлы представлены в матрице; семантический поиск выявил устаревшие положения о Step5 samples pack, коде ТЗ в Step2, неизменности §1–§5 без исключений и старых exit semantics. Эти конфликты исправлены в соответствующих активных OpenSpec change-файлах.
 

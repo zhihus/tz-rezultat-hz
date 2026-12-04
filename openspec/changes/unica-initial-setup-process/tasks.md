@@ -23,7 +23,7 @@
 - [ ] W06. Unica Phase A, активная сессия и same-run handoff.
 - [ ] W07. find_config: association/selection и exit contract.
 - [ ] W08. Финальный read-only Phase B после workspace preparation.
-- [ ] W09. Первый unica.search и ожидание native task.
+- [ ] W09. Первый unica.search и ожидание native task (параметры backoff согласованы с пользователем перед реализацией — иначе W09 INCOMPLETE).
 - [ ] W10. Control search, полная пагинация unica.check и metadata readiness.
 - [ ] W11. Progress fingerprints, source inventory и resume.
 - [ ] W12. Stage 11 gates и протокол пользовательских сообщений.
@@ -33,12 +33,12 @@
 - [ ] W16. Question packs, Harness и пользовательский process guide.
 - [ ] W17. Scripts README, maintainer/user docs и llms.txt.
 - [ ] W18. Generated mirror и установленная копия skill.
-- [ ] W19. Полная интеграционная проверка, сборка и закрытие.
+- [ ] W19. Полная интеграционная проверка, сборка и закрытие (validate --strict сравнить с W00 baseline; новые WARNING/ERROR — blocker).
 
 ## Финальный критерий
 
 - [ ] Все волны W00–W19 завершены в указанном порядке.
 - [ ] Все focused и full regression tests выполнены; команды и результаты записаны.
-- [ ] openspec validate --strict, sync_check.py и scripts/build_release.py выполнены.
+- [ ] openspec validate --strict (сравнение с W00 baseline: новые WARNING/ERROR — blocker), sync_check.py и scripts/build_release.py выполнены.
 - [ ] Нет неподтверждённых PASS, неучтённых dependencies, противоречащих operational instructions или mirror drift.
 - [ ] Полный набор wave commits находится в текущей ветке.

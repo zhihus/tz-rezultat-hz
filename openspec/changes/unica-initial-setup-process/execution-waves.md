@@ -48,6 +48,7 @@ W00 — исходное состояние и базовые проверки
 13. Не подменять отсутствующие доказательства предположениями. Внешняя возможность, которую нельзя проверить, остаётся INCOMPLETE и оформляется как blocker.
 14. После успешной проверки отметить ровно текущую волну как [x] в tasks.md и создать один отдельный commit. Commit содержит изменения её scope и только её отметку завершения. Для W00 commit фиксирует только успешное baseline-прохождение и отметку W00; пустой commit не создавать. При неуспехе не отмечать волну, не создавать завершающий commit и не начинать следующую.
 15. Отчёт после волны ограничить: результат; изменённые файлы; выполненные команды и результаты; commit SHA; оставшиеся blockers. Не писать общий аудит всего проекта.
+16. Не принимать незапланированные архитектурные решения посреди волны: любые вопросы, не разрешённые согласованными требованиями (параметры backoff, состав source inventory, non-ZCode evidence mechanism, структура выдачи), — STOP и отдельное решение пользователя. Локальная модель не выбирает эти параметры самостоятельно и не подставляет обоснованные-по-виду значения. Если вопрос требует выбора пользователя — подготовь конкретный вопрос и остановись.
 
 ## W00. Исходное состояние и baseline
 
@@ -60,10 +61,10 @@ W00 — исходное состояние и базовые проверки
 - подтвердить ветку (spec/unica-initial-setup-process) и HEAD;
 - проверить рабочее дерево и отсутствие чужих незакоммиченных изменений;
 - выполнить `openspec validate --strict unica-initial-setup-process` для текущего change (item-name form; filepath form НЕ поддерживается) и `openspec validate --strict <item-name>` для затронутых active changes, перечисленных в impact-matrix.md; использовать фактический exit code и issues-список, не интерпретировать warnings как success;
-- зафиксировать baseline: все issues и их severity (предполагаемо только WARNING-уровень; при любой ERROR-level находке — STOP с отдельным решением);
+- зафиксировать baseline-issues отдельно от будущих регрессий: все issues и их severity (предполагаемо только WARNING-уровень; при любой ERROR-level находке — STOP с отдельным решением). Политика — design.md, «Политика валидации OpenSpec»: WARNING-level baseline = известное явное отклонение, не считается чистой валидацией; новые WARNING/ERROR в любых волнах — блокировка продолжения.
 - проверить, что нормативная сверка 113 active OpenSpec документов, зафиксированная в impact-matrix.md, не получила новых противоречий; не перечитывать все документы без конкретной находки;
 - определить по существующему tests/run_all.py поддерживаемый способ запуска целевых тестов; не придумывать CLI-флаги;
-- зафиксировать baseline-ошибки отдельно от будущих регрессий.
+- сохранить зафиксированный baseline issues-список как отдельный артефакт (W00), чтобы W19 мог сравнить текущие counts/severity с ним.
 
 **Завершение:** ветка верна, дерево чистое, OpenSpec валиден (строго по фактическому exit code/issues, с зафиксированными baseline-warnings), тестовый способ запуска известен. При ERROR-level проблеме — STOP; сначала отдельное решение по blocker. WARNING-level baseline фиксируется как известный и не считается чистой валидацией.
 
@@ -154,7 +155,8 @@ W00 — исходное состояние и базовые проверки
 
 **Действия и критерии:**
 - ограничить Unica в Phase A package/runtime/handshake/transport и доказательством активной сессии;
-- получить явное ZCode session/workspace evidence либо поддерживаемое non-ZCode active-tool-pool evidence; test_preflight_harness.py должен проверять оба допустимых host paths;
+- **поддерживаемый host: только ZCode.** Размеры evidence — активная сессия ZCode (`ZCODE_SESSION_ID` / zcode log `mcp.server.connected` для sessionId + workspaceKey активной рабочей папки). Для non-ZCode host НЕ существует зафиксированного механизма: его генерировать, выводить из отсутствия `ZCODE_SESSION_ID` или заменять пробным workspace-вызовом запрещено. Отсутствие evidence → INCOMPLETE и blocker, а не PASS;
+- test_preflight_harness.py проверяет только ZCode paths (session/workspace evidence; отсутствие session ID не является доказательством наличия tools); **non-ZCode paths НЕ являются обязательными для этой волны** и требуют отдельного согласованного решения;
 - отсутствие session ID не считать доказательством наличия tools;
 - не вызывать unica.view/search/check и другие workspace operations в Phase A;
 - реализовать same-run A→B handoff с проверкой run identity, срока действия, целостности и контекста;
@@ -172,7 +174,7 @@ W00 — исходное состояние и базовые проверки
 - reuse только stable-rows с совпадающими fingerprints; session-bound rows перевалидируются; session_id_sha256 mismatch invalidates только session-bound results;
 - A→B не является сертификатом живой MCP-сессии после restart; durable progress не сохраняется live-состояние.
 
-**Граница:** не запускать индексацию и не подтверждать workspace readiness.
+**Граница:** не запускать индексацию и не подтверждать workspace readiness. Non-ZCode evidence — явно не поддерживается этой волной; он требует отдельного согласованного решения пользователя (см. W06, design.md Open Questions) и помечается как blocker в W19, а не как PASS.
 
 ## W07. Ассоциация проекта через find_config
 
@@ -217,11 +219,25 @@ W00 — исходное состояние и базовые проверки
 - только после final Phase B выполнить первый индексирующий вызов unica.search;
 - соблюдать фактическую текущую схему native MCP Tasks/task-result;
 - при асинхронном ответе сохранить исходный taskId и использовать тот же taskId при polling (одинаковое значение в task-get/task-result);
-- bounded local backoff к dependencyPending/indexing: политика backoff (интервал/попытки/время) не фиксируется этой спецификацией — она определяется реализацией при фиксированной верхней границе попыток и общего времени; фиксация конкретных чисел — задача реализации с тестами, а не этой волны;
 - не трактовать pending, timeout, пустой или частичный ответ как готовность;
-- если native task contract не может быть доказан — INCOMPLETE и blocker, а не импровизированное ожидание.
+- если native task contract не может быть доказан — INCOMPLETE и blocker, а не импровизированное ожидание;
+- **политика backoff — фиксируется в этой карточке ТОЛЬКО свойствами; конкретные числа (интервал/попытки/суммарное время) согласовываются перед реализацией W09.** Реализация W09 не начинается до согласования параметров пользователем; агент не выбирает числа самостоятельно.
 
-**Граница:** не запускать аналитические вопросы или DESCRIPTION GATE.
+**Контракт backoff (свойства):**
+- *ограниченность*: конечное число попыток и конечное суммарное время ожидания; без бесконечного повтора и без фиксированных глобальных интервалов (7s/900s/2×7s запрещены);
+- *условия повторения*: ответ `dependencyPending`/`indexing` ИЛИ native task/work entry с `status=working` и `retryAfterMs` — до подтверждения завершения (`stoppedBy: complete`/завершённый task) или до исчерпания лимита; `provider_absent` → передача пользователю;
+- *условия прекращения*: (a) task завершен/успех и результат прочитан — конец ожидания; (b) любое падение/ошибки transport/task-get/task-result — ошибка, не повод для повтора, если не заданное условие повторения; (c) исчерпание попыток или общего времени — блокировка с причиной пользователю; (d) отмена/interrupt — немедленное прекращение ожидания (cancellation), без запуска новых циклов;
+- *ошибки*: transient-повторы только для событий, явно указанных как ожидаемые; любые неожиданные ошибки — fail-fast в пользу пользователя с причиной; никакого импровизированного ожидания без taskId;
+- *отмена*: при отмене пользователя (или прерывания) ожидание прекращается немедленно, результат не считается готовностью, волна НЕ отмечается завершённой.
+
+**Конкретные числа — варианты для согласования (не зафиксированы):**
+- **A. Простой фиксированный bounded backoff:** например 10 попыток × 5–7 с интервал, суммарное ~60–70 с. Простой и предсказуемый, но неадаптивен к реальной длительности индексации.
+- **B. Экспоненциальный backoff с потолком:** старт ~2 с, коэффициент ×2, потолок ~30 с на попытку, макс. 8 попыток, суммарное ~90–120 с. Адаптивен к разным нагрузкам, но чувствителен к порогу останова.
+- **C. retryAfterMs-first с жёсткой границей:** следовать `work.status=working` + `retryAfterMs` движка, но с жёстким потолком попыток и суммарного времени (напр. 20 polls / 5 мин) — retryAfterMs не может выйти за пределы. Ближе всего к фактическому контракту MCP Tasks, требует честной обработки отсутствия `retryAfterMs`.
+
+**Критерии выбора варианта (решения пользователя):** (1) честность к фактическому native MCP Tasks contract; (2) ограниченность суммарного ожидания и повторов; (3) тестопригодность границ; (4) отсутствие приписывания чисел Unica; (5) обработка отсутствия `retryAfterMs`.
+
+**Граница:** не запускать аналитические вопросы или DESCRIPTION GATE. Реализация backoff начинается только после согласования чисел; без согласования — W09 INCOMPLETE, не PASS.
 
 ## W10. Полный readiness tail Unica
 
@@ -247,9 +263,14 @@ W00 — исходное состояние и базовые проверки
 
 **Действия и критерии:**
 - реализовать versioned fingerprints для setup artifacts и Git state;
-- отдельно проверять Unica source inventory и сопоставимость с индексным snapshot;
+- source inventory fingerprint — отдельная проверка, не заменять Git-diff digest:
+  - **вход**: все файлы, попадающие в selected Unica source sets (workspaceRoot + source sets, возвращённые `unica.view {}` — имя/тип/путь/формат/evidence), включая tracked, untracked и Git-ignored файлы (`.gitignore` НЕ исключает файлы из инвентаря);
+  - **обязательные исключения**: всё, что НЕ входит в выбранные source sets (включая `.git/`, конфигурацию, mirrors, сгенерированные пакеты) — не источник; inventory хранит только digest, не пути и не содержимое;
+  - **доказуемость**: каждый admitted-файл должен быть читаем и его digest доказуем; unreadable/missing/changing-during-scan файл, недоступный snapshot или невозможность доказать файловую идентичность → INCOMPLETE, а не PASS;
+  - **fingerprint/resume данные**: `source_inventory_sha256` (digest множества admitted-файлов: состав + содержимое), versioned fingerprints setup artifacts и Git root/HEAD/index/tracked-worktree state; Git diff digest (`git diff --raw -z --no-abbrev HEAD`) покрывает tracked files только и MUST NOT stand in для source inventory; прогресс хранит только digests + workspace-relative artifact refs (никогда содержимое файлов, credentials, raw paths, полный список путей);
+  - baseline прогресса продвигается только после успешного завершения owning stage; legacy missing baselines форсируют revalidation; изменения/list invalidation → INCOMPLETE, если доказать нельзя;
+  - режим сопоставимости с индексным snapshot — только по фактическим данным Unica; если текущий инструмент не предоставляет snapshot — INCOMPLETE + blocker, не выдумка;
 - учитывать требуемые tracked/untracked/ignored source changes; Git diff не является заменой source inventory;
-- source inventory fingerprint — отдельная проверка: добавление/удаление/переименование/изменение содержимого tracked/untracked source files; если индексный snapshot недоступен или файловую идентичность невозможно доказать, — INCOMPLETE, а не PASS; конкретная схема source inventory (что считается source-файлом, какие git-ignore-правила применяются) не зафиксирована этой спецификацией — фиксируется реализацией с тестами в этой волне;
 - не сохранять содержимое файлов, credentials, raw machine paths или полный source file list в progress.json;
 - сохранять только workspace-relative artifact refs; отклонять absolute path, traversal и symlink/reparse escape;
 - live MCP connection, RAM index, control search и прочая session readiness не сохраняются как durable PASS;
@@ -387,14 +408,15 @@ W00 — исходное состояние и базовые проверки
 **Scope:** только общая проверка и исправления в соответствующей волне, без широкого рефакторинга.
 
 **Обязательные действия (каждая проверка — PASS/FAIL/SKIPPED-with-reason):**
-- выполнить `openspec validate --strict <item-name>` для текущего change и всех затронутых active changes (impact-matrix раздел 3); записать фактические exit codes и issue counts; любой ERROR-level issue — blocker; WARNING-level baseline (если совпадает с W00) фиксируется как известное явное отклонение;
+- выполнить `openspec validate --strict <item-name>` для текущего change и всех затронутых active changes (impact-matrix раздел 3); записать фактические exit codes и issue counts; сравнить с W00 baseline: любой ERROR-level issue — blocker; новый WARNING, не зафиксированный W00 — blocker; WARNING-level issue, совпадающий с W00 baseline — известное явное отклонение, зафиксированное как baseline, а не как чистая валидация; валидация strict mode всегда возвращает exit 1 при warnings, поэтому exit code не является оценкой (политика — design.md, «Политика валидации OpenSpec»);
 - запустить `portable/python/python.exe tests/run_all.py` (или эквивалент по tests/run_all.py) и записать точный результат;
 - запустить `scripts/sync_check.py` — обязателен PASS (нулевой drift: нет пропусков, лишних или отличающихся файлов);
 - запустить `scripts/build_release.py` и проверить содержимое package: canonical scripts/references included, OpenSpec matrix/dev-only files excluded, ZIP правильно собран; записать результат;
 - повторно запустить целевые VERIFY-тесты матрицы (map/kitchen/layout/lint_draft/diff_description/run_all_verdict/verify_template/build_from_spec/no_pii); их PASS не должен опираться только на W19;
 - выполнить stale-contract search по текущим, неархивным файлам (search-first, exit-42 restart, fixed waits, v8project auto-generation, Step5 pack, code-from-filename);
 - выполнить privacy/no-PII scan;
-- проверить полный diff, impact-matrix coverage, все новые/изменённые файлы и отсутствие неучтённых dependencies.
+- проверить полный diff, impact-matrix coverage, все новые/изменённые файлы и отсутствие неучтённых dependencies;
+- явно перечислить blockers текущего состояния: non-ZCode evidence (W06, требует отдельного согласованного решения), backoff параметры (W09, обязательны до реализации), source-inventory/snapshot недоступен (W11, только INCOMPLETE).
 
 **Завершение:** все обязательные проверки PASS (или явно задокументированные SKIPPED-with-reason); неподдерживаемые внешние проверки явно перечислены как blockers, а change не объявляется завершённым при blocker, который влияет на readiness или корректность процесса.
 

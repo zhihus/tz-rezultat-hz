@@ -134,7 +134,8 @@ The normative implementation order is the wave sequence in
 `execution-waves.md`. Each wave has an explicit prerequisite, bounded file
 scope, focused tests and acceptance criteria. Tests are executed inside their
 own implementation wave; they are not deferred to one large final batch.
-The final full-suite, mirror and release checks are reserved for W19.
+The final full-suite, mirror and release checks are reserved for W19. OpenSpec validation (`openspec validate --strict`) follows a fixed policy: W00 records the full issues baseline; existing WARNING-level baseline issues are a known explicit deviation, never a clean validation; any new WARNING/ERROR issue blocks continuation; W19 re-runs the check and confirms no new issues.
+
 
 **Canonical runtime and configuration**
 - `.zcode/skills/tz-rezultat-hz/scripts/preflight.py`,

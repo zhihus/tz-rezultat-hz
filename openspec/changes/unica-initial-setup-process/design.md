@@ -144,16 +144,26 @@ execution-waves.md. Полный критерий закрытия — W19.
 
 ## Open Questions
 
-- Точная политика backoff (интервал/попытки) — открыта, определяется реализацией;
-  локальная политика не приписывается Unica.
-- Какой поддерживаемый механизм передаёт standalone Preflight доказательство
-  наличия Unica tools в активном tool pool не-ZCode host? Его нельзя выводить
-  из отсутствия `ZCODE_SESSION_ID` или заменять пробным workspace-вызовом.
-- Какие данные текущий Unica tool/API реально предоставляет для source inventory
-  и индексного snapshot? Implementation MUST подтвердить контракт по фактической
-  схеме/ответам. Нельзя выдумывать digest или объявлять freshness подтверждённой,
-  если текущий индекс не позволяет проверить исходный набор; такой случай
-  остаётся INCOMPLETE до согласованного решения.
+- **Точная политика backoff (W09) — требует согласования перед реализацией.**
+  Фиксируются только свойства: ограниченность повторов (конечный максимум
+  попыток и общий предел ожидания), условия повторения и прекращения (см.
+  execution-waves.md, W09), обработка ошибок и отмены. Конкретные числа
+  (интервал, число попыток, суммарное время) нельзя обоснованно вывести из
+  спецификации; они определяются реализацией с тестами и требуют решения
+  пользователя. Реализация W09 не начинается до согласования параметров.
+- **Non-ZCode evidence — отдельное решение, пока не поддержано.** Текущая
+  реализация MUST поддерживать только ZCode-host evidence (ZCODE_SESSION_ID /
+  zcode log `mcp.server.connected` для активной сессии и workspace). Для
+  non-ZCode host не существует зафиксированного механизма; его генерировать,
+  выводить из отсутствия `ZCODE_SESSION_ID` или заменять пробным workspace-
+  вызовом запрещено. Отсутствие evidence → INCOMPLETE + blocker, а не PASS.
+  Определить и согласовать non-ZCode механизм — отдельная задача пользователя.
+- **Source inventory / индексный snapshot (W11).** Какие данные текущий Unica
+  tool/API реально предоставляет для source inventory и индексного snapshot?
+  Implementation MUST подтвердить контракт по фактической схеме/ответам. Нельзя
+  выдумывать digest или объявлять freshness подтверждённой, если текущий индекс
+  не позволяет проверить исходный набор; такой случай остаётся INCOMPLETE до
+  согласованного решения.
 - Источник версии Unica зафиксирован: `pluginVersion` из выбранного Unica
   `runtime-manifest.json`; версии отдельных бинарных компонентов —
   `artifacts.*.version`. Bootstrap `manifest.json` является отдельным манифестом
@@ -166,9 +176,17 @@ tracked-worktree state, plus `source_inventory_sha256` over every file admitted
 by the selected Unica source sets, including untracked and Git-ignored files.
 The Git diff digest (`git diff --raw -z --no-abbrev HEAD`) covers tracked files
 only and MUST NOT be used alone to assert that Unica source inputs are unchanged.
-The progress file stores digests only, never source contents, credentials,
-full source path lists or raw local paths. A baseline advances only after the
-owning setup stage succeeds; legacy missing baselines force revalidation.
+The inventory MUST admit every file under the selected Unica source sets
+(workspaceRoot and the source sets reported by `unica.view {}`), including
+untracked and Git-ignored files — `.gitignore` does NOT exclude anything from
+the inventory. Exclusions are only the definitional ones: anything outside the
+admitted sets (`.git/`, configuration, mirrors, generated packages) is never
+included. Every admitted file MUST be readable with its digest provable; a
+unreadable/missing/changing file, an unavailable snapshot, or unprovable file
+identity yields INCOMPLETE, never a fabricated PASS. The progress file stores
+digests only, never source contents, credentials, full source path lists or
+raw local paths. A baseline advances only after the owning setup stage
+succeeds; legacy missing baselines force revalidation.
 ## Preflight compatibility contract (normative)
 
 The global two-phase design MUST extend the complete existing Preflight
@@ -250,6 +268,35 @@ It exits 0 only when every applicable mandatory check in both phases has
 completed successfully; exit 1 means a blocker or invalid phase/order;
 exit 2 means Phase A passed but Phase B remains pending. No code 42 is used.
 Analysis and DESCRIPTION GATE are allowed only after exit 0.
+
+## Политика валидации OpenSpec (нормативная)
+
+Команда валидации: `openspec validate --strict <item-name>` (item-name form;
+filepath form НЕ поддерживается; OpenSpec 1.16.0). Strict mode возвращает
+exit 1 при наличии warnings ИЛИ errors — ненулевой exit code сам по себе не
+является ошибкой, интерпретировать его нужно по списку issues.
+
+1. **W00 фиксирует baseline.** `openspec validate --strict unica-initial-setup-process`
+   для текущего change и `--strict <item-name>` для затронутых active changes
+   (по impact-matrix.md). Полный список issues записывается с severity;
+   ожидаемо только WARNING-уровень (все warnings — требования >500 символов;
+   baseline 2026-12-04: 21 WARNING, 0 ERROR, exit 1). ERROR-level находка — STOP
+   с отдельным решением, волную не завершают успехом.
+2. **Baseline-warnings = известное отклонение.** WARNING-level issues, зафиксированные
+   W00, фиксируются как известный baseline и НЕ считаются чистой валидацией;
+   любая новая WARNING-level issue, не являющаяся частью baseline, — blocker.
+3. **ERROR-level issue или новое WARNING любое из затронутых changes в любой
+   момент волны — блокировка продолжения.** Новые issues обнаруживаются при
+   W19 (и при каждой явной перепроверке); при их появлении реализация останавливается
+   и требует отдельного решения пользователя.
+4. **W19 повторяет проверку** для текущего change и всех затронутых active changes:
+   exit codes и issue counts записываются; ERROR-level issue — blocker; новый
+   WARNING, не покрытый W00 baseline, — blocker; baseline-совпадающий WARNING —
+   известное явное отклонение. W19 закрывается только при отсутствии новых
+   warnings и errors относительно W00.
+
+Валидация не является единственным артефактом успешности: она дополняется
+тестовым набором, sync_check и build_release в W19.
 
 ## Impact matrix and closure protocol
 
