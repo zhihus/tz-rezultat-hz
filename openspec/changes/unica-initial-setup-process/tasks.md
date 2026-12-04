@@ -2,18 +2,18 @@
 
 ## 0. Mandatory impact-matrix closure
 
-- [ ] 0.1 Maintain impact-matrix.md as the per-file inventory. Every UPDATE/ADD
+- [x] 0.1 Maintain impact-matrix.md as the per-file inventory. Every UPDATE/ADD
   row states target behavior and concrete verification; every VERIFY/RETAIN
   row states why no normative change is required.
-- [ ] 0.2 Cross-check every row against the 11-stage algorithm, Phase A/B,
+- [x] 0.2 Cross-check every row against the 11-stage algorithm, Phase A/B,
   session/resume, description/research/questions and Step 3 samples pack.
-- [ ] 0.3 Perform a second full-tree sweep: remaining OpenSpec changes/specs,
+- [x] 0.3 Perform a second full-tree sweep: remaining OpenSpec changes/specs,
   scripts/importers/callers, references/docs, tests/runners, mirrors, CI
   and release tooling. Search semantic dependencies, not only keywords.
-- [ ] 0.4 Add every newly discovered dependent file with target behavior and
+- [x] 0.4 Add every newly discovered dependent file with target behavior and
   verification, then repeat the consistency review of the ENTIRE matrix.
   Repeat until a full pass produces no new rows.
-- [ ] 0.5 Verify exact paths against branch tree. Historical and retained
+- [x] 0.5 Verify exact paths against branch tree. Historical and retained
   files require an explicit reason; a filename match is not enough.
 
 **Scope:** one end-to-end OpenSpec change. The normative process, runtime
@@ -59,10 +59,15 @@ actually executed; this task list only defines their required future changes.
   unrelated proposals/designs/tasks merely because they are adjacent.
 
 - [ ] 1.9 Resolve Step 2/Step 3 question ownership: move BOTH PII mode and
-  unresolved new-TZ code questions from Step 2 §2 into the Step 3 samples pack.
-  Preserve business-only PII questioning and record the technical-TZ default.
-  Reuse manifest/user code; never infer from sample filenames; Step 3a only
-  classifies new/existing TZ; Step 5 never repeats the pack.
+  unresolved target-code questions from Step 2 §2 into the Step 3 samples pack.
+  Business-ТЗ asks sanitize/keep; technical-ТЗ persists `sanitize` without a
+  question. Reuse manifest/user code; sample filename codes identify reference
+  samples only; Step 3a classifies the explicit target code; Step 5 never repeats.
+- [ ] 1.12 Extend `init_project.py` with an explicit target-code/PII/scope
+  handoff (for example `--doc-code`, `--pii-mode`, `--template-scope`) so the
+  Step3 samples-pack answers are persisted with project initialization. The
+  script may use sample filename codes only to locate existing reference TZs;
+  it MUST NOT derive the target code or emit «НОВОЕ ТЗ» from such a filename.
 - [ ] 1.10 Change the source question pack only at these two prompt locations;
   preserve all other verbatim questions/options. Update question-packs,
   integrate-analyst-methodology and fix-run-59-defects contracts/tests.
