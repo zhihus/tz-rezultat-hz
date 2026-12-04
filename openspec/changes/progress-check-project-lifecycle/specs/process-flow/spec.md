@@ -50,6 +50,21 @@ credentials and raw local paths MUST NOT be stored.
 - **THEN** it compares current fingerprints for settings.yaml, projects.yaml,
   v8project.yaml, v8project.local.yaml, .gitignore, .gitattributes and Git state
 
+### Requirement: Progress completion is separate from session readiness
+
+A completed durable progress record MUST NOT be presented as proof that the
+current MCP session, application connection, in-memory index or any other
+process-local service is available. The agent MUST re-establish all required
+live service checks in the current session before using those services or
+opening an analysis gate.
+
+#### Scenario: resume after session replacement
+
+- **WHEN** `check_progress.py` reports all durable artifacts complete after a
+  new client or MCP session has started
+- **THEN** the agent reports durable setup complete but repeats current-session
+  service checks and Unica control search before analysis
+
 ### Requirement: Live session readiness is never persisted
 
 Live session readiness MUST NOT be written to прогресс.json or persisted as a record: the active MCP connection; the RAM index; the control-search result. прогресс.json records on-disk process state only; readiness is a live confirmation by the agent in the current session (one `unica.view {}` + control search), never read back from прогресс.json.

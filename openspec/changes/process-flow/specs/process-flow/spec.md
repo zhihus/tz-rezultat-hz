@@ -66,8 +66,11 @@ or raw local paths are stored.
 `scripts/check_progress.py` MUST read `прогресс.json`, cross-check with
 actual files on disk, and print (in Russian, human-readable) what is
 done and the FIRST unfinished step with its missing entry condition;
-exit code 1 if the next step's entry is not met, 0 if process complete.
-It MUST be called before starting each step and after any stop/resume.
+exit code 1 if the next durable step's entry is not met, 0 if all durable
+on-disk steps are recorded and verified. Exit 0 MUST NOT be interpreted as
+live MCP/session/index readiness or authorization for analysis: those are
+separate current-session gates. It MUST be called before starting each step
+and after any stop/resume.
 
 #### Scenario: the next step's entry is not met
 - **WHEN** the next step's entry condition is not met on disk
@@ -193,6 +196,29 @@ digests; raw contents and credentials MUST NOT be copied into `прогресс.
 - **THEN** it compares stored fingerprints with current fingerprints for
   settings.yaml, projects.yaml, v8project.yaml, v8project.local.yaml,
   .gitignore, .gitattributes and Git repository/index state
+
+### Requirement: Durable progress is not a live readiness certificate
+
+A progress record MAY attest only that the owning script gate verified its
+durable on-disk artifacts at the time of the gate. It MUST NOT attest that
+the current MCP connection is alive, that a server-side RAM index remains
+loaded, or that a current-session control search succeeded. A persisted
+record for Step 1 therefore means only that its persistent setup stages
+completed; it does not authorize content questions, DESCRIPTION GATE or
+analysis in a later session.
+
+#### Scenario: progress file reports durable setup complete
+
+- **WHEN** all persistent setup artifacts and owning script gates are complete
+- **THEN** `check_progress.py` may report durable Step 1 setup complete, while
+  the agent still performs live Phase A, `unica.view {}` and a control search
+  before analysis
+
+#### Scenario: a session has changed
+
+- **WHEN** the client or MCP session changes after the progress record was written
+- **THEN** the durable record remains valid only for unchanged artifacts, but
+  live connection and index readiness are UNKNOWN and MUST be rechecked
 
 ### Requirement: Live session readiness is never persisted
 

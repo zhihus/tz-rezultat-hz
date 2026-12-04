@@ -13,16 +13,35 @@ Git-шага, и перед любыми аналитическими дейст
 ## ADDED Requirements
 
 ### Requirement: Первый живой вызов — unica.view
-После зелёного Phase A preflight (`[OK] Unica link` + `[OK] Unica session`)
-и только операционных вопросов (корень проекта, пути исходников) агент MUST
-сделать первым живым вызовом `unica.view {}` — обзор структуры, НЕ механизм
+После зелёного Phase A preflight и только операционных вопросов (корень проекта,
+пути исходников) агент MUST сделать первым рабочим вызовом Unica `unica.view {}` — обзор структуры, НЕ механизм
 построения индекса. Обнаружение (перечень source sets + форматы +
 `formatEvidence`) предшествует созданию/подтверждению `v8project.yaml`.
 
 #### Scenario: порядок после зелёного preflight
-- **WHEN** preflight Phase A зелёный, операционные вопросы закрыты,
-  инструменты Unica доступны в активной сессии
-- **THEN** первым живым вызовом выполняется `unica.view {}`
+- **WHEN** Phase A зелёный, операционные вопросы закрыты и инструменты Unica
+  доступны в активной сессии (кроме отдельного post-update probe)
+- **THEN** первым рабочим вызовом выполняется `unica.view {}`
+
+### Requirement: Служебная проверка словаря после обновления — исключение
+
+`unica.run {}` MAY be called once only in a fresh ZCode task immediately
+after an actual plugin update, to verify the current operation dictionary.
+This is a service/schema probe, not a workspace operation, project discovery
+or indexing call. After it, the first workspace/working call MUST be
+`unica.view {}`. Without an actual update, the probe MUST NOT run.
+
+#### Scenario: actual plugin update
+
+- **WHEN** the plugin version has actually changed and a fresh task is started
+- **THEN** one `unica.run {}` dictionary probe is allowed, followed by
+  `unica.view {}` as the first workspace call
+
+#### Scenario: no plugin update
+
+- **WHEN** the plugin version has not changed
+- **THEN** `unica.run {}` is not called and the first workspace call is
+  `unica.view {}`
 
 ### Requirement: Порядок первого вызова, инициирующего индексацию
 Первый вызов, инициирующий индексацию, MUST быть `unica.search` — после
@@ -82,6 +101,30 @@ no export fallback for warm-up).
 #### Scenario: невалидный результат контрольного поиска
 - **WHEN** результат контрольного поиска пустой, ошибочный, неполный или `working`/`indexing`
 - **THEN** индекс не считается готов; агент останавливается с сообщением причины (без бесконечного повтора)
+
+### Requirement: A new live session does not inherit index readiness
+
+A new or resumed client/MCP session MUST treat index readiness as UNKNOWN
+until a control search in the current session returns a valid result for a
+known-existing symbol. The server may still have a warm RAM index; the agent
+MUST verify it rather than assume either warm or cold state. If the control
+search reports `dependencyPending`/`indexing` or starts asynchronous work,
+the same bounded backoff and taskId polling contract applies. If the RAM index
+is absent and the search initiates indexing, the agent MUST wait for completion
+and then repeat the control search as a new query only when required to verify
+the result; it MUST NOT relaunch the original asynchronous task to poll it.
+
+#### Scenario: a new session reaches a warm server
+
+- **WHEN** a control search in the new session returns a valid known symbol
+- **THEN** current-session readiness is confirmed without forced re-indexing
+
+#### Scenario: a new session reaches a cold server
+
+- **WHEN** the control search reports indexing/dependencyPending or returns
+  an asynchronous task
+- **THEN** the agent follows the same wait and confirmation contract as initial setup;
+  readiness remains UNKNOWN until a valid control result is received
 
 ### Requirement: Контрольный поиск — заведомо существующий символ
 

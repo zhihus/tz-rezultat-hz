@@ -161,11 +161,32 @@ native MCP Tasks либо `unica.task.get`/`unica.task.result` (≤ 7000 мс,
 - **THEN** агент СТОП-ит работу и докладывает причину; продолжение без
   подтверждённого индекса запрещено
 
-### Requirement: Повторный вызов не повторяет прогрев
-Индекс живёт в RAM процесса живой сессии; последующие вызовы MUST
-переиспользовать ту же живую сессию, повторный прогрев не выполняется.
+### Requirement: Повторные вызовы и границы RAM-индекса
 
-#### Scenario: повторный вызов после прогрева
-- **WHEN** индекс уже подтверждён в сессии
-- **THEN** последующие вызовы используют тот же процесс (RAM-индекс);
-  асинхронный ответ повторного вызова — по фактическому контракту
+В пределах одного и того же живого серверного процесса после подтверждения
+индекса последующие вызовы MUST переиспользовать RAM-индекс; повторный прогрев
+не выполняется без необходимости. Клиентская новая MCP-сессия сама по себе
+не доказывает, что серверный процесс был перезапущен, и сама по себе не
+доказывает сохранение индекса: агент обязан проверить его контрольным поиском
+в текущей сессии. После перезапуска/потери серверного процесса или при
+`dependencyPending`/`indexing` индекс считается неподтверждённым до повторной
+проверки по тому же контракту.
+
+#### Scenario: same live server process
+
+- **WHEN** index readiness has been confirmed and the server process remains
+  the same
+- **THEN** subsequent calls reuse the warm RAM index
+
+#### Scenario: new client session, same server process
+
+- **WHEN** the client reconnects but the server process may remain alive
+- **THEN** the agent runs a current-session control search; a valid result
+  confirms readiness without forcing a rebuild
+
+#### Scenario: server process restarted or index absent
+
+- **WHEN** the server process is restarted or the control search reports
+  indexing/dependencyPending
+- **THEN** index readiness remains UNKNOWN until indexing/waiting and a valid
+  current-session control result complete
