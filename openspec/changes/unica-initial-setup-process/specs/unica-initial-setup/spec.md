@@ -525,18 +525,24 @@ The handoff is deleted after a terminal Phase B result or expiry.
 
 ### Requirement: Samples pack is completed before extraction
 
-The mandatory samples pack MUST be completed once at the end of Step 3, after
-the sample set has been confirmed/classified and BEFORE Step 4 runs
-`extract_spec`. It consolidates the confirmed sample set, document code, PII
-mode and template scope. The PII-mode question and unresolved new-TZ code
-question MUST be moved out of the Step 2 §2 megapack into this Step 3 pack.
-Values already supplied by the canonical project manifest or direct user
-answer MUST be reused; the agent MUST ask only for unresolved mandatory
-values. The document code MUST NOT be inferred from sample file names. PII
-is asked only for business-TZ; for technical-TZ the question is skipped and
-the documented default is recorded. Step 3a classifies the already-known code
-as new/existing in the library and MUST NOT ask it again. Step 5 consumes the
-saved values and MUST NOT issue the pack again.
+The mandatory samples pack MUST be completed once at the end of production
+Step 3, after the candidate sample set and project identity have been
+confirmed and BEFORE Step 4 runs `extract_spec`. It consolidates the confirmed
+sample set, target document code, PII mode and template scope. The PII-mode
+question and unresolved target-code question MUST be moved out of the Step 2
+§2 megapack into this Step 3 pack. Values already supplied by the canonical
+project manifest or direct user answer MUST be reused; the agent MUST ask only
+for unresolved mandatory values. The target document code MUST NOT be inferred
+from a sample filename. A code parsed from a sample filename MAY be used only
+to identify that reference sample or locate an existing reference TZ in the
+project library; it MUST NOT become the target document code. For business-TZ,
+ask the existing PII choice (sanitize/keep). For technical-TZ, skip the PII
+question and explicitly persist the current documented default `sanitize`.
+The Step 3 pack MUST persist sample selection, target code, PII mode and
+template scope through the project initialization/manifest handoff. Step 3a
+may classify the already-known target code as existing/new in the library,
+but MUST NOT ask for the code again or infer target identity from sample
+filenames. Step 5 consumes saved values and MUST NOT issue the pack again.
 
 #### Scenario: samples pack is complete before extraction
 - **WHEN** Step 3 has confirmed the sample set and Step 4 is about to run
@@ -637,9 +643,10 @@ and MUST NOT ask for it again. A code MUST NOT be inferred from sample names.
 - **THEN** it classifies the already-known code as new/existing in the library
   without asking for the code again
 
-#### Scenario: sample filename contains a plausible code
+#### Scenario: sample filename contains a reference code
 - **WHEN** a sample filename contains a code-like string
-- **THEN** that string is not adopted as the new document code
+- **THEN** it may identify the reference sample or an existing reference TZ,
+  but it is not adopted as the target document code
 
 
 ### Requirement: Progress records do not persist absolute machine paths
