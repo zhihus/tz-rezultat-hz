@@ -117,3 +117,76 @@ advanced only after the owning setup stage succeeds; legacy missing baselines
 force revalidation. Git-only policy changes repeat Git and unica.check stages,
 not source discovery. Source/project changes repeat dependent workspace,
 search and check stages.
+## Preflight compatibility contract (normative)
+
+The two-phase design MUST extend the existing Preflight checks, not replace or
+weaken them. Every existing check remains required at its current semantic
+depth; only its phase and invocation point may change. In particular, retain
+Harness detection, work-folder writability, Python/runtime and pinned-package
+checks, renderer selection/aggregate verdict, settings, format-agent, project
+layout, sample layout, skill presence/layout, Unica plugin/cache/runtime
+integrity, handshake and active-session checks. Keep the existing check
+implementations and dispatch slices; do not duplicate or approximate them.
+
+Phase A order: Harness and work-folder prerequisites; dependency manifest
+integrity; platform/runtime and pinned packages; existing local component,
+settings, format-agent, project/sample/skill/layout checks; renderer aggregate
+verdict; Unica plugin/runtime/cache, handshake and active-session checks.
+No Phase A check may require v8project.yaml, Git readiness, find_config or an
+index. A failure in an existing mandatory check blocks before workspace
+mutation or Unica discovery.
+
+Phase B starts only after the agent has completed unica.view {}, prepared
+v8project.yaml and Git. It reruns the complete Phase A gate in the current
+session, then executes the existing Phase B checks: project association via
+find_config, v8project validation, Git policy/readiness, Phase B dependency
+records and full Unica repository checks. No check is deleted, silently
+downgraded, or treated as passed merely because it moved to another phase.
+A required Phase B check remains mandatory.
+
+### Result and platform semantics
+
+The canonical result statuses are PASS, WARN, FAIL, SKIP, NOT_APPLICABLE,
+INCOMPLETE and DEFERRED. DEFERRED means not executed yet; it is never PASS,
+SKIP or completion. It is expected only for a later phase. It does not block
+the current Phase A gate, but it prevents the overall process from being
+reported ready until Phase B passes.
+
+Evaluation order for each dependency row is: validate declaration; reject
+required + enabled:false as FAIL; apply optional disabled as SKIP; evaluate
+platform applicability; then dispatch. A valid enabled required row whose
+platform does not match is NOT_APPLICABLE and non-blocking. Requiredness
+applies only on platforms to which the row applies. An enabled required row
+on an applicable platform that returns FAIL or INCOMPLETE blocks. An optional
+row's FAIL/INCOMPLETE is displayed as WARN. Unknown ids, malformed records
+and missing required declarations are configuration FAILs, not
+NOT_APPLICABLE.
+
+### Output and message compatibility
+
+All checks MUST continue to register structured results through the shared
+result registry and render rows through _line(); user-facing messages MUST
+continue through emit_user_message() and the existing message catalogue.
+Do not print ad-hoc competing diagnostics. Deduplicate only identical message
+keys; a previously emitted message MUST NOT suppress a different blocker.
+When a child script emits a [USER_MESSAGE], the parent MUST forward it whether
+the child exits zero or non-zero, and MUST avoid only the exact duplicate
+message key. Preserve stdout/stderr diagnostics and numeric child exit details.
+
+The final report MUST be printed exactly once from the existing finally path,
+including after unexpected exceptions and SystemExit handling. It MUST list
+all distinct blockers, warnings, skipped, not-applicable and deferred checks;
+one failure must not hide later checks or messages. Phase A reports deferred
+Phase B rows explicitly and MUST say that the project is not yet ready.
+
+### Phase invocation and exit contract
+
+Preflight supports explicit --phase A and --phase B. --phase A runs only Phase
+A and reports Phase B rows as DEFERRED. If Phase A has no blockers it exits
+2 (PHASE_PENDING), not 0: this is a successful transition to the agent's
+unica.view/configuration/Git work, not permission to begin analysis.
+--phase B MUST rerun Phase A in the current session before running Phase B.
+It exits 0 only when every applicable mandatory check in both phases has
+completed successfully; exit 1 means a blocker or invalid phase/order;
+exit 2 means Phase A passed but Phase B remains pending. No code 42 is used.
+Analysis and DESCRIPTION GATE are allowed only after exit 0.

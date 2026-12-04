@@ -29,3 +29,8 @@ declarations with runtime statuses and observed paths.
 - Dependency template/generated file, generator and Preflight dispatcher;
 - tests for schema, generation, dispatch and Phase A/B;
 - adjacent dependency and initial-setup OpenSpec changes.
+Platform semantics are explicit: required dependencies are mandatory only on
+applicable platforms. An enabled required dependency for another platform is
+NOT_APPLICABLE and non-blocking; required+disabled is FAIL; optional+disabled
+is SKIP. Runtime results include DEFERRED for later-phase checks; DEFERRED is
+never PASS or completion.

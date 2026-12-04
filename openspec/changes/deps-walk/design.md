@@ -30,3 +30,16 @@
 - A new record id must be wired to a concrete check; unknown/unmapped ids fail
   closed rather than being treated as successful.
 - Platform-inapplicable records are NOT_APPLICABLE, not PASS.
+## Platform applicability and deferred results
+
+Validate each row, then apply enablement, then platform applicability, then
+dispatch. required=true with enabled=false is a configuration FAIL;
+optional enabled=false is SKIP. An enabled row not applicable to the current
+platform is NOT_APPLICABLE and non-blocking even if required=true: required
+means mandatory only where the dependency applies. Applicable required
+FAIL/INCOMPLETE blocks; optional FAIL/INCOMPLETE is WARN.
+
+The report status DEFERRED is reserved for a check assigned to a later phase.
+It is not PASS, SKIP or completion. A deferred required Phase B row does not
+block Phase A's transition, but prevents overall readiness until Phase B
+executes and passes.

@@ -35,3 +35,17 @@
 - Template/generated drift is rejected before dispatch.
 - A missing shipped file can be reconstructed from the trusted template;
   an existing mismatched file is not overwritten automatically.
+## Platform and phase evaluation (normative)
+
+For every row, validate its schema first. Then reject required=true with
+enabled=false as a configuration FAIL; report optional enabled=false as SKIP.
+For enabled rows, evaluate platform applicability before dispatch. If the
+current platform is outside the declared platforms, report NOT_APPLICABLE
+without dispatch and without blocking, even when required=true. Requiredness
+means mandatory on applicable platforms; it does not make a platform-specific
+dependency mandatory on other platforms. On an applicable platform, required
+FAIL/INCOMPLETE blocks; optional FAIL/INCOMPLETE is WARN.
+
+The complete runtime status set is PASS, WARN, FAIL, SKIP, NOT_APPLICABLE,
+INCOMPLETE and DEFERRED. DEFERRED is used only for records belonging to a
+later phase. It is neither PASS nor SKIP and never counts as completed.

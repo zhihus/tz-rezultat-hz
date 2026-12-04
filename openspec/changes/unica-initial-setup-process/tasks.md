@@ -91,3 +91,24 @@ TEST FIRST: красный тест → фикс → зелёный; зерка�
 - [ ] Git fingerprint test: change the content of a tracked file that is
   already marked modified and verify the digest changes; untracked export
   files must not be enumerated.
+## 12. Preflight compatibility and output regression
+
+- [ ] 12.1 Inventory every existing check and map it to Phase A or B without
+  deleting, weakening, duplicating or reducing its semantic depth.
+- [ ] 12.2 Preserve Harness, write access, runtime/pinned packages, renderer
+  aggregate, settings, format-agent, projects, samples, skills/layout and
+  Unica plugin/runtime/handshake/session checks.
+- [ ] 12.3 Add explicit --phase A / --phase B orchestration; Phase B reruns
+  Phase A in the current session; exit 0 only after complete A+B success,
+  exit 1 for blockers/order errors, exit 2 for Phase A passed / Phase B pending.
+- [ ] 12.4 Add platform matrix tests: required+enabled+wrong platform =
+  NOT_APPLICABLE (non-blocking); required+disabled = FAIL; optional+disabled
+  = SKIP; required failure on applicable platform = blocker.
+- [ ] 12.5 Add status tests for DEFERRED: visible in report, never PASS/SKIP,
+  not an A-phase blocker, and prevents overall readiness.
+- [ ] 12.6 Add output regression tests: multiple distinct blockers all shown;
+  same message key deduplicated; child USER_MESSAGE forwarded on exit 0 and
+  non-zero; final report printed once after exception/SystemExit; existing
+  message catalogue keys and _line()/emit_user_message() retained.
+- [ ] 12.7 Run strict validation for every changed OpenSpec change and record
+  the exact command/result; do not claim validation unless executed.

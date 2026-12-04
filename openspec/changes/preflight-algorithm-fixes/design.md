@@ -136,3 +136,36 @@ and enabled. Manifest status/severity/observed path fields are prohibited;
 checks produce a structured result at runtime. The shipped file is validated
 or reconstructed when missing before Phase A. An existing mismatched generated
 file is a blocker and is never silently overwritten.
+## Compatibility with the existing Preflight implementation
+
+This design is additive. Existing checks and their full-depth implementations
+MUST be retained: Harness, work-folder write access, Python/runtime and pinned
+packages, renderer aggregate verdict, settings, format-agent, project and
+sample layout, installed skills, Unica plugin/cache/runtime, handshake and
+active MCP session. Refactor the dispatcher/order only; do not remove,
+duplicate, weaken, or convert an existing mandatory check into an optional
+one. Phase A owns local prerequisites and live Unica connectivity; Phase B
+owns project association, v8project.yaml, Git and repository readiness.
+
+Canonical statuses also include DEFERRED. It means a later-phase check has
+not run; it is not PASS/SKIP and prevents overall readiness. Phase A may
+continue to unica.view only when its own mandatory checks pass; its process
+exit is 2 (PHASE_PENDING), not 0. Phase B reruns Phase A in the current
+session and then all Phase B checks. Only complete A+B success returns 0;
+blocker/order failure returns 1; pending Phase B returns 2.
+
+Platform applicability is evaluated after declaration validation and
+enablement. required=true + enabled=false is always a manifest FAIL.
+optional + enabled=false is SKIP. An enabled row whose declared platforms do
+not include the current platform is NOT_APPLICABLE and non-blocking even when
+required=true; requiredness applies only on an applicable platform. On an
+applicable platform, required FAIL/INCOMPLETE blocks; optional FAIL/INCOMPLETE
+is rendered as WARN.
+
+Output compatibility is mandatory: preserve the shared result registry,
+_line() formatting, emit_user_message(), existing message keys, child-output
+forwarding and the final report in finally. Deduplicate only the same message
+key; distinct blockers must all be shown. Child [USER_MESSAGE] output is
+forwarded for both zero and non-zero child exit codes, without duplicating the
+same key. Unexpected exceptions still produce a structured blocker and the
+final report exactly once.

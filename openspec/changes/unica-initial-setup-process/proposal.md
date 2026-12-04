@@ -118,3 +118,18 @@ Git-state fingerprints include SHA-256 of the raw tracked worktree diff
 against HEAD (`git diff --raw -z --no-abbrev HEAD`), not only status codes.
 This detects changed blob ids for staged and unstaged tracked files without
 enumerating untracked export files.
+### Preflight compatibility guarantees
+
+This change preserves every existing Preflight check and its full-depth
+semantics; it changes only phase ownership and invocation order. Phase A
+retains all local prerequisites and Unica connectivity checks. Phase B
+retains project association, v8project, Git and repository checks. Phase B
+reruns Phase A in the current session. The report retains the shared result
+registry, _line(), emit_user_message(), existing message catalogue and final
+report behavior. Distinct blockers are never suppressed by deduplication.
+
+Dependency applicability is evaluated independently of requiredness:
+an enabled required row on another platform is NOT_APPLICABLE and non-blocking;
+required+disabled is FAIL; optional+disabled is SKIP. DEFERRED is an explicit
+not-yet-run status, never success. Phase A returns 2 (Phase B pending), Phase
+B returns 0 only after all applicable mandatory checks pass; 1 means blocker.
