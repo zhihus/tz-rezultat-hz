@@ -135,7 +135,9 @@ COM/renderer/MCP probes that depend on the work folder. A Phase A failure in
 any required applicable check blocks before workspace mutation.
 
 Phase B starts after workspace discovery and project selection, including
-`unica.view {}` for the Unica workflow. It executes all project-scoped checks:
+`unica.view {}` for the Unica workflow. Its ordered preparation is
+project association → `v8project.yaml` → Git → post-Git `unica.view {}`; only
+then does the final Phase B checker dispatch validate all project-scoped checks:
 project association via `find_config`, projects manifest validation,
 project/sample layout, `v8project` and source-set validation, Git policy and
 repository readiness, and every other enabled Phase B dependency. Unica

@@ -128,16 +128,17 @@ workspace).
 - **THEN** `.gitignore`, `.gitattributes`, `v8project.yaml` в индексе; `v8project.local.yaml` и выгрузка исключены
 
 ### Requirement: Стадия 6 — подтверждение текущего состояния после изменения конфигурации
-После изменения `v8project.yaml` (или любого изменения конфигурации Unica) агент MUST
-проверить фактическое текущее состояние средствами Unica — вызов `unica.view {}` и сверка
-с ожидаемым состоянием: `workspaceRoot`, состав source sets (имена/пути/форматы/
+После изменения `v8project.yaml` (или любого изменения конфигурации Unica) и
+завершения Git-подготовки агент MUST последним подготовительным действием
+перед final Phase B Preflight проверить фактическое текущее состояние средствами
+Unica — вызов `unica.view {}` и сверка с ожидаемым состоянием: `workspaceRoot`, состав source sets (имена/пути/форматы/
 formatEvidence) и корректность, согласованные с ожидаемым `v8project.yaml`. Валидный
 ответ на тот же объект НЕ является достаточным доказательством. Только после валидной
 сверки агент продолжает в текущей сессии.
 
 #### Scenario: живая сессия подтверждает текущее состояние
 - **WHEN** `v8project.yaml` изменён и `unica.view {}` возвращает `workspaceRoot`, состав source sets и форматы, согласованные с ожидаемым файлом
-- **THEN** агент продолжает в текущей сессии без перезапуска
+- **THEN** агент продолжает в текущей сессии без перезапуска и запускает final `preflight.py --phase B` read-only validation до первого `unica.search`
 
 #### Scenario: валидный ответ на тот же объект без сверки состояния
 - **WHEN** живая сессия отвечает валидно на тот же объект, но `unica.view {}` не подтвердил текущее состояние
@@ -152,13 +153,15 @@ formatEvidence) и корректность, согласованные с ож�
 
 ### Requirement: Стадия 7 — первый вызов индексации
 Первым вызовом, инициирующим индексацию, MUST быть `unica.search` (не
-`unica.view` — обзор структуры). `unica.search` выполняется ПОСЛЕ создания/
-подтверждения `v8project.yaml` и завершения Git-шага, и ДО любых аналитических
-действий (вопросы, анализ, поиск образцов, `check_description.py`).
+`unica.view` — обзор структуры). `unica.search` выполняется только ПОСЛЕ
+успешного final `preflight.py --phase B`, который завершает проверку результатов
+project association, `v8project.yaml`, Git и остальных project-scoped зависимостей,
+и ДО любых аналитических действий (вопросы, анализ, поиск образцов, `check_description.py`).
 
 
 #### Scenario: порядок
-- **WHEN** `v8project.yaml` подтверждён и Git-шаг завершён
+- **WHEN** `v8project.yaml` подтверждён, Git-шаг завершён и final
+  `preflight.py --phase B` вернул успех
 - **THEN** `unica.search` — первым вызовом индексации; аналитические действия — только после зелёного `unica.check`
 
 ### Requirement: Стадия 8 — ожидание по контракту Unica
@@ -295,9 +298,10 @@ entry conditions; they are ordered preparation actions INSIDE Phase B:
    `projects.yaml`; if association is missing or ambiguous, pause for the
    user's selection before continuing;
 2. create or update `v8project.yaml` from the actual `unica.view {}` data;
-3. call `unica.view {}` again to verify the current workspace after the
-   configuration change; reconnect only on a real mismatch or link failure;
-4. prepare the Git repository and approved policy files;
+3. prepare the Git repository and approved policy files;
+4. call `unica.view {}` again to verify the current workspace after the
+   configuration and Git preparation changes; reconnect only on a real
+   mismatch or link failure;
 5. invoke `preflight.py --phase B` for the final read/validation dispatch of
    all Phase B dependency rows (project association/manifest, project and
    sample layout, v8project/source sets, Git and repository policy).
@@ -483,3 +487,8 @@ The handoff is deleted after a terminal Phase B result or expiry.
 
 - **WHEN** the sidecar is absent, expired, corrupt or bound to another work root/build/dependency manifest
 - **THEN** Phase B exits 1 and instructs the agent to rerun Phase A; it MUST NOT infer success from `прогресс.json`
+
+#### Scenario: Phase B dispatcher precedes indexing
+
+- **WHEN** Git preparation and the post-Git workspace confirmation have completed
+- **THEN** the final read-only `preflight.py --phase B` dispatch runs before the first `unica.search`; an incomplete or failed Phase B blocks indexing and analysis

@@ -192,9 +192,10 @@ After Phase A passes and the first live `unica.view {}` returns the workspace
 root and source sets, Phase B begins. Its preparation substage MUST run:
 (1) `find_config.py` once and resolve project association/selection;
 (2) create or update `v8project.yaml` from the actual view;
-(3) re-run `unica.view {}` to verify the current workspace;
-(4) prepare Git root and policy files. Only after these preparation steps
-does `preflight.py --phase B` dispatch all Phase B check rows.
+(3) prepare Git root and policy files;
+(4) re-run `unica.view {}` to verify the current workspace and expected
+`v8project.yaml` after configuration/Git preparation. Only after these
+preparation steps does `preflight.py --phase B` dispatch all Phase B check rows.
 
 The final dispatcher validates the resulting project association and
 `projects.yaml` read-only, validates project/sample layout and v8project
@@ -209,6 +210,7 @@ association is ambiguous, Phase B pauses for explicit user selection.
 
 #### Scenario: final dispatcher
 
-- **WHEN** Phase B preparation has completed
+- **WHEN** Phase B preparation has completed, including Git and the post-Git
+  `unica.view {}` comparison
 - **THEN** the dispatcher validates every Phase B row once and does not
   duplicate the preparation actions

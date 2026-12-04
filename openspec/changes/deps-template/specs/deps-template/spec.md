@@ -80,7 +80,8 @@ Preflight MUST invoke Phase A and Phase B explicitly. Phase A runs A records
 and reports B records as `[DEFERRED]`; they are not dispatched and are never
 counted as PASS or completed. Phase B orchestration begins immediately after
 `unica.view {}` and workspace selection. Its preparation stage runs project
-association, creates/verifies `v8project.yaml`, and prepares Git. The final
+association, creates/verifies `v8project.yaml`, prepares Git, and repeats
+`unica.view {}` to verify the current workspace. The final
 `--phase B` dispatch runs only after preparation and validates the artifacts;
 it MUST NOT repeat the preparation actions. Analysis is forbidden until the
 final Phase B dispatch and the later Unica index/check/metadata gates succeed.
@@ -161,5 +162,6 @@ repeating them.
 
 #### Scenario: Phase B validation is invoked
 
-- **WHEN** the preparation actions have completed
+- **WHEN** the preparation actions have completed, including Git and the
+  post-configuration `unica.view {}` comparison
 - **THEN** the final Phase B dispatch verifies their artifacts and other B rows exactly once
