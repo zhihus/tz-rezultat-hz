@@ -22,3 +22,14 @@ TEST FIRST: каждый фикс — красный тест → зелёный
 
 - [ ] 4.1 Зеркала конвейер/ + ~/.agents, sync_check «чисто», коммит
 - [ ] 4.2 Актуальность документации: SKILL.md/question-packs согласованы между собой; openspec validate
+
+## 5. Follow-up reconciliation: samples-pack ownership
+
+- [ ] 5.1 Narrow the blanket verbatim-preservation requirement: relocate
+  only PII (§2 п.2) and unresolved target-code (§2 п.4) prompts into the
+  production Step3 samples pack; preserve every other §1–§5 prompt/option.
+- [ ] 5.2 PII question remains business-ТЗ-only; technical-ТЗ explicitly
+  records `sanitize` before Step4 extract.
+- [ ] 5.3 Reconcile proposal/design/spec/tasks and tests with the revised
+  source question-pack contract; retain Stage10 → description → scan →
+  research → Self-Grill → content pack → consistency → §6 ordering.
