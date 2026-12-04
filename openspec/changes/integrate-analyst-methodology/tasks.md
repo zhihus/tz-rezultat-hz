@@ -1,5 +1,9 @@
 # Tasks
 
+> Checked entries record the original methodology delivery. The current
+> Step3 samples-pack ownership exception is specified by the follow-up
+> reconciliation in section 5 and supersedes the blanket wording of task 2.2.
+
 TEST FIRST: каждый фикс — красный тест → зелёный; зеркала + sync_check
 на каждый коммит.
 
