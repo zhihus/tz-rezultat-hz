@@ -1,16 +1,17 @@
 # golden-slot-references-business Specification
 
 ## Purpose
-TBD - created by archiving change golden-slot-references-business. Update Purpose after archive.
+Define the canonical sample directory used by the golden element-check suite and distinguish that user-provided sample slot from the shipped synthetic demo set.
 
 ## Requirements
 
 ### Requirement: golden slot = references/business/
 The golden element-check suite (`tests/run_tests.py`, `tests/test_double_run.py`,
-`tests/run_stage2_tests.py`) SHALL resolve its business-sample folder to
-`references/business/` relative to the repository root, and SHALL NOT reference
-the retired `references/business-tz/` slot. `references/tech/` is out of scope
-for the golden suite.
+`tests/run_stage2_tests.py`) SHALL resolve its user-provided business-sample slot to
+`references/business/` relative to the repository root. It SHALL NOT use the
+retired `references/business-tz/` path. Synthetic demo documents remain separate
+under `examples/business-tz/`; they are not the user-provided golden slot.
+`references/tech/` is out of scope for this golden suite.
 
 #### Scenario: slot path resolved
 - **WHEN** `tests/run_tests.py` is imported

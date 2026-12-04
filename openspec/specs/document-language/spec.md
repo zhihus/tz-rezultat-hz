@@ -36,8 +36,9 @@ foreign dictionary and underlines it.
 
 The template builder and the renderer MUST set the document language right
 after saving the document, taken from the ТЗ language
-(`spec.meta.language`: ru → `ru-RU`, en → `en-US`), without involving the
-model. The customer's samples carry their own Word language, so a document
+(`spec.meta.language`: ru → `ru-RU`, en → `en-US`). If the field is absent,
+the default MUST be `ru-RU`; unsupported values MUST be rejected rather than
+silently mapped. This is deterministic and MUST NOT involve the model. The customer's samples carry their own Word language, so a document
 built from them is NOT handed over as is.
 
 #### Scenario: template built from a customer sample

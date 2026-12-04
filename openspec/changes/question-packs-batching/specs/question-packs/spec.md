@@ -2,42 +2,64 @@
 
 ## ADDED Requirements
 
-### Requirement: Question packs at three fixed points
+### Requirement: Question packs at three fixed points with bounded exceptions
 
-Questions to the user MUST be issued ONLY in packs at three fixed
-points BEFORE any creation: the content pack (before the §6 gate), the
-samples pack (Step 5, before the first template build), and the map
-pack (after check_map violations). One-at-a-time interleaving with
-other work is FORBIDDEN; Self-Grill rounds (§2 п.0) are EXEMPT. Gate
-semantics are defined by the process-flow requirements; this
-requirement adds SKILL.md wording and contract-test enforcement.
+Questions to the user MUST normally be issued only in packs at three fixed
+points BEFORE creation: the content pack (before the §6 gate), the samples
+pack (Step 5, before the first template build), and the map pack (after
+check_map violations). One-at-a-time interleaving with other work is
+FORBIDDEN.
+
+Two narrowly scoped exceptions are allowed:
+1. Self-Grill rounds (§2 п.0), which remain dialog rounds by design.
+2. Answer-consistency clarification questions after the content megapack and
+   supplementary research (Step 2, п.3а), before §6. These are allowed only
+   to resolve a concrete contradiction between recorded answers, the task
+   description, configuration evidence or research. Ask one fact per question,
+   stop until the user answers, and do not use this exception for new unrelated
+   requirements or routine discovery.
+
+A follow-up required because an answer cannot be restated concretely is also
+allowed immediately after the relevant pack; it is limited to clarifying that
+answer and MUST stop work until answered. These exceptions do not authorize
+arbitrary questions between research, scans, implementation or map fixes.
+Gate semantics are defined by process-flow; this requirement adds
+SKILL.md wording and contract-test enforcement.
 
 #### Scenario: content pack before the §6 gate
+
 - **WHEN** the agent is about to pass the §6 gate
-- **THEN** all ledger questions have been issued consecutively in one
-  pack and «вопросов больше нет» precedes «Могу ли я начинать?»
+- **THEN** all ledger questions have been issued consecutively in one pack and
+  «вопросов больше нет» precedes «Могу ли я начинать?»
 
 #### Scenario: samples pack before the first template build
-- **WHEN** the agent is about to build the template for the first
-  time (Step 5)
-- **THEN** the samples pack has been issued and answered before the
-  build
+
+- **WHEN** the agent is about to build the template for the first time (Step 5)
+- **THEN** the samples pack has been issued and answered before the build
 
 #### Scenario: map pack after check_map violations
-- **WHEN** check_map finds violations
-- **THEN** all questions from all violations are issued in one batch
-  (map pack), then one re-run
 
-#### Scenario: one-at-a-time interleaving
-- **WHEN** the agent issues a single question between other work
-  (scans, research, map fixes)
-- **THEN** this is FORBIDDEN — the question belongs to the next pack
-  at its fixed point
+- **WHEN** check_map finds violations
+- **THEN** all questions from all violations are issued in one batch (map pack),
+  then one re-run
+
+#### Scenario: answer-consistency contradiction
+
+- **WHEN** the consistency check finds a concrete contradiction after the content
+  megapack/research and before §6
+- **THEN** one narrowly scoped clarification question per unresolved fact is
+  allowed, and work stops until answered
+
+#### Scenario: unrelated single question between work
+
+- **WHEN** the agent asks an unrelated single question between scans, research,
+  map fixes or implementation
+- **THEN** this is FORBIDDEN; the question belongs to the next fixed pack
 
 #### Scenario: Self-Grill rounds
+
 - **WHEN** the agent runs Self-Grill (§2 п.0)
-- **THEN** its dialog rounds are EXEMPT from the pack rule (exempt by
-  design)
+- **THEN** its dialog rounds are exempt from the pack rule
 
 ### Requirement: Restate-the-answer after each pack
 
