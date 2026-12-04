@@ -219,3 +219,19 @@ checks across both phases and all Unica readiness gates are complete
 
 - **WHEN** Phase A cannot atomically write the handoff or emit its machine-readable token
 - **THEN** it exits 1 and MUST NOT report Phase B as safely resumable
+
+### Requirement: Unica transport substate does not extend the common result enum
+
+`TRANSPORT_READY` is an Unica-specific detail value, not a new Preflight
+result status. A successful transport check maps to shared `PASS` with
+detail `TRANSPORT_READY`; required connection failure maps to `FAIL` or
+`INCOMPLETE`, and optional failure maps to `WARN`, following dependency
+requiredness. The report MUST use transport/session wording and MUST NOT
+print `[OK] Unica ready` during Phase A. Workspace, index and repository
+readiness remain later gates.
+
+#### Scenario: successful Unica Phase A verdict
+
+- **WHEN** the Unica plugin/runtime and active-session transport checks pass
+- **THEN** the common result is PASS with TRANSPORT_READY detail, not a new
+  top-level result status or a workspace/index-ready claim

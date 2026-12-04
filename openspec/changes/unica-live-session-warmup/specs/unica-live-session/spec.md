@@ -15,9 +15,9 @@ Preflight MUST read the canonical Unica plugin-package version from
 `pluginVersion` in the selected plugin cache entry's `runtime-manifest.json`.
 The packaged manifest schema MUST be `schemaVersion: 2` and MUST expose
 `pluginVersion` and an `artifacts` map. Each `artifacts.<id>` record MUST
-expose `version`, `role` and `targets`; each target MUST expose `targetTriple`,
-`asset` (including `sha256`) and `files[]`, with every file entry containing
-`path` and `sha256`. The manifest may also include `development`, `source` and
+expose `version`, `role` and `targets`; each `targets.<target>` entry MUST
+expose `asset` (including `sha256`) and `files[]`, with every file entry
+containing `path` and `sha256`. The target key itself identifies the platform. The manifest may also include `development`, `source` and
 `release` package provenance; these fields do not override `pluginVersion`.
 
 `pluginVersion` is the Unica plugin-package release version. The package
@@ -243,3 +243,34 @@ remains `unica.view {}` after Phase A passes.
 
 - **WHEN** neither connection metadata nor tool-pool evidence exists
 - **THEN** required Unica readiness is INCOMPLETE
+
+### Requirement: Transport substate maps to the shared Preflight verdict
+
+`TRANSPORT_READY`, `NOT_CONNECTED`, `NOT_READY` and `INCOMPLETE` are
+Unica-specific diagnostic substates; they MUST NOT extend or replace the
+shared Preflight result enum (`PASS`, `WARN`, `FAIL`, `SKIP`,
+`NOT_APPLICABLE`, `INCOMPLETE`, `DEFERRED`). Mapping is:
+
+- `TRANSPORT_READY` → shared result `PASS`, with detail `TRANSPORT_READY`;
+- `NOT_CONNECTED` or `NOT_READY` → `FAIL` for a required applicable
+  dependency, `WARN` for an optional dependency;
+- `INCOMPLETE` → `INCOMPLETE` for a required applicable dependency,
+  `WARN` for an optional dependency.
+
+The user-facing success row MUST identify transport/session connectivity
+(for example, `[OK] Unica transport` or `[OK] Unica session`). It MUST NOT
+say `[OK] Unica ready` or imply workspace, index or repository readiness.
+The Unica `ready`/`repositoryReady` fields are evaluated only from the later
+`unica.check {}` after Phase B setup and index confirmation.
+
+#### Scenario: transport state is not an aggregate result enum
+
+- **WHEN** the active Unica transport is verified
+- **THEN** Preflight records shared verdict PASS with detail TRANSPORT_READY
+  and does not add a new top-level status
+
+#### Scenario: no current-session proof
+
+- **WHEN** a required Unica connection cannot be verified
+- **THEN** Preflight records INCOMPLETE or FAIL according to whether evidence
+  is missing or an explicit failure was observed; it never reports ready

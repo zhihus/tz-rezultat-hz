@@ -149,7 +149,7 @@ Self-Grill (§2 п.0) is exempt from the three fixed user question packs, but
 this exemption does not leave call granularity ambiguous. Exactly one tool
 invocation MUST represent exactly one Self-Grill round. A round MAY contain
 one or multiple independently answerable questions when they belong to the
-same current grilling aspect; each question MUST have its own answer field.
+same coherent current round; each question MUST have its own answer field.
 A tool invocation MUST NOT combine distinct future rounds or questions whose
 content depends on answers not yet received. The agent MUST wait for all
 answers in the current round and process them before issuing the next round
@@ -162,7 +162,7 @@ as a new tool invocation. The rule «one question per tool call» is forbidden.
 
 #### Scenario: multi-question round
 
-- **WHEN** the current Self-Grill round contains several independent questions about the same grilling aspect
+- **WHEN** the current Self-Grill round contains several logically related independent questions
 - **THEN** one tool invocation contains all those questions with separate answer fields
 
 #### Scenario: next round depends on current answers
