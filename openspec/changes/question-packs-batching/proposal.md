@@ -1,7 +1,7 @@
 # Proposal: question-packs-batching
 
 ## Why
-Live session `sess_c50c8857` + user decision 2026-11-22: the model
+Live session `TEST-SESSION-004` + user decision 2026-11-22: the model
 issued questions one at a time, interleaved with other work (scans,
 research, map fixes) instead of batching them. The user decided:
 questions MUST be batched into packs at fixed points BEFORE any

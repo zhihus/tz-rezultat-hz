@@ -1,31 +1,26 @@
 # Design: unica-live-session-warmup
 
-## Факты окружения (проверено 2026-12-03, сессия sess_90bebbbb)
+## Факты окружения (проверено 2026-12-03)
 
-1. **Запуск.** `~/.zcode/cli/config.json` → `mcp.servers.unica`:
-   command = прямой путь к `unica.exe` в runtime-кэше
-   (`~/.zcode/cli/plugins/data/unica@unica/runtimes/unica/0.13.0--<sha>/win-x64/bin/win-x64/unica.exe`),
-   env: `UNICA_PROVIDER_STATE_DIR`, `UNICA_RUNTIME_CACHE_DIR`. Bootstrap-слой
-   в запуске НЕТ. ZCode стартует `unica.exe` при открытии сессии
-   (stdio MCP, `mcpIsolation: session`, cwd = рабочая папка проекта).
-2. **Живая сессия.** Лог `~/.zcode/cli/log/zcode-<дата>.jsonl` содержит
-   события `mcp.server.connected` / `mcp.server.failed` /
-   `mcp.server.closed` с полями `mcpServerName`, `sessionId`,
-   `workspaceKey`, `mcpConnectionId`. ID активной сессии доступен в env
-   `ZCODE_SESSION_ID` (= `CLAUDE_CODE_SESSION_ID`). Проверено: события
-   подключения unica совпадают по времени со стартом процесса
-   `unica.exe` (PID 7356/26904, старт 14:05:16/17 = событие
-   `mcp.server.connected` 11:05:18Z, UTC+3).
-3. **Дефект.** `preflight.py::_check_unica_index` запускает
-   `unica-bootstrap.exe run --plugin-root …` отдельным процессом, шлёт
-   `initialize` + `unica.search` и ждёт до 900 с. Индекс строится в RAM
-   этого процесса; после preflight процесс завершается — индекс потерян.
-   Живой процесс сессии остаётся без индекса. `[OK] Unica index` — ложная
-   готовность.
-4. **Противоречие.** SKILL.md: «прогрев — первый тяжёлый шаг preflight,
-   блокирующий, 15-минутный лимит, FAIL on timeout — no export fallback»;
-   unica-setup: «асинхронный working — ≤2 опроса × 7 с, дальше fallback по
-   выгрузке».
+1. **Запуск.** Конфигурация ZCode указывает на исполняемый файл Unica в
+   управляемом плагином runtime-кэше. Переменные окружения включают
+   `UNICA_PROVIDER_STATE_DIR` и `UNICA_RUNTIME_CACHE_DIR`. Отдельный bootstrap-
+   слой при запуске не используется: ZCode запускает Unica при открытии
+   сессии (stdio MCP, изоляция соединения на сессию, рабочий каталог проекта).
+2. **Живая сессия.** Логи хоста фиксируют события подключения, сбоя и
+   закрытия MCP-сервера с идентификаторами сервера, сессии, workspace и
+   соединения. Активный идентификатор сессии доступен через `ZCODE_SESSION_ID`
+   (совместимый алиас `CLAUDE_CODE_SESSION_ID`). Сопоставление жизненного цикла
+   процесса с событиями подключения подтверждено. Пользовательские пути,
+   идентификаторы сессий, PID и точные локальные временные метки не приводятся.
+3. **Дефект.** `preflight.py::_check_unica_index` запускает отдельный
+   bootstrap-процесс, отправляет `initialize` и `unica.search`, затем ожидает
+   завершения. Индекс строится в RAM этого процесса; после завершения процесса
+   индекс теряется. Живой процесс сессии остаётся без индекса. `[OK] Unica index`
+   в таком сценарии является ложным признаком готовности.
+4. **Противоречие.** Действовавшие инструкции по-разному описывали прогрев
+   индекса и допустимость fallback по выгрузке. Это противоречие устраняется
+   решениями, приведёнными ниже.
 
 ## Архитектура
 

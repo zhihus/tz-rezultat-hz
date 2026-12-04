@@ -2,7 +2,7 @@
 
 ## Why
 
-Live test session sess_b6a7f172 (demo-workspace, 2026-11-22) showed a
+Live test session TEST-SESSION-003 (sample-workspace, 2026-11-22) showed a
 process defect: the launch prompt left the доработка description as a
 template placeholder; per the prompt's template branch the agent chose a
 rework itself and continued without asking the analyst. Chat instructions

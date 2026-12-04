@@ -30,8 +30,8 @@ set for the README quick start. A user who drops their own samples into `referen
   samples, without committing anyone's data.
 - **Synthetic demo set**: a small, client-free demo under `examples/`
   (`examples/business-tz/`, `examples/tech-tz/`) with fictional content
-  («Ромашка», «И.И. Иванов», `ФР.000.00.00.0-00`, `+7 (999) 123-45-67`,
-  `info@example.pro`) and clean document metadata (`dc:creator` =
+  («Организация-А», `[ФИО]`, `DOC-0001`, `+7 (000) 000-00-00`,
+  `noreply@example.invalid`) and clean document metadata (`dc:creator` =
   `tz-rezultat-hz`). It is what the README quick start points at.
 - **README / llms.txt** updated to the `examples/` quick-start path.
 

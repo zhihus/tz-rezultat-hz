@@ -2,7 +2,7 @@
 
 ## Why
 
-Live test session `sess_c50c8857` exposed four gaps in how the 8-step
+Live test session `TEST-SESSION-004` exposed four gaps in how the 8-step
 pipeline is described and tracked:
 
 - **(a) No resumable process.** The process exists only as SKILL.md prose
