@@ -95,7 +95,8 @@ A canonical, resumable, auditable description of the 8-step pipeline:
 an English canonical process file with per-step entry/exit/gates/packs,
 a Russian user-facing mirror, a script-only progress state
 (`прогресс.json`) read by `check_progress.py`, a stop/resume procedure,
-and three question packs formalized as mandatory gates.
+and three question packs formalized as mandatory gates. The samples pack is
+  a Step 3 gate before extraction, not a Step 5 gate before template build.
 
 ## Impact
 
