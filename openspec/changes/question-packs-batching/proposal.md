@@ -34,11 +34,11 @@ absence-claim depth check to the existing question gate.
     terms (CLAMBER answer-in-context); if it cannot restate
     concretely → the answer is insufficient → follow-up question
     (Rule 6 stop until answered).
-  - MEGAPACK COMPOSITION BY DOC_TYPE (Step 2 п.3) — document type is
-    chosen FIRST within the megapack; the ПДн question (§2 п.2) is
-    asked ONLY for business-ТЗ; for техническое ТЗ it is skipped
-    (enforcement moves to the call-site wording + contract test; the
-    verbatim pack text itself is NOT edited).
+  - MEGAPACK COMPOSITION BY DOC_TYPE (Step 2 п.3) — document type is chosen FIRST within the megapack. The PII-mode and
+    unresolved target-code prompts are removed from §2 and moved to the Step3
+    samples pack. PII is asked only for business-ТЗ; technical-ТЗ records the
+    documented default `sanitize`. All other verbatim pack wording/options
+    remain unchanged.
   - NEW-OBJECT-NAMES EXCEPTION — names/titles of NEW interface
     objects (button, command, role name) are USER-ONLY questions of
     the CONTENT pack, asked BEFORE the §6 gate (structure, not
@@ -61,13 +61,14 @@ absence-claim depth check to the existing question gate.
 
 ## Impact
 - SKILL.md: Step 2 (megapack composition, content pack, restate,
-  new-object-names), Step 5 (samples pack), Step 6 (map pack).
+  new-object-names), Step 3 (samples pack after sample/project confirmation), Step 6 (map pack).
 - scripts/: check_questions.py (+depth WARNING, non-blocking).
 - tests/: depth tests in test_check_questions.py (red first), new
   contract-test file for the SKILL.md wording.
 - process-flow change: referenced, NOT duplicated (its pack gates
   stay process-level; this change binds them into SKILL.md + tests).
-- references/question-packs.ru.md verbatim: NOT touched.
+- references/question-packs.ru.md: relocate only the PII and unresolved target-code
+  prompts from §2 to the Step3 samples pack; preserve every other prompt/options verbatim.
 - Mirrors: конвейер/ flat scripts + ~/.agents/skills/tz-rezultat-hz/
   full tree; sync_check «чисто»; full suite; openspec validate;
   commit.
