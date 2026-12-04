@@ -16,6 +16,11 @@ source sets; `unica.search` инициирует индексирование т
 **Goals:**
 - Единый 11-стадийный процесс первоначальной подготовки и проверки Unica с
   явными условиями перехода и блокирующим завершением.
+- Реализовать нормативный процесс в runtime-скриптах и тестах в рамках этого
+  же OpenSpec change; не оставлять реализацию на отдельную последующую задачу.
+- Одновременно синхронизировать все связанные agent-facing/user-facing
+  инструкции, справочники, generated dependency files и deploy mirror; не
+  допускать расхождения между спецификацией, кодом и текстовыми контрактами.
 - Глобальный двухфазный Preflight для всех приложений, библиотек, навыков,
   renderer и системных инструментов: Phase A — host-level проверки; Phase B —
   проектно-зависимые проверки после выбора workspace. Unica — только один из
@@ -27,24 +32,31 @@ source sets; `unica.search` инициирует индексирование т
   индексация, `unica.check` — все страницы, MCP Tasks / `unica.task.*`).
 
 **Non-Goals:**
-- Не менять рантайм-скрипты/документацию/тесты в этом change (только OpenSpec).
-- Не вводить новый рантайм/процесс прогрева.
-- Не закрепить версию плагина как постоянную.
+- Не изменять исходники/версии самого внешнего Unica plugin и его runtime;
+  внешние ограничения фиксировать как явные зависимости/блокеры.
+- Не переписывать архивные OpenSpec changes и датированные code-review reports:
+  они остаются историческими снимками, не действующими инструкциями.
+- Не затрагивать несвязанные функции продукта и документы публикации.
+- Не вводить отдельный runtime-процесс прогрева и не закреплять версию плагина.
 
 ## Decisions
 
-1. **Текущий change — только нормативная спецификация OpenSpec.**
-   Он фиксирует процесс, требования и проверяемые сценарии в OpenSpec, но не
-   реализует runtime-оркестрацию и не меняет продуктовую документацию, зеркала
-   или регрессионные тесты. Создание/обновление тестов и реализация контрактов
-   выполняются отдельным implementation change. Сам процесс живёт на стороне
-   агента/сессии и требует решений пользователя (например, выбор проекта).
+1. **Один OpenSpec change = нормативная модель + её реализация + синхронизация.**
+   Этот change охватывает OpenSpec-контракты, runtime-скрипты, regression tests,
+   agent-facing инструкции, user/maintainer docs и generated mirror. Реализация
+   или обновление любого из этих артефактов не выносится в отдельный
+   implementation change. Изменения выполняются в канонических файлах и
+   проверяются как единый diff. Процесс по-прежнему требует решений пользователя
+   (например, явного выбора проекта).
 
 2. **11 стадий, два режима (первоначальная подготовка / обычный запуск).** Обычный запуск не повторяет обнаружение/настройку, если артефакты не изменились; новая MCP-сессия повторяет live Phase A/session checks и контрольный поиск. Индекс считается неподтверждённым до результата поиска; при холодном индексе применяется тот же ограниченный async wait contract.
 
 3. **Первый живой вызов — `unica.view {}`; индекс инициируется `unica.search`.**
-   `unica.view` — обзор структуры (НЕ механизм прогрева). `unica.search` —
-   только после создания/подтверждения `v8project.yaml` и Git-шага.
+   Первый успешный `unica.view {}` немедленно начинает Phase B orchestration.
+   Project association, `v8project.yaml`, Git и post-Git view — ordered
+   preparation actions внутри Phase B. Final read-only Phase B dispatch
+   выполняется после подготовки; `unica.search` разрешён только после его
+   успешного завершения. `unica.view` — обзор структуры, не прогрев индекса.
 
 4. **Глобальный двухфазный Preflight для всего инструментария.** Phase A содержит проверки host-level зависимостей — Harness, work-folder guard, Python/bootstrap и pinned packages, settings, format-agent, grilling, tz-1c-style и другие навыки, Word COM/LibreOffice, PowerShell, WScript, а также инфраструктурный slice Unica. Phase B содержит проверки, требующие выбранный проект/workspace: project association, projects manifest, project/sample layout, v8project/source sets, Git/repository и другие project-scoped зависимости. Принадлежность фазе определяется входными артефактами проверки, а не названием приложения. Все существующие проверки сохраняют глубину, обязательность, platform applicability, диагностику и remediation. `check_write` предшествует внешним/дорогим probes; `[DEFERRED]` — отдельный статус, не PASS/SKIP. Phase B использует валидные результаты Phase A того же запуска и повторяет только общие guards, session-bound/volatile или проверки с изменившимися входами; отдельный процесс Phase B обязан проверить идентичность результата Phase A.
 5. **`find_config.py` — только регистрация конфигурации→проекта.**
@@ -69,13 +81,15 @@ source sets; `unica.search` инициирует индексирование т
    symlink/reparse point. `repositoryReady` — явное требование.
 
 8. **Ожидание по фактическому контракту:** native MCP Tasks если хост поддерживает,
-   иначе `unica.task.get`/`unica.task.result` (≤ 7000 мс) / `unica.task.cancel`;
-   после разрыва соединения — тот же taskId; `dependencyPending`/`indexing` —
-   локальная ограниченная политика backoff с конечным лимитом попыток/времени
-   (НЕ интервал Unica; конкретные числа — implementation parameters); при исчерпании —
-   блокировка с причиной пользователю; доставка движка
-   (`work.status=working` + `retryAfterMs`) — отдельный механизм, следовать
-   retryAfterMs; `provider_absent` → передача пользователю. Никакого 7 с/900 с.
+   иначе task-result operation из текущей схемы Unica; сохранять исходный
+   taskId, использовать допустимые wait/deadline из текущего tool/task contract
+   и не повторять исходный вызов для polling. `dependencyPending`/`indexing` —
+   отдельная локальная политика конечного backoff с лимитом попыток/времени
+   (конкретные параметры — implementation parameters); при исчерпании —
+   блокировка с причиной пользователю. Доставка движка
+   (`work.status=working` + `retryAfterMs`) — отдельный механизм: следовать
+   retryAfterMs; `provider_absent` → передача пользователю. Фиксированные
+   polling interval и global timeout не являются контрактом Unica.
 
 9. **Критерии готовности:** контрольный BSL-символ, полученный из фактического `unica.view {}` + `unica.view {at}` (`corpus: text` + `role: symbol`); пустой результат ≠ готовность; `unica.check` — все страницы
    до `page.stoppedBy: complete`; `ready` vs `repositoryReady`; `ok:true` при
@@ -104,16 +118,28 @@ source sets; `unica.search` инициирует индексирование т
 
 ## Migration Plan
 
-Только OpenSpec: specs + proposal + design + tasks + смежные активные deltas в
-той же ветке (`spec/unica-initial-setup-process`). Никакие runtime-файлы,
-продуктовая документация, зеркала и тесты не изменяются и не запускаются.
-Их изменение и регрессия относятся к отдельному implementation change после
-утверждения нормативной модели. Откат — revert OpenSpec-изменений.
+Все deliverables выполняются в рамках одной ветки и одного OpenSpec change:
+нормативные спецификации и смежные active deltas → runtime/configuration →
+тесты → agent/user документация → generated mirror. Сначала меняются
+канонические файлы `.zcode/skills/tz-rezultat-hz/`; затем обновляются
+генерируемые `references/deps.yaml` и зеркало `конвейер/`. Датированные
+audit reports и архивные OpenSpec changes не переписываются. Change нельзя
+считать завершённым, пока полный diff не показывает одинаковый актуальный
+процесс в спецификации, runtime, тестах, инструкциях и mirror. Откат —
+revert всего change как единого набора.
 
 ## Open Questions
 
 - Точная политика backoff (интервал/попытки) — открыта, определяется реализацией;
   локальная политика не приписывается Unica.
+- Какой поддерживаемый механизм передаёт standalone Preflight доказательство
+  наличия Unica tools в активном tool pool не-ZCode host? Его нельзя выводить
+  из отсутствия `ZCODE_SESSION_ID` или заменять пробным workspace-вызовом.
+- Какие данные текущий Unica tool/API реально предоставляет для source inventory
+  и индексного snapshot? Implementation MUST подтвердить контракт по фактической
+  схеме/ответам. Нельзя выдумывать digest или объявлять freshness подтверждённой,
+  если текущий индекс не позволяет проверить исходный набор; такой случай
+  остаётся INCOMPLETE до согласованного решения.
 - Источник версии Unica зафиксирован: `pluginVersion` из выбранного Unica
   `runtime-manifest.json`; версии отдельных бинарных компонентов —
   `artifacts.*.version`. Bootstrap `manifest.json` является отдельным манифестом
@@ -147,10 +173,13 @@ index. The `check_write` guard MUST pass before external/network/child-process/
 COM/renderer/MCP probes that depend on the work folder. A Phase A failure in
 any required applicable check blocks before workspace mutation.
 
-Phase B starts after workspace discovery and project selection, including
-`unica.view {}` for the Unica workflow. Its ordered preparation is
-project association → `v8project.yaml` → Git → post-Git `unica.view {}`; only
-then does the final Phase B checker dispatch validate all project-scoped checks:
+Phase B orchestration starts immediately after the first successful
+`unica.view {}` returns `workspaceRoot` and source-set evidence. The
+workspace root is accepted as the execution context; this is not project
+association or project selection. Project association, `v8project.yaml`
+creation/verification, Git preparation and post-Git `unica.view {}` comparison
+are ordered preparation actions INSIDE Phase B. Only after they complete does
+the final read-only Phase B checker dispatch validate all project-scoped checks:
 project association via `find_config`, projects manifest validation,
 project/sample layout, `v8project` and source-set validation, Git policy and
 repository readiness, and every other enabled Phase B dependency. Unica

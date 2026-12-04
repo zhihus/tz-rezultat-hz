@@ -165,9 +165,12 @@ project association, `v8project.yaml`, Git и остальных project-scoped 
 - **THEN** `unica.search` — первым вызовом индексации; аналитические действия — только после зелёного `unica.check`
 
 ### Requirement: Стадия 8 — ожидание по контракту Unica
-Агент MUST ожидать завершения по фактическому контракту: native MCP Tasks (если хост
-поддерживает) либо `unica.task.get`/`unica.task.result` (≤ 7000 мс) / `unica.task.cancel`;
-после разрыва — тот же taskId; повтор исходного вызова ЗАПРЕЩЁН.
+Агент MUST ожидать завершения по фактическому контракту: native MCP Tasks, если
+хост их поддерживает, либо task-result operation, объявленная текущей схемой
+Unica. Агент MUST сохранять исходный taskId, соблюдать допустимые wait/deadline
+и не повторять исходный вызов для polling. Фиксированный polling interval или
+максимум 7000 мс не является постоянным контрактом; значения берутся из текущей
+схемы инструмента/task contract.
 
 #### Scenario: native Tasks
 - **WHEN** хост поддерживает native MCP Tasks
@@ -175,7 +178,7 @@ project association, `v8project.yaml`, Git и остальных project-scoped 
 
 #### Scenario: консольный путь
 - **WHEN** native Tasks недоступны
-- **THEN** агент опрашивает `unica.task.get`/`unica.task.result` (≤ 7000 мс), после разрыва — по тому же taskId
+- **THEN** агент использует task-result operation из текущей схемы, соблюдает её wait/deadline и после разрыва продолжает по тому же taskId
 
 ### Requirement: Стадия 8б — ограниченное backoff и provider_absent
 `dependencyPending`/`indexing` — локальная политика backoff (НЕ часть контракта Unica);
@@ -288,11 +291,12 @@ require project association, user samples, `v8project.yaml`, Git readiness or
 index readiness. The shared `check_write` guard precedes every external or
 expensive probe that depends on the work folder.
 
-Phase B orchestration begins after Phase A passes and the first live
-`unica.view {}` returns `workspaceRoot` and source-set evidence and the
-workspace root is selected. Project association, project selection,
-`v8project.yaml` creation/verification and Git preparation are NOT Phase B
-entry conditions; they are ordered preparation actions INSIDE Phase B:
+Phase B orchestration begins immediately after Phase A passes and the first
+live `unica.view {}` returns `workspaceRoot` and source-set evidence. The
+workspace root is accepted as execution context; this is not project
+association or project selection. Project association/selection,
+`v8project.yaml` creation/verification and Git preparation are ordered
+preparation actions INSIDE Phase B:
 
 1. run `find_config.py` once to associate/select the project and update
    `projects.yaml`; if association is missing or ambiguous, pause for the
@@ -493,3 +497,63 @@ The handoff is deleted after a terminal Phase B result or expiry.
 
 - **WHEN** Git preparation and the post-Git workspace confirmation have completed
 - **THEN** the final read-only `preflight.py --phase B` dispatch runs before the first `unica.search`; an incomplete or failed Phase B blocks indexing and analysis
+
+### Requirement: Samples pack is completed before extraction
+
+The mandatory samples pack MUST be completed once at the end of Step 3, after
+the sample set has been confirmed/classified and BEFORE Step 4 runs
+`extract_spec`. It consolidates the confirmed sample set, document code, PII
+mode and template scope. Values already supplied by the user or saved in
+Step 2/3 MUST be reused; the agent MUST ask only for unresolved mandatory
+values. The document code MUST NOT be inferred from sample file names. If the
+document-type contract omits a PII question, the documented default MUST be
+recorded. Step 5 consumes the saved values and MUST NOT issue the pack again.
+
+#### Scenario: samples pack is complete before extraction
+- **WHEN** Step 3 has confirmed the sample set and Step 4 is about to run
+  `extract_spec`
+- **THEN** sample choice, document code, PII mode and template scope are
+  present in project state; extraction is blocked while a required value is
+  unresolved
+
+#### Scenario: a value is already known
+- **WHEN** sample choice, code, PII mode or template scope has already been
+  explicitly answered or stored
+- **THEN** the pack reuses that value and does not ask the same question again
+
+#### Scenario: Step 5 follows a completed samples pack
+- **WHEN** the agent reaches Step 5 after a completed Step 3 samples pack
+- **THEN** Step 5 consumes the stored values and does not repeat the pack
+
+### Requirement: Implementation and documentation are delivered together
+
+This OpenSpec change MUST include the runtime implementation, regression tests,
+agent instructions, user/maintainer documentation and generated deployment
+mirror required by the approved process. The canonical source files under
+`.zcode/skills/tz-rezultat-hz/` MUST match this spec. Their mirrored
+counterparts under `конвейер/` MUST be regenerated from the canonical source
+and MUST NOT diverge. Every current operational description of the process
+must describe the implemented order, question timing, exit/status semantics
+and readiness gates. No separate implementation change may defer these
+deliverables.
+
+A file may remain unchanged only when the final impact review explicitly
+records that it does not describe or implement any affected behavior.
+Historical audit reports and archived OpenSpec changes are immutable records,
+not current operational instructions, and MUST NOT be rewritten.
+
+#### Scenario: runtime changed but an instruction remains stale
+- **WHEN** implementation changes but an in-scope instruction or document
+  still describes the previous process
+- **THEN** this OpenSpec change is incomplete and MUST NOT be archived
+
+#### Scenario: canonical source and mirror diverge
+- **WHEN** a changed canonical skill file has a missing or differing
+  `конвейер/` counterpart
+- **THEN** the mirror is regenerated and the change remains incomplete until
+  `sync_check.py` reports no drift
+
+#### Scenario: docs and tests match the implementation
+- **WHEN** runtime, tests, canonical instructions, user documentation and
+  generated mirror all pass their validation gates
+- **THEN** this change may be considered complete and reviewed as one unit

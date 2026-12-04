@@ -1,51 +1,204 @@
 # Tasks
 
-**Scope:** OpenSpec only. Every task below changes or validates normative
-specification files. Runtime scripts, product documentation, mirrors, tests,
-test execution and packaging belong to a separate implementation change.
+**Scope:** one end-to-end OpenSpec change. The normative process, runtime
+implementation, regression tests, agent instructions, user/maintainer
+documentation, generated dependency files and deployment mirror MUST be
+completed together. No separate implementation change may defer these items.
+Do not edit non-OpenSpec files until the implementation tasks below are
+actually executed; this task list only defines their required future changes.
 
-## 1. Normative process
+## 1. Normative process and cross-change consistency
 
 - [ ] 1.1 Align the 11-stage initial-setup flow and normal-run flow, including
-  entry conditions, ordered transitions and blocking gates.
+  entry conditions, ordered transitions, stop conditions and blocking gates.
 - [ ] 1.2 Align Phase A/Phase B ownership, same-run handoff, deferred checks,
-  session-bound validation and final Phase B dispatch.
-- [ ] 1.3 Specify `find_config.py` as project-association only; preserve the
-  documented exit-code contract (0/1/2/3/4), including exit 3 = WARN plus
-  explicit user selection and pause before project-scoped mutations.
-- [ ] 1.4 Align `v8project.yaml`, Git preparation, index warm-up, control-search,
-  complete `unica.check` pagination and metadata-read gates.
-- [ ] 1.5 Align resume fingerprints, source inventory coverage and the
-  distinction between persistent setup state and current-session index readiness.
+  session-bound validation and final read-only Phase B dispatch.
+- [ ] 1.3 Specify `find_config.py` as project-association only; preserve its
+  documented exit contract (0/1/2/3/4), including exit 3 = WARN plus explicit
+  project selection and pause before project-scoped mutations.
+- [ ] 1.4 Align `v8project.yaml`, Git preparation, index warm-up,
+  known-symbol control search, complete `unica.check` pagination and
+  control-metadata readiness gates.
+- [ ] 1.5 Align resume fingerprints, source inventory coverage, current index
+  freshness and the distinction between persistent setup state and live
+  session readiness.
+- [ ] 1.6 Place the one mandatory samples-pack consolidation at the end of
+  Step 3, after sample confirmation and before Step 4 extraction. Reuse all
+  known answers; Step 5 MUST NOT repeat the pack or ask an answered question.
+- [ ] 1.7 Preserve the no-code-from-sample-name rule. A new ТЗ code comes only
+  from the user or project manifest; ask it once at its owning question gate.
+- [ ] 1.8 Reconcile every affected active change in its own
+  `openspec/changes/<change>/` directory, including:
+  `unica-first-call-order`, `unica-live-session-warmup`,
+  `preflight-restart-check`, `fix-pipeline-live-run-defects`,
+  `preflight-algorithm-fixes`, `deps-template`, `deps-walk`,
+  `process-flow`, `progress-check-project-lifecycle`,
+  `synthetic-samples`, `answer-consistency-check` and
+  `question-packs-batching`. Do not duplicate unrelated capabilities.
 
-## 2. Cross-change specification reconciliation
+## 2. Runtime implementation — canonical source
 
-- [ ] 2.1 Reconcile every affected active change in its own
-  `openspec/changes/<change>/` directory; do not duplicate unrelated
-  capabilities in this change.
-- [ ] 2.2 Preserve existing requiredness, status semantics, remediation and
-  output contracts while changing only the contradictory phase/order rules.
-- [ ] 2.3 Restrict Unica export fallback to ordinary Deep Research after the
-  complete initial setup has been verified; keep initial discovery, warm-up,
-  control-search and initial `unica.check` blocking.
-- [ ] 2.4 Clarify that sample-dependent suites may emit SKIP on a clean clone
-  without user samples and that the aggregate verdict is INCOMPLETE, not FAIL.
+Canonical source: `.zcode/skills/tz-rezultat-hz/`.
 
-## 3. Validation and review
+- [ ] 2.1 Implement the full Phase A/Phase B Preflight orchestration in
+  `scripts/preflight.py`: explicit phase entry points, existing check mapping,
+  requiredness/platform semantics, DEFERRED results, same-run Phase A handoff,
+  exit codes 0/1/2 and final-report/message compatibility. Do not retain the
+  old exit-42 restart path.
+- [ ] 2.2 Implement active-session evidence handling. ZCode session/workspace
+  metadata and non-ZCode active-tool-pool evidence must have explicit,
+  testable inputs. A standalone Preflight MUST NOT infer that tools are
+  present from a missing session ID or make a workspace call before Phase A.
+  Missing required evidence is INCOMPLETE.
+- [ ] 2.3 Refactor `scripts/find_config.py`: project association and
+  `projects.yaml` only; remove its `v8project.yaml` generation and exit-42
+  restart behavior. Preserve and test exit codes 0/1/2/3/4.
+- [ ] 2.4 Implement the separate post-`unica.view {}` preparation action for
+  creating/updating `v8project.yaml` from actual workspace/source-set evidence.
+  It MUST NOT infer roots/formats from local filename scanning. Verify the
+  file with a second live view before final Phase B dispatch.
+- [ ] 2.5 Update `scripts/gen_deps.py` and
+  `references/deps.template.ru.yaml` so every dependency is assigned to the
+  correct phase. Phase A MUST NOT require project artifacts; Phase B MUST
+  validate them. Regenerate `references/deps.yaml`; do not hand-edit it.
+- [ ] 2.6 Implement index-readiness sequencing after final Phase B: preserve
+  taskId, follow the current tool/task schema for polling, use bounded
+  `dependencyPending`/`indexing` handling, and require the full readiness
+  tail before DESCRIPTION GATE or analysis.
+- [ ] 2.7 Implement durable resume state in `scripts/check_progress.py` and
+  shared helpers in `scripts/tz_common.py`: versioned fingerprints for setup
+  artifacts/Git state and the required source-inventory freshness contract.
+  Do not persist source contents, raw paths, credentials or full file lists.
+- [ ] 2.8 Verify the actual Unica API/tool schema for source-inventory and
+  indexed-snapshot evidence. Implement only a verifiable supported contract:
+  current source inventory and the index snapshot's source identity must be
+  comparable. If Unica exposes insufficient evidence, keep freshness
+  INCOMPLETE and record the external dependency; do not fabricate a digest or
+  claim that an old index is current.
+- [ ] 2.9 Implement the Step 3 samples-pack handoff across
+  `scripts/find_samples.py`, `scripts/init_project.py`,
+  `scripts/tz_tool.py` and `scripts/extract_spec.py` as required:
+  persist confirmed samples, document code, PII mode and template scope;
+  ensure PII mode is established before extraction; never derive a new code
+  from sample names; never repeat known answers at Step 5.
+- [ ] 2.10 Update `scripts/user_messages.py` and the Bootstrap entry points
+  (`bootstrap.py`, `bootstrap.ps1`, `bootstrap.sh`) only where the final
+  invocation, phase handoff, exit-code or blocker-message contract requires it.
+  Their unchanged behavior must also be verified.
+- [ ] 2.11 Review all touched runtime/configuration files for stale comments,
+  docstrings, CLI help, exit-code descriptions and embedded user-facing text;
+  implementation is incomplete while any of them describe the former flow.
 
-- [ ] 3.1 Run `openspec validate --strict` for the target change and every
-  affected active change; record the exact command and result.
-- [ ] 3.2 Review the complete OpenSpec diff for internal contradictions,
-  conflicting active deltas and accidental changes outside `openspec/**`.
-- [ ] 3.3 Confirm the development-source/export-repository identities and
-  allowed refs before treating this branch as an authorized development
-  destination or publishing any development content.
-- [ ] 3.4 Commit only the approved OpenSpec changes. Do not implement code,
-  edit product documentation, update mirrors or run product tests in this change.
+## 3. Agent instructions and related documentation
 
-## Follow-up
+Update these files in the same change after the runtime contract is fixed.
+They must describe the actual implemented behavior, not a proposed future
+behavior.
 
-After the normative model is approved and the development repository identity
-is unambiguous, create a separate implementation change/task for runtime,
-documentation, mirror and regression-test work. Do not archive this change
-until its specification review and validation requirements are satisfied.
+- [ ] 3.1 Update `.zcode/skills/tz-rezultat-hz/SKILL.md`: Step 1 Phase A/first
+  view/Phase B sequence, permitted questions, readiness gates, stop/restart
+  rules, Step 3 samples-pack consolidation, PII-before-extraction and Step 5
+  reuse of saved values.
+- [ ] 3.2 Update canonical references:
+  `references/process.md`,
+  `references/step-protocol.ru.md`,
+  `references/unica-setup.ru.md`,
+  `references/question-packs.ru.md`,
+  `references/zcode-harness.ru.md`.
+  Remove all obsolete first-search, internal-`find_config`, automatic
+  `v8project`, unconditional restart, fixed polling-time and Step 5 pack
+  instructions.
+- [ ] 3.3 Update `scripts/README.md` and user/maintainer descriptions in
+  `docs/process-ru.md`, `docs/code-review/preflight-fix-spec.md`,
+  `README.md`, `README.ru.md` and `llms.txt` where they describe the
+  affected setup, dependency, resume or sample-question process.
+- [ ] 3.4 Update the in-scope text/config files in the canonical skill tree,
+  including generated dependency documentation. Every changed user-facing
+  message and CLI help text must match the same exit/status semantics.
+- [ ] 3.5 Reconcile references in related active OpenSpec change files so their
+  proposals, designs, tasks and specs do not preserve obsolete behavior.
+- [ ] 3.6 Review the complete repository text-file inventory for references to
+  the old sequence and record an explicit disposition for every hit:
+  update if operational/current; retain only if it is clearly historical and
+  non-normative. Keep the dated
+  `docs/code-review/preflight-review-2026-12-02.md` and archived OpenSpec
+  changes as immutable historical evidence; do not rewrite them.
+- [ ] 3.7 Ensure no instruction tells the agent to continue with export fallback
+  during initial discovery, initial indexing or initial readiness checks.
+
+## 4. Generated deployment mirror
+
+- [ ] 4.1 Regenerate the corresponding `конвейер/` mirror files from the
+  canonical `.zcode/skills/tz-rezultat-hz/` source after implementation and
+  documentation updates. This includes each changed script, `SKILL.md`,
+  `README.md` and `unica-setup.ru.md`.
+- [ ] 4.2 Regenerate the mirror through the repository's established sync
+  workflow; do not hand-edit the mirror independently.
+- [ ] 4.3 Run `sync_check.py` and require zero missing, extra or differing
+  mirrored files. Review any intentionally excluded file explicitly.
+
+## 5. Regression tests and validation
+
+- [ ] 5.1 Update Preflight tests:
+  `test_preflight_main.py`, `test_preflight_order.py`,
+  `test_preflight_deps.py`, `test_preflight_unica.py`,
+  `test_preflight_restart.py`, `test_preflight_unica_index.py`,
+  `test_preflight_unica_mcp.py`, `test_preflight_unica_pf12.py`,
+  `test_preflight_proc_cleanup.py`, `test_preflight_harness.py`,
+  `test_preflight_skills.py`, `test_preflight_extras.py`,
+  `test_preflight_gen_py.py`, `test_preflight_format_agent.py`.
+- [ ] 5.2 Update Unica tests:
+  `test_unica_first_call_order.py`, `test_unica_session_check.py`,
+  `test_unica_no_false_ready.py`, `test_unica_probe_verdict.py`,
+  `test_unica_warmup_verdict.py`, `test_unica_mcp_config.py`.
+- [ ] 5.3 Update configuration, progress, sample and dialog tests:
+  `test_find_config_exitcodes.py`, `test_find_config_restart.py`,
+  `test_check_progress.py`, `test_process_contract.py`,
+  `test_question_packs_contract.py`, `test_init_project_new_tz.py`,
+  `test_init_project_layout.py`, `test_samples_layout.py`,
+  `test_progress_hooks.py`.
+- [ ] 5.4 Update dependency/runtime and mirror tests where affected:
+  `test_runtime_dependencies.py`, `test_sync_check.py`,
+  `test_sync_single_install.py`, `test_user_message_protocol.py`,
+  `test_run_all_verdict.py`, `test_build_release.py`.
+- [ ] 5.5 Review all tests importing or exercising changed runtime functions;
+  update them in the same change even when they are not listed in 5.1–5.4.
+- [ ] 5.6 Add regression coverage for Phase A/Phase B handoff, non-ZCode
+  active-tool-pool evidence, taskId-preserving wait behavior, source/index
+  freshness (including missing/mismatched inventory evidence), pre-extraction
+  PII mode, no duplicate samples/code questions, documentation parity and
+  mirror drift.
+- [ ] 5.7 Update `test_process_contract.py` and
+  `test_question_packs_contract.py` so they reject obsolete phrases and
+  enforce the implemented sequence in the canonical instructions.
+- [ ] 5.8 Run the focused test groups, then the repository test runner
+  (`tests/run_all.py` and applicable stage-specific runner). Record exact
+  commands and results; do not report unrun tests as passed.
+
+## 6. Final consistency gate
+
+- [ ] 6.1 Run `openspec validate --strict` for this change and every affected
+  active change; record the exact command and result.
+- [ ] 6.2 Search all current, non-archived project text files for obsolete
+  contracts (first `unica.search`, `find_config` inside Preflight,
+  `find_config` generating `v8project.yaml`, exit 42 restart, fixed 7s/900s
+  waits, Step 5 samples pack, sample-derived new ТЗ code, old export fallback).
+  Every hit must be updated or explicitly classified as historical.
+- [ ] 6.3 Review one complete diff containing the OpenSpec, runtime, tests,
+  canonical instructions, user docs and mirror. No related change may be
+  delivered in a separate follow-up.
+- [ ] 6.4 Confirm there is no canonical/mirror drift, no stale CLI/help/comment
+  text, and no test or document that still encodes the previous process.
+- [ ] 6.5 Commit the complete, validated change on
+  `spec/unica-initial-setup-process`. Do not modify `develop` or rewrite
+  public history.
+
+## Explicit exclusions
+
+- Do not modify archived OpenSpec changes or the dated
+  `docs/code-review/preflight-review-2026-12-02.md`; these are historical
+  records, not current behavior instructions.
+- Do not modify unrelated publication policy, release procedures or
+  `AGENTS.md` unless the implementation review discovers a direct dependency
+  on the changed setup contract.
+- Do not change the external Unica plugin/runtime source in this repository.
