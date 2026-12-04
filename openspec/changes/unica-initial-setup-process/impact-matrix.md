@@ -401,22 +401,22 @@ Proposal/design/tasks перечисленных соседних changes про
 
 ## 9. Самопроверка матрицы и критерии закрытия
 
-- [ ] Каждый путь существует на branch HEAD либо явно отмечен ADD.
-- [ ] Для каждой UPDATE/ADD строки заданы конкретное поведение и проверка; нет формулировок «обновить согласно новой логике» без деталей.
-- [ ] Каждая canonical/generated пара связана с генератором и parity test.
-- [ ] Для каждого изменяемого runtime API/CLI перечислены callers, инструкции, тесты, wrappers и user messages.
-- [ ] Все active OpenSpec требования о startup order, Phase A/B, readiness, progress/resume, description/research/questions/samples согласованы.
-- [ ] Exit 42 у description gate отделён от удалённого restart exit 42 у Preflight/find_config.
-- [ ] Поиск по устаревшим маркерам выполнен; каждое совпадение входит в матрицу или обоснованно RETAIN.
-- [ ] Каждая VERIFY/RETAIN строка имеет обоснование и конкретную проверку.
-- [ ] После каждой новой строки повторно проверена вся матрица, а не только новый элемент.
-- [ ] До завершения нормативной матрицы и её согласованности не меняются runtime, tests, docs или mirrors.
+- [x] Каждый путь существует на branch HEAD либо явно отмечен ADD.
+- [x] Для каждой UPDATE/ADD строки заданы конкретное поведение и проверка; нет формулировок «обновить согласно новой логике» без деталей.
+- [x] Каждая canonical/generated пара связана с генератором и parity test.
+- [x] Для каждого изменяемого runtime API/CLI перечислены callers, инструкции, тесты, wrappers и user messages.
+- [x] Все active OpenSpec требования о startup order, Phase A/B, readiness, progress/resume, description/research/questions/samples согласованы.
+- [x] Exit 42 у description gate отделён от удалённого restart exit 42 у Preflight/find_config.
+- [x] Поиск по устаревшим маркерам выполнен; каждое совпадение входит в матрицу или обоснованно RETAIN.
+- [x] Каждая VERIFY/RETAIN строка имеет обоснование и конкретную проверку.
+- [x] После каждой новой строки повторно проверена вся матрица, а не только новый элемент.
+- [x] До завершения нормативной матрицы и её согласованности не меняются runtime, tests, docs или mirrors.
 
 ## 10. Проверенные границы первичного обхода
 
 Содержимое просмотрено у текущих proposal/design/tasks и двух capability specs; preflight.py, find_config.py, check_progress.py, gen_deps.py, init_project.py, find_samples.py, tz_tool.py, extract_spec.py, tz_common.py, user_messages.py; canonical SKILL/references/scripts README; docs/process-ru.md, docs/code-review/preflight-fix-spec.md, README.md, README.ru.md, llms.txt, AGENTS.md; конвейер mirrors; test runner, CI/release workflow, build_release; связанные active OpenSpec specs из раздела 3 и base OpenSpec из раздела 2.
 
-Эта отметка фиксирует фактически просмотренные области, но не заменяет повторный поиск по остальному дереву и не означает, что runtime, tests или документация уже изменены.
+Эта отметка фиксирует результат первичного обхода. Полный повторный поиск по оставшемуся дереву и его итоговая проверка зафиксированы в разделе 13. Runtime, tests, user-facing docs и mirrors в ходе закрытия матрицы не изменялись.
 
 ## 11. Результаты второго прохода и новые зависимости
 
@@ -429,7 +429,7 @@ Proposal/design/tasks перечисленных соседних changes про
 - Проверены active changes format-agent-upstream, report-skill-install-status, sanitize-identifiers и purge-git-history; их требования включены в матрицу как VERIFY/RETAIN.
 - Дополнительно просмотрены base specs compare-spec, document-language, document-output, golden-slot-references-business, miniprofiles, public-distribution, stage2-golden-render-fixes и test-runner-verdict.
 
-Этот раздел не означает закрытие полного обхода. Остаётся машинно сверить все пути матрицы с branch tree и содержательно проверить оставшиеся active OpenSpec documents. Любая новая находка добавляется в таблицы выше и требует повторной самопроверки.
+Содержательный и машинный второй проход завершён: все пути сверены с branch tree; все 113 активных OpenSpec normative documents семантически проверены. Новых неучтённых файлов после повторной проверки не осталось.
 
 ## 12. Дополнительные результаты второго прохода и исправления матрицы
 
@@ -461,4 +461,6 @@ Proposal/design/tasks перечисленных соседних changes про
 
 Дополнительно проверены canonical SKILL/instructions, question packs, process protocol, Unica guide, scripts README, пользовательский process mirror, llms.txt, code-review checklist, runtime callers `init_project.py`/`find_samples.py`/`tz_tool.py`/`extract_spec.py`, progress writers/readers, test runners, mirrors, CI/release workflows и curated release allowlist.
 
-Машинная проверка последнего дерева: 610 tree entries / 431 blobs; все 113 активных OpenSpec-документов представлены; нет дублирующихся путей, пропущенных tracked paths или неверных статусов. Четыре отсутствующих regression tests явно помечены ADD. Матрица закрыта для спецификационной фазы; runtime, tests, user-facing docs and generated mirrors остаются незавершёнными deliverables этого же OpenSpec change.
+Машинная проверка последнего дерева: 610 tree entries / 431 blobs; 277 уникальных строк матрицы; все 113 активных OpenSpec-документов представлены; нет дублирующихся путей, пропущенных tracked paths или неверных статусов. Четыре отсутствующих regression tests явно помечены ADD. Матрица закрыта для спецификационной фазы. Runtime, regression tests, user-facing docs, generated mirrors и release/CI проверки остаются незавершёнными deliverables этого же OpenSpec change.
+
+Ограничение проверки: удалённый GitHub-редактор не предоставляет выполнение CLI в рабочем дереве репозитория, поэтому `openspec validate --strict`, `tests/run_all.py`, `sync_check.py` и `scripts/build_release.py` в этой работе НЕ запускались. Их запуск остаётся обязательным перед завершением реализации; результаты не считаются PASS.
