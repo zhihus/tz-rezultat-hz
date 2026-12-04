@@ -49,8 +49,9 @@ absence-claim depth check to the existing question gate.
   «ответ поверхностный — дожать исследование» (non-blocking, printed
   in the summary). Red tests first.
 - Contract tests (TEST FIRST): pack-rule wording present in SKILL.md
-  (three fixed points, no interleaving, Self-Grill exempt); ПДн
-  business-only; «вопросов больше нет» precedes «Могу ли я
+  (three fixed points, no interleaving, Self-Grill exempt, bounded
+  answer-consistency clarification exception after Step 2 п.3а and before
+  §6); ПДн business-only; «вопросов больше нет» precedes «Могу ли я
   начинать?» in the content-pack order.
 - No new gate script: packs are enforced by SKILL.md wording +
   contract tests + the existing check_questions/final_gate machinery.

@@ -341,20 +341,23 @@ but pending Phase B exits 2; blockers or invalid ordering exit 1.
 ### Requirement: resume — порядок проверки
 При возобновлении работы или запуске в новой MCP-сессии агент MUST выполнить
 — в этом порядке: 1) `check_progress.py` (прочитать записанный стейт);
-2) подтвердить Phase A; 3) убедиться в текущем workspace через
-`unica.view {}` (согласованность `workspaceRoot` и source sets с ожидаемым
-состоянием); 4) выполнить контрольный поиск (готовность RAM-индекса).
-Новый вызов индексации при возобновлении не требуется, если RAM-индекс
-подтверждается текущим вызовом.
+2) перепроверить текущую MCP-связь и session-bound Phase A checks, а также
+Phase A checks с изменившимися входами или истёкшей актуальностью; неизменённые
+same-run результаты дорогих проверок библиотек, renderer и навыков MUST
+переиспользовать; 3) убедиться в текущем workspace через `unica.view {}`
+(согласованность `workspaceRoot` и source sets с ожидаемым состоянием);
+4) выполнить контрольный поиск (готовность RAM-индекса). Новый вызов
+индексации не требуется, если контрольный поиск подтвердил уже готовый индекс;
+если он cold/pending, действует обычный контракт ожидания и taskId.
 
 #### Scenario: возобновление
 - **WHEN** агент возобновляет работу в новой сессии
-- **THEN** порядок — check_progress.py → Phase A → `unica.view {}` → контрольный поиск; повторная настройка — только при изменившихся артефактах
+- **THEN** порядок — check_progress.py → текущие session-bound/invalidated Phase A checks → `unica.view {}` → контрольный поиск; неизменённые дорогие проверки повторно не запускаются
 
 ### Requirement: resume — постоянные артефакты vs live- readiness
 Агент MUST разделить постоянные артефакты (`settings.yaml`, `projects.yaml`,
 `v8project.yaml`, `v8project.local.yaml`, `.gitignore`, `.gitattributes`,
-Git-репозиторий и состояние индекса) и временную живую готовность (MCP-связь,
+Git-репозиторий (root, HEAD, Git index tree и tracked-worktree diff) и временную живую готовность (MCP-связь,
 RAM-индекс, результат контрольного поиска — не фиксируется в
 `прогресс.json`). Постоянные артефакты сверяются по versioned SHA-256
 fingerprints, а Git — по digest root identity, HEAD, `git write-tree` и

@@ -41,8 +41,7 @@ The initial description pack (§1), the ТЗ content questions and DESCRIPTION G
 
 Persistent artifacts MUST be checked at setup and resume: `settings.yaml`,
 `projects.yaml`, `v8project.yaml`, `v8project.local.yaml`, `.gitignore`,
-`.gitattributes`, Git repository root, HEAD, index tree and tracked-worktree
-diff. Each successful owning gate for a durable on-disk artifact appends a
+`.gitattributes`, Git repository root, HEAD, Git index tree and tracked-worktree diff. Each successful owning gate for a durable on-disk artifact appends a
 versioned fingerprint snapshot containing file presence/SHA-256 and Git-state
 digests only. Session-only gates (MCP connection, handshake, RAM-index
 readiness and control search) MUST NOT write a fingerprint or readiness record.
