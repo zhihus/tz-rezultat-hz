@@ -18,7 +18,7 @@ allowed and must be retained, provided it contains no personal/customer data.
 - Inspect every public branch and tag and all commits/trees/blobs reachable
   from those refs.
 - Remove prohibited customer, personal, secret, local and unrelated artifacts
-  from history. Preserve \`openspec/\` and its history; do not treat it as a
+  from history. Preserve `openspec/` and its history; do not treat it as a
   prohibited path.
 - Scrub personal/customer identifiers and secrets from text blobs and
   document metadata.
@@ -31,7 +31,7 @@ allowed and must be retained, provided it contains no personal/customer data.
 
 ## Capabilities
 
-- \`public-distribution\` (MODIFIED): the complete public Git history contains
+- `public-distribution` (MODIFIED): the complete public Git history contains
   no personal/customer data, secrets or prohibited local artifacts, while
   public OpenSpec history remains available.
 
@@ -42,5 +42,5 @@ or reclone affected branches. It is not a routine publication step and must
 be performed only when a confirmed leak requires it and the user approves it.
 
 The policy applies to the single canonical public repository
-\`zhihus/tz-rezultat-hz\`; there is no separate export repository whose history
+`zhihus/tz-rezultat-hz`; there is no separate export repository whose history
 is cleaned instead of the source repository.

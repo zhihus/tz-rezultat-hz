@@ -17,7 +17,7 @@ the unified public-source policy.
 - [ ] 2.1 Inventory every branch and tag currently published on GitHub.
 - [ ] 2.2 Scan every commit, tree and blob reachable from every public ref for
   personal data, customer identifiers, secrets and private local paths.
-- [ ] 2.3 Confirm that \`openspec/\`, including its active and archived changes,
+- [ ] 2.3 Confirm that `openspec/`, including its active and archived changes,
   remains present in the public source history and contains no prohibited data.
 - [ ] 2.4 Inspect author/committer metadata across all public refs for real
   legal names and private e-mail addresses.

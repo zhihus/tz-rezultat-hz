@@ -24,9 +24,9 @@ does not authorize publication.
 
 ### D2. One public source repository retains OpenSpec
 
-\`zhihus/tz-rezultat-hz\` is the canonical public source repository.
-\`openspec/\` remains tracked and visible on GitHub, including active changes
-and archived history. The root \`.gitignore\` MUST NOT exclude it.
+`zhihus/tz-rezultat-hz` is the canonical public source repository.
+`openspec/` remains tracked and visible on GitHub, including active changes
+and archived history. The root `.gitignore` MUST NOT exclude it.
 
 A release ZIP may omit OpenSpec and maintainer-only files because they are
 not needed by product users. This is a package-content decision only; it
@@ -47,7 +47,7 @@ compatible licenses remain in the repository.
 
 ### D5. Mirror checks ignore setup-generated runtime
 
-\`sync_check.py\` compares the canonical skill tree against its supported
+`sync_check.py` compares the canonical skill tree against its supported
 mirrors while ignoring only the setup-generated runtime and other explicitly
 local/generated content. OpenSpec is outside the skill-mirror comparison but
 remains tracked by Git.

@@ -10,12 +10,12 @@
 
 ### Requirement: Canonical source repository and OpenSpec are public
 
-The GitHub repository \`zhihus/tz-rezultat-hz\` MUST be the single canonical
+The GitHub repository `zhihus/tz-rezultat-hz` MUST be the single canonical
 public source repository for the project. Its pushed branches, tags, commits,
-pull requests, files and history are public. \`develop\` is the active
-development/integration branch; \`main\` is the release baseline.
+pull requests, files and history are public. `develop` is the active
+development/integration branch; `main` is the release baseline.
 
-The repository MUST retain and publish \`openspec/\`, including base
+The repository MUST retain and publish `openspec/`, including base
 specifications, active changes and archived changes. OpenSpec is normative
 project documentation, not private data or a local runtime artifact.
 Agents MUST NOT move it to a private repository, omit it from public source
@@ -31,13 +31,13 @@ visibility.
 
 - **WHEN** an agent creates or updates an OpenSpec proposal, design, task list
   or specification
-- **THEN** the files remain tracked in \`openspec/\` and may be pushed to the
+- **THEN** the files remain tracked in `openspec/` and may be pushed to the
   canonical public repository under the normal branch workflow
 
 #### Scenario: a release package omits development material
 
 - **WHEN** a user-facing ZIP or other release package is assembled
-- **THEN** it MAY omit \`openspec/\` and maintainer-only files, while the same
+- **THEN** it MAY omit `openspec/` and maintainer-only files, while the same
   files remain available in the public GitHub source repository
 
 ### Requirement: Public repository contains no personal, customer or confidential data
@@ -54,7 +54,7 @@ author/committer metadata MUST NOT expose a real legal name or private e-mail;
 use a non-personal project identity or a non-identifying GitHub noreply
 address.
 
-This requirement applies equally to \`openspec/\`: a specification is public
+This requirement applies equally to `openspec/`: a specification is public
 project material, not an exemption from the privacy rule.
 
 #### Scenario: a specification contains customer information
@@ -76,7 +76,7 @@ project material, not an exemption from the privacy rule.
 The public source repository MAY contain all files required to develop,
 maintain, review, test, build, document and release the product, including
 product source, tests, documentation, CI configuration, agent instructions,
-public templates, dependency metadata and \`openspec/\`.
+public templates, dependency metadata and `openspec/`.
 
 The repository MUST NOT use a narrow product-only allowlist that excludes
 normative development specifications or maintainer documentation from GitHub.
@@ -96,8 +96,8 @@ staging directories, generated test results, local databases, backups,
 machine-specific configuration, customer working material or unrelated
 workstation files.
 
-The root \`.gitignore\` MUST ignore the approved local/generated paths and
-MUST NOT ignore \`/openspec/\`. Ignore patterns MUST be root-anchored when
+The root `.gitignore` MUST ignore the approved local/generated paths and
+MUST NOT ignore `/openspec/`. Ignore patterns MUST be root-anchored when
 needed so they do not hide legitimate product files in nested directories.
 
 #### Scenario: a local artifact is created
@@ -111,7 +111,7 @@ needed so they do not hide legitimate product files in nested directories.
 
 A user-facing release package MUST be built from a reviewed commit or tag
 of the canonical source repository. It MAY contain only the files required
-to install, use and verify the product; it MAY omit \`openspec/\`, agent
+to install, use and verify the product; it MAY omit `openspec/`, agent
 instructions, internal tests and other maintainer-only material.
 
 A release package is a distribution artifact, not a second Git repository.
@@ -129,7 +129,7 @@ or manual mirroring of development commits.
 Before pushing a branch, tag or pull request update, the complete change MUST
 be reviewed for personal/customer data, secrets, local artifacts and
 unrelated files. The privacy gate MUST scan all tracked files, including
-\`openspec/\`, and metadata of tracked documents where applicable.
+`openspec/`, and metadata of tracked documents where applicable.
 
 The public history MUST be scanned across all published refs when preparing
 the repository for public use and whenever a history rewrite or suspected
@@ -144,7 +144,7 @@ leak occurs. Release checks MUST also validate the user-facing package.
 
 ### Requirement: Publication and release procedure is documented
 
-The root \`PUBLISHING.md\` MUST describe the canonical public source repository,
+The root `PUBLISHING.md` MUST describe the canonical public source repository,
 the public visibility of pushed branches and history, the branch workflow,
 the privacy checks, and the optional creation of a user-facing release
 package. It MUST state that development-only means excluded from a release
@@ -152,6 +152,6 @@ package where appropriate, not private or excluded from GitHub.
 
 #### Scenario: an agent prepares a push or release
 
-- **WHEN** an agent reads \`PUBLISHING.md\`
+- **WHEN** an agent reads `PUBLISHING.md`
 - **THEN** it can distinguish public GitHub source publication from the
   narrower contents of a user-facing release package

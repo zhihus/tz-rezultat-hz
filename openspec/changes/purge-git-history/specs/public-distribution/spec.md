@@ -10,7 +10,7 @@ customer documents, confidential business material, secrets, private local
 paths or unrelated workstation artifacts.
 
 This requirement applies to every public ref, including development branches,
-release branches and tags. It includes \`openspec/\` files and their history.
+release branches and tags. It includes `openspec/` files and their history.
 OpenSpec paths MUST be preserved; only sensitive content within them is
 sanitized.
 
@@ -23,7 +23,7 @@ sanitized.
 #### Scenario: public history is scanned for paths
 
 - **WHEN** all reachable tree paths are checked
-- **THEN** product source, maintainer documentation and \`openspec/\` remain
+- **THEN** product source, maintainer documentation and `openspec/` remain
   available, while prohibited local/customer/workstation paths are absent
 
 ### Requirement: Commit metadata does not expose private identity

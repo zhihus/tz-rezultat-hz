@@ -15,30 +15,30 @@
 
 ## 2. Ignore and attribute rules
 
-- [ ] 2.1 \`.gitignore\`: exclude approved local/generated paths. MUST NOT add
-  \`/openspec/\`, \`/references/\`, \`/examples/\` or \`/конвейер/\` to the ignore
+- [ ] 2.1 `.gitignore`: exclude approved local/generated paths. MUST NOT add
+  `/openspec/`, `/references/`, `/examples/` or `/конвейер/` to the ignore
   list. OpenSpec remains publicly tracked; no release-package allowlist is
   applied to the GitHub source repository.
-- [x] 2.2 \`.gitattributes\`: define text normalization and binary document
+- [x] 2.2 `.gitattributes`: define text normalization and binary document
   formats.
-- [x] 2.3 \`sync_check.py\`: ignore only the setup-generated runtime and
+- [x] 2.3 `sync_check.py`: ignore only the setup-generated runtime and
   mirror the check changes to the supported product mirrors.
 
 ## 3. Public project identity
 
 - [ ] 3.1 Remove customer identifiers, private/local paths and local
-  workstation details from \`AGENTS.md\` and other public context files.
-- [x] 3.2 \`llms.txt\`: use the product identity and remove customer-specific
+  workstation details from `AGENTS.md` and other public context files.
+- [x] 3.2 `llms.txt`: use the product identity and remove customer-specific
   or non-published directory references.
-- [x] 3.3 \`README.md\`: describe the product and point to public product docs
+- [x] 3.3 `README.md`: describe the product and point to public product docs
   and synthetic examples.
 
 ## 4. Verify and commit
 
 - [x] 4.1 Verify that tracked files contain only maintained project material,
-  including \`openspec/\`, and no known customer/local artifacts.
+  including `openspec/`, and no known customer/local artifacts.
 - [x] 4.2 Verify supported mirrors and run the applicable test suite.
-- [x] 4.3 Run \`openspec validate public-repo-scope --strict\`; commit the
+- [x] 4.3 Run `openspec validate public-repo-scope --strict`; commit the
   specification changes under the repository commit rules.
 
 ## Note

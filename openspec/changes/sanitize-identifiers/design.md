@@ -13,8 +13,8 @@ same privacy policy as product code and documentation.
 ### D1. Use clearly synthetic placeholders
 
 Use generic placeholders that cannot be mistaken for real customer data:
-\`Организация-А\`, \`[ФИО]\`, \`DOC-0001\`, \`+7 (000) 000-00-00\` and
-\`noreply@example.invalid\`. Do not copy real customer names, document codes,
+`Организация-А`, `[ФИО]`, `DOC-0001`, `+7 (000) 000-00-00` and
+`noreply@example.invalid`. Do not copy real customer names, document codes,
 phone numbers, e-mail addresses or combinations of details into examples.
 
 ### D2. Customer document codes are identifiers too
@@ -31,12 +31,12 @@ organization-specific wording or identifying business context.
 
 ### D4. The gate scans every tracked file, including OpenSpec
 
-\`git ls-files\` defines the set of current repository files checked by the
-privacy gate. The scan MUST include \`openspec/\`, product docs, tests,
+`git ls-files` defines the set of current repository files checked by the
+privacy gate. The scan MUST include `openspec/`, product docs, tests,
 scripts, references and other tracked text. It MUST NOT treat OpenSpec as
 private or exempt.
 
-Only genuinely local/ignored artifacts (for example, \`temp/\` and the
+Only genuinely local/ignored artifacts (for example, `temp/` and the
 setup-generated runtime) are outside the tracked-file scan. A separate
 history scan covers all publicly reachable refs and historical blobs.
 

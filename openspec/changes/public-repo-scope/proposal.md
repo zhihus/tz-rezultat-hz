@@ -13,9 +13,9 @@ content that does not belong in a public source repository:
   lock files.
 
 The solution is not to hide development work or maintain a second GitHub
-repository. The canonical repository \`zhihus/tz-rezultat-hz\` is public and
+repository. The canonical repository `zhihus/tz-rezultat-hz` is public and
 must contain the product source plus the non-sensitive materials needed to
-develop, review and maintain it, including the normative \`openspec/\` history.
+develop, review and maintain it, including the normative `openspec/` history.
 Personal/customer data and local artifacts are excluded by content and
 path-based controls.
 
@@ -26,20 +26,20 @@ but it is a generated distribution artifact, not a separate source repository.
 
 - Define the tracked scope of the single public source repository.
 - Keep the product skill, its flat mirror, product tests and documentation,
-  public templates, maintainer instructions and \`openspec/\` tracked.
+  public templates, maintainer instructions and `openspec/` tracked.
 - Remove or untrack real customer documents, local runtime copies, temporary
   and generated files, unrelated workstation components and dependencies
   that cannot be redistributed under the project license.
-- Keep \`.gitignore\` focused on local/generated artifacts. It MUST NOT ignore
-  \`/openspec/\`, \`/references/\` or \`/конвейер/\`.
-- Keep \`.gitattributes\` rules for text normalization and binary document
+- Keep `.gitignore` focused on local/generated artifacts. It MUST NOT ignore
+  `/openspec/`, `/references/` or `/конвейер/`.
+- Keep `.gitattributes` rules for text normalization and binary document
   formats.
 - Remove customer identifiers and private/local paths from public context
-  files. Technical references to \`openspec/\` are allowed and expected.
+  files. Technical references to `openspec/` are allowed and expected.
 - Keep only product documentation and non-sensitive public examples.
 - Keep the runtime setup-generated and reproducible rather than committed.
 
-The content of \`openspec/\` is public. It is not excluded from GitHub by a
+The content of `openspec/` is public. It is not excluded from GitHub by a
 release-package allowlist. A user-facing release package may omit it without
 changing source-repository visibility.
 
@@ -54,7 +54,7 @@ smaller product-only subset derived from a reviewed source commit.
 
 ## Impact
 
-- \`.gitignore\`, \`.gitattributes\`, \`AGENTS.md\`, \`llms.txt\`, \`README.md\`
+- `.gitignore`, `.gitattributes`, `AGENTS.md`, `llms.txt`, `README.md`
   and product documentation.
 - Product skill files, mirrors, tests and dependency bundles.
 - OpenSpec base policy and active change artifacts describing repository

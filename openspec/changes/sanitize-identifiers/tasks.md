@@ -2,12 +2,12 @@
 
 ## 1. Gate first (TEST FIRST)
 
-- [ ] 1.1 \`tests/test_no_pii.py\`: scan every tracked file from
-  \`git ls-files\`, including all \`openspec/\` files, for forbidden
+- [ ] 1.1 `tests/test_no_pii.py`: scan every tracked file from
+  `git ls-files`, including all `openspec/` files, for forbidden
   customer/personal identifiers and private local paths.
 - [ ] 1.2 Inspect creator/last-modified-by and other relevant metadata in
   every tracked DOCX; exit non-zero on a forbidden identifier.
-- [ ] 1.3 Register the gate in \`tests/run_all.py\`; prove it detects a
+- [ ] 1.3 Register the gate in `tests/run_all.py`; prove it detects a
   synthetic forbidden token and passes on a clean public tree.
 
 ## 2. Sanitize the product
@@ -31,8 +31,8 @@
 
 ## 4. Verify and commit
 
-- [ ] 4.1 Run \`tests/test_no_pii.py\`; verify OpenSpec is included in the scan.
+- [ ] 4.1 Run `tests/test_no_pii.py`; verify OpenSpec is included in the scan.
 - [ ] 4.2 Scan tracked DOCX metadata and confirm the full suite remains at
   its established baseline.
-- [ ] 4.3 Run \`openspec validate sanitize-identifiers --strict\` and commit
+- [ ] 4.3 Run `openspec validate sanitize-identifiers --strict` and commit
   under the repository commit rules.

@@ -10,7 +10,7 @@ is insufficient when document codes, contact details or surrounding context
 still identify the source.
 
 The privacy gate must cover the entire tracked repository, including
-\`openspec/\`, rather than only the files included in a user-facing release.
+`openspec/`, rather than only the files included in a user-facing release.
 
 ## What Changes
 
@@ -24,11 +24,11 @@ The privacy gate must cover the entire tracked repository, including
 - Add an automated privacy gate that scans all tracked files and relevant
   document metadata, including OpenSpec artifacts.
 - Keep the same privacy rule for current files and publicly reachable history;
-  history scanning and cleanup are specified by \`purge-git-history\`.
+  history scanning and cleanup are specified by `purge-git-history`.
 
 ## Capabilities
 
-- \`anonymization\` (new): public repository content is free of identifying
+- `anonymization` (new): public repository content is free of identifying
   customer/personal data and this is enforced by automated checks.
 
 ## Impact
