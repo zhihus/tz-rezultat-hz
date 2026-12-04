@@ -80,16 +80,18 @@ source sets; `unica.search` инициирует индексирование т
    EOL-нормализация точечная; пути внутри workspace, без `..`, без обхода через
    symlink/reparse point. `repositoryReady` — явное требование.
 
-8. **Ожидание по фактическому контракту:** native MCP Tasks если хост поддерживает,
+8. **Ожидание по фактическому контракту (решение пользователя: вариант C, retryAfterMs-first):** native MCP Tasks если хост поддерживает,
    иначе task-result operation из текущей схемы Unica; сохранять исходный
    taskId, использовать допустимые wait/deadline из текущего tool/task contract
-   и не повторять исходный вызов для polling. `dependencyPending`/`indexing` —
-   отдельная локальная политика конечного backoff с лимитом попыток/времени
-   (конкретные параметры — implementation parameters); при исчерпании —
-   блокировка с причиной пользователю. Доставка движка
-   (`work.status=working` + `retryAfterMs`) — отдельный механизм: следовать
-   retryAfterMs; `provider_absent` → передача пользователю. Фиксированные
-   polling interval и global timeout не являются контрактом Unica.
+   и не повторять исходный вызов для polling. Доставка движка
+   (`work.status=working` + `retryAfterMs`) — основной механизм ожидания:
+   следовать `retryAfterMs`, ограниченному диапазоном 1–30 секунд. Если
+   `retryAfterMs` отсутствует или невалиден — локальный fallback 2, 4, 8, 16,
+   30 секунд с потолком 30 секунд. Максимум 20 опросов и 5 минут общего
+   ожидания. `dependencyPending`/`indexing` — та же ограниченная политика;
+   `provider_absent` → передача пользователю. При исчерпании — блокировка с
+   причиной пользователю. Фиксированные polling interval и global timeout
+   (7s/7000ms/900s/2×7s) не являются контрактом Unica.
 
 9. **Критерии готовности:** контрольный BSL-символ, полученный из фактического `unica.view {}` + `unica.view {at}` (`corpus: text` + `role: symbol`); пустой результат ≠ готовность; `unica.check` — все страницы
    до `page.stoppedBy: complete`; `ready` vs `repositoryReady`; `ok:true` при
@@ -144,26 +146,28 @@ execution-waves.md. Полный критерий закрытия — W19.
 
 ## Open Questions
 
-- **Точная политика backoff (W09) — требует согласования перед реализацией.**
-  Фиксируются только свойства: ограниченность повторов (конечный максимум
-  попыток и общий предел ожидания), условия повторения и прекращения (см.
-  execution-waves.md, W09), обработка ошибок и отмены. Конкретные числа
-  (интервал, число попыток, суммарное время) нельзя обоснованно вывести из
-  спецификации; они определяются реализацией с тестами и требуют решения
-  пользователя. Реализация W09 не начинается до согласования параметров.
-- **Non-ZCode evidence — отдельное решение, пока не поддержано.** Текущая
-  реализация MUST поддерживать только ZCode-host evidence (ZCODE_SESSION_ID /
-  zcode log `mcp.server.connected` для активной сессии и workspace). Для
-  non-ZCode host не существует зафиксированного механизма; его генерировать,
-  выводить из отсутствия `ZCODE_SESSION_ID` или заменять пробным workspace-
-  вызовом запрещено. Отсутствие evidence → INCOMPLETE + blocker, а не PASS.
-  Определить и согласовать non-ZCode механизм — отдельная задача пользователя.
-- **Source inventory / индексный snapshot (W11).** Какие данные текущий Unica
-  tool/API реально предоставляет для source inventory и индексного snapshot?
-  Implementation MUST подтвердить контракт по фактической схеме/ответам. Нельзя
-  выдумывать digest или объявлять freshness подтверждённой, если текущий индекс
-  не позволяет проверить исходный набор; такой случай остаётся INCOMPLETE до
-  согласованного решения.
+- **Политика backoff (W09) — решено (вариант C, retryAfterMs-first).** Следовать
+  `work.status=working` + `retryAfterMs`, ограниченному диапазоном 1–30 секунд;
+  при отсутствии/невалидности `retryAfterMs` — локальный fallback 2, 4, 8, 16,
+  30 секунд с потолком 30 секунд; максимум 20 опросов и 5 минут общего ожидания.
+  Свойства (ограниченность, retry/stop/error/cancel) и критерии прекращения —
+  execution-waves.md, W09. Числа согласованы с пользователем (2026-12-04).
+- **Non-ZCode evidence — явно НЕ поддерживается в рамках текущего change.**
+  Текущая реализация MUST поддерживать только ZCode-host evidence (ZCODE_SESSION_ID /
+  zcode log `mcp.server.connected` для активной сессии и workspace). Non-ZCode
+  механизма не существует и НЕ ДОЛЖЕН быть выдуман, выведен из отсутствия
+  `ZCODE_SESSION_ID` или подменён пробным workspace-вызовом. Отсутствие ZCode
+  evidence → INCOMPLETE + blocker, а не PASS. Само отсутствие поддержки
+  non-ZCode НЕ блокирует W19.
+- **Source inventory / snapshot (W11) — решено: локальный детерминированный filesystem snapshot.**
+  Все source sets, возвращённые `unica.view {}` (workspaceRoot + source sets),
+  проходятся файлово по filesystem; snapshot покрывает tracked, untracked и
+  Git-ignored исходники. Исключаются только: `.git/`, temp, секреты, локальные
+  служебные данные, generated-файлы, зеркала (`конвейер/`) и пакеты — всё, что
+  не входит в selected source sets. Fingerprint `source_inventory_sha256`
+  строится по относительным путям и SHA-256 содержимого обычных файлов.
+  Неполное/нестабильное чтение (missing/unreadable/changing file, невозможность
+  доказать идентичность) → INCOMPLETE, а не PASS.
 - Источник версии Unica зафиксирован: `pluginVersion` из выбранного Unica
   `runtime-manifest.json`; версии отдельных бинарных компонентов —
   `artifacts.*.version`. Bootstrap `manifest.json` является отдельным манифестом
@@ -172,18 +176,21 @@ execution-waves.md. Полный критерий закрытия — W19.
 ## Persistent artifact fingerprinting
 
 Resume fingerprints cover the persistent setup files and Git root/HEAD/index/
-tracked-worktree state, plus `source_inventory_sha256` over every file admitted
-by the selected Unica source sets, including untracked and Git-ignored files.
-The Git diff digest (`git diff --raw -z --no-abbrev HEAD`) covers tracked files
-only and MUST NOT be used alone to assert that Unica source inputs are unchanged.
-The inventory MUST admit every file under the selected Unica source sets
-(workspaceRoot and the source sets reported by `unica.view {}`), including
-untracked and Git-ignored files — `.gitignore` does NOT exclude anything from
-the inventory. Exclusions are only the definitional ones: anything outside the
-admitted sets (`.git/`, configuration, mirrors, generated packages) is never
-included. Every admitted file MUST be readable with its digest provable; a
-unreadable/missing/changing file, an unavailable snapshot, or unprovable file
-identity yields INCOMPLETE, never a fabricated PASS. The progress file stores
+tracked-worktree state, plus `source_inventory_sha256` over a local
+deterministic filesystem snapshot of every file admitted by the selected Unica
+source sets (workspaceRoot and the source sets reported by `unica.view {}`).
+The inventory MUST admit every file under the selected source sets — tracked,
+untracked and Git-ignored files alike; `.gitignore` does NOT exclude anything
+from the inventory. Exclusions are only the definitional ones: anything outside
+the admitted sets (`.git/`, temp, secrets, local service data, generated files,
+mirrors, packages) is never included. Every admitted file MUST be readable and
+stable with its digest provable; a missing/unreadable/changing file, an
+incomplete/unstable snapshot, or unprovable file identity yields INCOMPLETE,
+never a fabricated PASS. `source_inventory_sha256` is computed deterministically
+over the relative paths and SHA-256 of file contents; absolute paths never
+participate. The Git diff digest (`git diff --raw -z --no-abbrev HEAD`) covers
+tracked files only and MUST NOT be used alone to assert that Unica source
+inputs are unchanged. The progress file stores
 digests only, never source contents, credentials, full source path lists or
 raw local paths. A baseline advances only after the owning setup stage
 succeeds; legacy missing baselines force revalidation.

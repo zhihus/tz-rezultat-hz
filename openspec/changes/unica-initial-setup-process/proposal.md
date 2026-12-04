@@ -59,11 +59,13 @@
 - Контракты ожидания: native MCP Tasks / текущая task-result operation по
   актуальной tool schema/task contract (тот же taskId; без фиксированного
   polling interval или global timeout),
-  `dependencyPending`/`indexing` — локальная ограниченная политика backoff с
-  конечным лимитом попыток/времени (интервал НЕ приписывается Unica; конкретные
-  числа — implementation parameters); при исчерпании — блокировка с причиной в
-  пользу пользователя; доставка движка `work.status=working` + `retryAfterMs` —
-  отдельный серверный механизм; `provider_absent` → передача пользователю.
+  `dependencyPending`/`indexing` — локальная ограниченная политика backoff
+  (вариант C: основной механизм `work.status=working` + `retryAfterMs`, следовать
+  `retryAfterMs` в диапазоне 1–30 секунд; fallback 2, 4, 8, 16, 30 секунд с потолком
+  30 секунд; максимум 20 опросов и 5 минут общего ожидания; интервал НЕ приписывается
+  Unica); при исчерпании — блокировка с причиной в пользу пользователя; доставка
+  движка `work.status=working` + `retryAfterMs` — отдельный серверный механизм;
+  `provider_absent` → передача пользователю.
   Никакого 900 с/7 с. Никакого бесконечного повтора.
 - Критерии готовности: успешный final Phase B dispatch, контрольный
   BSL-символ из фактического `unica.view {}` + `unica.view {at}` (поиск

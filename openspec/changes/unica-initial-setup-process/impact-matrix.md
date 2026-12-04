@@ -22,7 +22,7 @@
 3. Первый живой workspace-вызов — unica.view {}. Он подтверждает workspace root и фактические source sets: имя, тип, путь, формат и доступные evidence.
 4. Внутри Phase B: однократная ассоциация/выбор проекта через find_config.py; создание/обновление v8project.yaml только агентом по фактическим данным unica.view; подготовка Git и разрешённых policy-файлов; повторный unica.view {} для сверки workspace/source sets с ожидаемым состоянием.
 5. После подготовки — финальный read-only preflight.py --phase B. Он проверяет подготовленные артефакты и все Phase B зависимости, но не повторяет мутационные действия.
-6. Только после успешного Phase B — первый индексирующий вызов unica.search; ожидание по актуальной схеме native MCP Tasks или task-result operation с сохранением исходного taskId; конечный локальный backoff для dependencyPending/indexing; затем контрольный поиск по заведомо существующему BSL-символу, полученному из фактически прочитанного модуля.
+6. Только после успешного Phase B — первый индексирующий вызов unica.search; ожидание по актуальной схеме native MCP Tasks или task-result operation с сохранением исходного taskId; конечный локальный backoff (вариант C: retryAfterMs 1–30 с, fallback 2/4/8/16/30 с, ≤20 опросов и ≤5 мин) для dependencyPending/indexing; затем контрольный поиск по заведомо существующему BSL-символу, полученному из фактически прочитанного модуля.
 7. Затем — полный unica.check {} со всеми страницами до page.stoppedBy: complete; проверяются все checks/diagnostics, отдельно ready и repositoryReady; после — контрольное чтение метаданных через Unica.
 8. Только после успешных стадий 2–10 разрешены описание доработки, DESCRIPTION GATE, полный скан, исследование и вопросы по содержанию. До этого допустимы только необходимые операционные вопросы о корне workspace и путях исходников.
 
@@ -51,7 +51,7 @@ Samples pack выполняется один раз в конце production Ste
 - Exit 42 удаляется из Preflight и find_config.py. Exit 42 у check_description.py сохраняется только для отдельного сценария запроса/повторного ввода описания.
 - DEFERRED не является PASS, SKIP или готовностью. Required applicable FAIL/INCOMPLETE блокирует; optional failure остаётся WARN; несовпадающая платформа — NOT_APPLICABLE; обязательная отключённая запись — FAIL.
 - Экспорт/локальный скан не заменяют первоначальное обнаружение, индексацию, контрольный поиск или начальный unica.check. Research-by-export допустим только в последующей обычной фазе после успешной первоначальной подготовки и с явной пометкой происхождения данных.
-- Невозможность доказать соответствие source inventory и индексного snapshot — INCOMPLETE, не выдуманный PASS.
+- Неполное или нестабильное чтение filesystem snapshot (source sets из unica.view {}) — INCOMPLETE, не выдуманный PASS. Git diff digest не заменяет source inventory.
 
 ## 2. Текущая OpenSpec change и базовые спецификации
 
@@ -328,7 +328,7 @@ Proposal/design/tasks перечисленных соседних changes про
 | tests/test_preflight_unica_mcp.py | UPDATE | Active-session evidence; initialize alone is insufficient. |
 | tests/test_preflight_unica_pf12.py | UPDATE | Phase order, handoff, structured results and full report. |
 | tests/test_preflight_proc_cleanup.py | VERIFY | Child process cleanup/resource safety preserved. |
-| tests/test_preflight_harness.py | UPDATE | ZCode-only evidence; no inference from missing session ID; non-ZCode NOT supported (needs separate decision). |
+| tests/test_preflight_harness.py | UPDATE | ZCode-only evidence; no inference from missing session ID; non-ZCode explicitly NOT supported in this change — missing ZCode evidence yields INCOMPLETE; absence of non-ZCode support does not block W19. |
 | tests/test_preflight_skills.py | VERIFY | Skill-integrity checks remain full-depth Phase A checks. |
 | tests/test_preflight_extras.py | VERIFY | Optional/OS checks remain correctly classified. |
 | tests/test_preflight_gen_py.py | VERIFY | Dependency generation/runtime probes remain covered. |
@@ -384,7 +384,7 @@ Proposal/design/tasks перечисленных соседних changes про
 | tests/test_no_pii.py | VERIFY | Matrix/docs/config contain no customer/personal data; PII policy preserved. |
 
 | tests/test_preflight_phase_handoff.py | ADD | Same-run identity, expiry, corruption, changed context and A→B transition. |
-| tests/test_source_inventory_fingerprint.py | ADD | Tracked/untracked/ignored source add/delete/rename/content change and unverifiable snapshot. |
+| tests/test_source_inventory_fingerprint.py | ADD | Local deterministic filesystem snapshot of selected source sets (relative paths + SHA-256 content); tracked/untracked/ignored add/delete/rename/content change; missing/unreadable/changing file yields INCOMPLETE. |
 | tests/test_samples_pack_handoff.py | ADD | Single Step3 pack, persistence, PII-before-extract, no Step5 duplicate. |
 | tests/test_documentation_parity.py | ADD | Canonical instructions/OpenSpec do not reintroduce old order/status wording. |
 

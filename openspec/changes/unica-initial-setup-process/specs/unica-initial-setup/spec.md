@@ -185,8 +185,7 @@ Unica. Агент MUST сохранять исходный taskId, соблюд�
 агент MUST соблюдать политику ограниченного ожидания (конечный лимит попыток/времени);
 при исчерпании — блокировка с причиной в пользу пользователя, никакого бесконечного
 повтора. Доставка движка (`work.status=working` + `retryAfterMs`) — следовать
-`retryAfterMs`; `provider_absent` → передача шага пользователю. Конкретные числа backoff —
-implementation parameters, не фиксируются контрактом.
+`retryAfterMs`; `provider_absent` → передача шага пользователю. Конкретные числа заданы контрактом (решение пользователя): retryAfterMs-first, диапазон 1–30 секунд; fallback 2, 4, 8, 16, 30 секунд с потолком 30 секунд; максимум 20 опросов и 5 минут общего ожидания.
 
 #### Scenario: dependencyPending / indexing
 - **WHEN** ответ содержит `dependencyPending` или `indexing`
@@ -418,8 +417,7 @@ same-run результаты дорогих проверок библиотек
 Агент MUST разделить постоянные артефакты (`settings.yaml`, `projects.yaml`,
 `v8project.yaml`, `v8project.local.yaml`, `.gitignore`, `.gitattributes`,
 Git-репозиторий (root, HEAD, Git index tree и tracked-worktree diff),
-`source_inventory_sha256` для всех файлов, допускаемых Unica source sets
-(включая untracked и Git-ignored), и временную живую готовность (MCP-связь,
+`source_inventory_sha256`, рассчитанный детерминированно по относительным путям и SHA-256 содержимого для всех файлов, допускаемых Unica source sets (локальный filesystem snapshot по source sets из `unica.view {}`; включая untracked и Git-ignored; исключая `.git/`, temp, секреты, локальные служебные данные, generated-файлы, зеркала и пакеты), и временную живую готовность (MCP-связь,
 RAM-индекс, результат контрольного поиска — не фиксируется в
 `прогресс.json`). Git fingerprint SHA-256 от `git diff --raw -z --no-abbrev
 HEAD` учитывает только tracked-файлы и не заменяет source inventory digest.
@@ -486,16 +484,30 @@ blocker or invalid ordering. Exit 2 MUST NOT permit DESCRIPTION GATE or analysis
 ### Requirement: Git fingerprint does not stand in for the Unica source inventory
 
 Resume MUST compare the source-inventory digest for the exact set of files
-the current Unica indexer can admit. A Git diff digest alone MUST NOT be used
-to decide that the source set is unchanged, because it excludes untracked
-files. Any addition, deletion, rename or content change within an admitted
-source set invalidates the previous index baseline even when HEAD, Git index
-tree and tracked-worktree diff are unchanged.
+the current Unica indexer can admit: a local deterministic filesystem snapshot
+of the selected source sets reported by `unica.view {}` — workspaceRoot plus
+source sets — admitted files tracked, untracked and Git-ignored alike
+(`.gitignore` does NOT exclude anything). Exclusions are only definitional:
+`.git/`, temp, secrets, local service data, generated files, mirrors and
+packages. Every admitted file MUST be readable and stable during the scan; a
+missing/unreadable/changing file, an incomplete or unstable snapshot, or
+indistinguishable file identity yields INCOMPLETE, never a PASS. The digest
+is computed deterministically over relative paths and SHA-256 of the file
+contents. A Git diff digest alone MUST NOT be used to decide that the source
+set is unchanged, because it excludes untracked files. Any addition, deletion,
+rename or content change within an admitted source set invalidates the
+previous index baseline even when HEAD, Git index tree and tracked-worktree
+diff are unchanged.
 
 #### Scenario: an untracked source file changes
 
 - **WHEN** an untracked BSL file inside an admitted source set is added or edited
 - **THEN** the source-inventory digest changes and live index readiness must be reconfirmed
+
+#### Scenario: filesystem snapshot is incomplete
+
+- **WHEN** an admitted file is missing, unreadable or changes during the scan
+- **THEN** the source-inventory check reports INCOMPLETE, never a PASS
 
 ### Requirement: Phase A result handoff is run-scoped and ephemeral
 
