@@ -144,6 +144,12 @@ A Phase B row encountered during Phase A MUST be reported as DEFERRED. It MUST
 NOT be dispatched, counted as PASS/SKIP/completed, or permit overall readiness.
 It does not block the Phase A transition when Phase A checks pass.
 
+#### Scenario: Phase B row encountered during Phase A is reported as DEFERRED
+- **WHEN** Phase A dispatch encounters a Phase B row
+- **THEN** the row is reported as DEFERRED, is not dispatched or counted as
+  PASS/SKIP/completed, does not confer overall readiness, and does not block
+  the Phase A transition when Phase A checks pass
+
 ### Requirement: Phase assignment is based on check inputs, not product identity
 
 Every dependency MUST be assigned to Phase A or Phase B according to whether

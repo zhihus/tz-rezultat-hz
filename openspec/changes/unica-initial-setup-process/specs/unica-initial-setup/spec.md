@@ -186,6 +186,7 @@ Unica. Агент MUST сохранять исходный taskId, соблюд�
 при исчерпании — блокировка с причиной в пользу пользователя, никакого бесконечного
 повтора. Доставка движка (`work.status=working` + `retryAfterMs`) — следовать
 `retryAfterMs`; `provider_absent` → передача шага пользователю. Конкретные числа заданы контрактом (решение пользователя): retryAfterMs-first, диапазон 1–30 секунд; fallback 2, 4, 8, 16, 30 секунд с потолком 30 секунд; максимум 20 опросов и 5 минут общего ожидания.
+Ограничение native task API: native task/task-result operation (например `unica_task_result`) принимает `waitMs` не более 7000 мс — большее значение передавать нельзя, интервал 1–30 с и общий бюджет 5 мин реализуются последовательным polling по той же сохранённой `taskId`, а не одним вызовом с большим `waitMs`.
 
 #### Scenario: dependencyPending / indexing
 - **WHEN** ответ содержит `dependencyPending` или `indexing`
@@ -489,7 +490,11 @@ of the selected source sets reported by `unica.view {}` — workspaceRoot plus
 source sets — admitted files tracked, untracked and Git-ignored alike
 (`.gitignore` does NOT exclude anything). Exclusions are only definitional:
 `.git/`, temp, secrets, local service data, generated files, mirrors and
-packages. Every admitted file MUST be readable and stable during the scan; a
+packages. Symlinks and reparse points that resolve outside the workspace
+root (or into an excluded area such as `.git/`, temp or secrets) MUST NOT be
+admitted: they MUST NOT be read following the link, MUST NOT be followed or
+included in the inventory, and their presence yields INCOMPLETE, never a PASS.
+Every admitted file MUST be readable and stable during the scan; a
 missing/unreadable/changing file, an incomplete or unstable snapshot, or
 indistinguishable file identity yields INCOMPLETE, never a PASS. The digest
 is computed deterministically over relative paths and SHA-256 of the file
@@ -508,6 +513,13 @@ diff are unchanged.
 
 - **WHEN** an admitted file is missing, unreadable or changes during the scan
 - **THEN** the source-inventory check reports INCOMPLETE, never a PASS
+
+#### Scenario: symlink escapes the workspace
+
+- **WHEN** a symlink or reparse point inside an admitted source set resolves
+  outside the workspace root (or into an excluded area)
+- **THEN** the link is not read, followed or included in the inventory, and
+  the source-inventory check reports INCOMPLETE, never a PASS
 
 ### Requirement: Phase A result handoff is run-scoped and ephemeral
 

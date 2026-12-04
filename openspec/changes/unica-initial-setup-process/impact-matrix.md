@@ -22,7 +22,7 @@
 3. Первый живой workspace-вызов — unica.view {}. Он подтверждает workspace root и фактические source sets: имя, тип, путь, формат и доступные evidence.
 4. Внутри Phase B: однократная ассоциация/выбор проекта через find_config.py; создание/обновление v8project.yaml только агентом по фактическим данным unica.view; подготовка Git и разрешённых policy-файлов; повторный unica.view {} для сверки workspace/source sets с ожидаемым состоянием.
 5. После подготовки — финальный read-only preflight.py --phase B. Он проверяет подготовленные артефакты и все Phase B зависимости, но не повторяет мутационные действия.
-6. Только после успешного Phase B — первый индексирующий вызов unica.search; ожидание по актуальной схеме native MCP Tasks или task-result operation с сохранением исходного taskId; конечный локальный backoff (вариант C: retryAfterMs 1–30 с, fallback 2/4/8/16/30 с, ≤20 опросов и ≤5 мин) для dependencyPending/indexing; затем контрольный поиск по заведомо существующему BSL-символу, полученному из фактически прочитанного модуля.
+6. Только после успешного Phase B — первый индексирующий вызов unica.search; ожидание по актуальной схеме native MCP Tasks или task-result operation с сохранением исходного taskId (waitMs не более 7000 мс; последовательный polling по той же taskId, не рост waitMs); конечный локальный backoff (вариант C: retryAfterMs 1–30 с, fallback 2/4/8/16/30 с, ≤20 опросов и ≤5 мин) для dependencyPending/indexing; затем контрольный поиск по заведомо существующему BSL-символу, полученному из фактически прочитанного модуля.
 7. Затем — полный unica.check {} со всеми страницами до page.stoppedBy: complete; проверяются все checks/diagnostics, отдельно ready и repositoryReady; после — контрольное чтение метаданных через Unica.
 8. Только после успешных стадий 2–10 разрешены описание доработки, DESCRIPTION GATE, полный скан, исследование и вопросы по содержанию. До этого допустимы только необходимые операционные вопросы о корне workspace и путях исходников.
 
@@ -384,7 +384,7 @@ Proposal/design/tasks перечисленных соседних changes про
 | tests/test_no_pii.py | VERIFY | Matrix/docs/config contain no customer/personal data; PII policy preserved. |
 
 | tests/test_preflight_phase_handoff.py | ADD | Same-run identity, expiry, corruption, changed context and A→B transition. |
-| tests/test_source_inventory_fingerprint.py | ADD | Local deterministic filesystem snapshot of selected source sets (relative paths + SHA-256 content); tracked/untracked/ignored add/delete/rename/content change; missing/unreadable/changing file yields INCOMPLETE. |
+| tests/test_source_inventory_fingerprint.py | ADD | Local deterministic filesystem snapshot of selected source sets (relative paths + SHA-256 content); tracked/untracked/ignored add/delete/rename/content change; missing/unreadable/changing file yields INCOMPLETE. Symlink/reparse-point escape за пределы workspaceRoot — не admitted, не читается, не включается; INCOMPLETE. |
 | tests/test_samples_pack_handoff.py | ADD | Single Step3 pack, persistence, PII-before-extract, no Step5 duplicate. |
 | tests/test_documentation_parity.py | ADD | Canonical instructions/OpenSpec do not reintroduce old order/status wording. |
 

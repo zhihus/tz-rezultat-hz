@@ -231,6 +231,8 @@ W00 — исходное состояние и базовые проверки
 - *отмена*: при отмене пользователя (или прерывания) ожидание прекращается немедленно, результат не считается готовностью, волна НЕ отмечается завершённой.
 
 **Конкретные числа (согласованы с пользователем, вариант C):**
+- native task API constraint: native task/task-result operation (например `unica_task_result`) принимает `waitMs` не более 7000 мс (текущая схема native MCP Tasks); нельзя обходить это ограничение передачей большего значения, ждать фиксированные 30 с/5 мин в одном вызове или передавать больше 7000 мс в `waitMs`;
+- ожидание дольше одного вызова реализуется последовательным polling по той же сохранённой `taskId` с `waitMs` в пределах допуска контракта; `retryAfterMs` остаётся управляющим сигналом интервала, но фактическая продолжительность задержки подчиняется API;
 - основной механизм: `work.status=working` + `retryAfterMs` — следовать `retryAfterMs`, ограниченному диапазоном 1–30 секунд;
 - fallback при отсутствии или невалидности `retryAfterMs`: 2, 4, 8, 16, 30 секунд, потолок 30 секунд;
 - максимум 20 опросов и 5 минут общего ожидания; при исчерпании — блокировка с причиной пользователю;
@@ -266,6 +268,7 @@ W00 — исходное состояние и базовые проверки
   - **snapshot (согласовано пользователем): локальный детерминированный filesystem snapshot** — исходные файлы selected source sets из `unica.view {}` (workspaceRoot + source sets: имя/тип/путь/формат/evidence), обход по filesystem, в который входят tracked, untracked и Git-ignored файлы (`.gitignore` НЕ исключает файлы из inventory);
   - **обязательные исключения**: `.git/`, temp, секреты, локальные служебные данные, generated-файлы, зеркала (`конвейер/`) и пакеты — всё, что не входит в selected source sets; inventory хранит только digest, не пути и не содержимое;
   - **доказуемость**: каждый admitted-файл должен быть читаем и стабилен при чтении (без missing/unreadable/changing-during-scan), его identity доказуема; `source_inventory_sha256` строится детерминированно по относительным путям и SHA-256 содержимого обычных файлов; неполное или нестабильное чтение → INCOMPLETE, а не PASS;
+  - **symlink escape запрещён**: symlink/reparse-point, который ведёт за пределы `workspaceRoot` (или в `.git/`, temp, секреты и прочее исключённое пространство), НЕ может быть принят как admitted-файл; такие ссылки нельзя читать, по ним нельзя следовать и их нельзя включать в inventory — нахождение такого файла → INCOMPLETE, а не PASS;
   - **fingerprint/resume данные**: `source_inventory_sha256` (состав + содержимое, по относительным путям и SHA-256), versioned fingerprints setup artifacts и Git root/HEAD/index/tracked-worktree state; Git diff digest (`git diff --raw -z --no-abbrev HEAD`) покрывает tracked files только и MUST NOT stand in для source inventory; прогресс хранит только digests + workspace-relative artifact refs (никогда содержимое файлов, credentials, raw paths, полный список путей);
   - baseline прогресса продвигается только после успешного завершения owning stage; legacy missing baselines форсируют revalidation; изменения/list invalidation → INCOMPLETE, если доказать нельзя;
 - учитывать требуемые tracked/untracked/ignored source changes; Git diff не является заменой source inventory;

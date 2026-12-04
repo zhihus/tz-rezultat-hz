@@ -23,9 +23,9 @@
 - [ ] W06. Unica Phase A, активная сессия и same-run handoff.
 - [ ] W07. find_config: association/selection и exit contract.
 - [ ] W08. Финальный read-only Phase B после workspace preparation.
-- [ ] W09. Первый unica.search и ожидание native task (backoff вариант C: retryAfterMs 1–30 с, fallback 2/4/8/16/30 с с потолком 30 с, ≤20 опросов и ≤5 мин).
+- [ ] W09. Первый unica.search и ожидание native task (backoff вариант C: retryAfterMs 1–30 с, fallback 2/4/8/16/30 с с потолком 30 с, ≤20 опросов и ≤5 мин; waitMs native task API не более 7000 мс, polling по той же сохранённой taskId).
 - [ ] W10. Control search, полная пагинация unica.check и metadata readiness.
-- [ ] W11. Progress fingerprints, source inventory и resume.
+- [ ] W11. Progress fingerprints, source inventory и resume (symlink/reparse escape за пределы workspaceRoot не допускается; отсутствие/нестабильность — INCOMPLETE).
 - [ ] W12. Stage 11 gates и протокол пользовательских сообщений.
 - [ ] W13. Step 3 samples pack: подтверждение, PII/code и persistence.
 - [ ] W14. Extraction/build handoff и блокировка неполного состояния.

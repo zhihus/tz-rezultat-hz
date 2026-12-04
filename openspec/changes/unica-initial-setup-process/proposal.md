@@ -63,7 +63,10 @@
   (вариант C: основной механизм `work.status=working` + `retryAfterMs`, следовать
   `retryAfterMs` в диапазоне 1–30 секунд; fallback 2, 4, 8, 16, 30 секунд с потолком
   30 секунд; максимум 20 опросов и 5 минут общего ожидания; интервал НЕ приписывается
-  Unica); при исчерпании — блокировка с причиной в пользу пользователя; доставка
+  Unica);
+  Native task API: `waitMs` в task-result operation не превышает 7000 мс;
+  дольше одного вызова ждать — последовательным polling по той же сохранённой `taskId`,
+  а не увеличением `waitMs`. При исчерпании — блокировка с причиной в пользу пользователя; доставка
   движка `work.status=working` + `retryAfterMs` — отдельный серверный механизм;
   `provider_absent` → передача пользователю.
   Никакого 900 с/7 с. Никакого бесконечного повтора.
@@ -208,7 +211,7 @@ Git-state fingerprints include SHA-256 of the raw tracked worktree diff
 against HEAD (`git diff --raw -z --no-abbrev HEAD`). This digest covers only
 tracked files. A separate `source_inventory_sha256` hashes every Unica-indexable
 file under the selected source sets, including untracked and Git-ignored
-source files. Only digests are stored; no source contents or full local path
+source files. Symlinks and reparse points that resolve outside the workspace root (or into excluded areas) are never admitted: they are not read, followed, or included in the inventory; their presence yields INCOMPLETE, never PASS. Only digests are stored; no source contents or full local path
 lists are persisted.
 ### Preflight compatibility guarantees
 

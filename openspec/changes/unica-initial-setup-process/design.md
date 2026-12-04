@@ -92,6 +92,8 @@ source sets; `unica.search` инициирует индексирование т
    `provider_absent` → передача пользователю. При исчерпании — блокировка с
    причиной пользователю. Фиксированные polling interval и global timeout
    (7s/7000ms/900s/2×7s) не являются контрактом Unica.
+   Native task API (текущая схема): `waitMs` в task-result operation не превышает 7000 мс — большее значение передавать нельзя;
+   ожидание за пределами одного вызова реализуется последовательным polling по той же сохранённой taskId, а не увеличением waitMs.
 
 9. **Критерии готовности:** контрольный BSL-символ, полученный из фактического `unica.view {}` + `unica.view {at}` (`corpus: text` + `role: symbol`); пустой результат ≠ готовность; `unica.check` — все страницы
    до `page.stoppedBy: complete`; `ready` vs `repositoryReady`; `ok:true` при
@@ -287,7 +289,15 @@ exit 1 при наличии warnings ИЛИ errors — ненулевой exit 
    для текущего change и `--strict <item-name>` для затронутых active changes
    (по impact-matrix.md). Полный список issues записывается с severity;
    ожидаемо только WARNING-уровень (все warnings — требования >500 символов;
-   baseline 2026-12-04: 21 WARNING, 0 ERROR, exit 1). ERROR-level находка — STOP
+   историческая запись 2026-12-04: 21 WARNING, 0 ERROR; ИЗМЕРЕНО 2026-12-04 (аудит W00): 23 WARNING, 0 ERROR, exit 1).
+   W00 ОБЯЗАН зафиксировать полный фактический список issues (с severity и именами требований),
+   а не полагаться на историческое число выше; список W00 является авторитетным baseline.
+   Разница 21 → 23: два дополнительных WARNING-а приходятся на те требования, которые
+   были добавлены или расширены после исторической записи (например, «Git fingerprint
+   does not stand in for the Unica source inventory», «Progress records do not persist
+   absolute machine paths», «Phase B result handoff» и др. — точные имена определяет W00 по
+   фактическому списку); все warnings — это требований >500 символов, никаких новых
+   ERROR-уровней. ERROR-level находка — STOP
    с отдельным решением, волную не завершают успехом.
 2. **Baseline-warnings = известное отклонение.** WARNING-level issues, зафиксированные
    W00, фиксируются как известный baseline и НЕ считаются чистой валидацией;
