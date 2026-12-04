@@ -66,6 +66,7 @@ TEST FIRST: красный тест → фикс → зелёный; зерка�
 - [x] PF-05-5 Тесты по сценариям.
 
 ## PF-06: v8project.yaml и границы work folder
+- [ ] PF-06-0 v8project.yaml — проверка Phase B (после unica.view); Phase A файл не требует; align with unica-initial-setup-process
 - [x] PF-06-1 YAML-схема: required `source-set` (непустой при требовании
   Unica), каждый элемент — dict с name+type+path; разбор относительных путей
   относительно work folder; абсолютные — только если валидны.
@@ -81,6 +82,7 @@ TEST FIRST: красный тест → фикс → зелёный; зерка�
   модель результата; не продолжаем при непреодолимом сбое критической
   проверки конфигурации.
 - [x] PF-07-3 Тесты: по каждому коду + unknown.
+- [ ] PF-07-4 exit 42 — не безусловный рестарт: минимальная реакция per preflight-restart-check; find_config — Phase B; тест на exit 42 без раннего рестарта
 
 ## PF-08: grilling — единое местоположение (Bootstrap ↔ Preflight)
 - [x] PF-08-1 Единый источник истины: `<runtime>/<ver>/grilling` (из манифеста

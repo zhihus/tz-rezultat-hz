@@ -8,3 +8,4 @@
 - [ ] Run focused tests and full regression suite in the local project runtime.
 - [ ] Run openspec validate progress-check-project-lifecycle --strict and scripts/sync_check.py after syncing the local installed skill.
 - [ ] Archive the OpenSpec change after local validation.
+- [ ] Add index-readiness non-persistence + resume-ordering requirement (check_progress first, then session+index; no repeated setup on unchanged artifacts).

@@ -82,3 +82,4 @@
 - [x] 6.2 `scripts/sync_check.py` → «чисто»; full test suite green;
   `openspec validate process-flow --strict` passes; commit
   (`<type>(<scope>): <subject>` per commit-rules.md).
+- [ ] Add index-readiness non-persistence requirement + resume-ordering tests (check_progress first, then session+index; no repeated setup on unchanged artifacts).

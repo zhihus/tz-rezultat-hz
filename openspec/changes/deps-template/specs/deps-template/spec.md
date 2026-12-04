@@ -55,3 +55,28 @@ is never committed.
 #### Scenario: экземпляр не в репозитории
 - **WHEN** разработчик делает коммит скилла
 - **THEN** в нём нет файла `deps.yaml` — только `references/deps.template.ru.yaml`
+
+### Requirement: Phased records
+The template MUST tag every record with `phase: A` or `phase: B`: Phase A is the local infrastructure record set (plugin, version, runtime, components, MCP link, active session) checked before any `unica.view` call; Phase B is the config + Git-policy record set (v8project.yaml, Git policies) checked after `unica.view`.
+
+#### Scenario: every row tagged
+- **WHEN** the template is rendered
+- **THEN** every record carries an explicit `phase: A` or `phase: B`
+
+### Requirement: Phased check
+The instance checker MUST run phase A records in Phase A and phase B records in Phase B. It MUST NOT block Phase A on a missing phase B record or on an uncreated `v8project.yaml`. A phase B record checked in Phase A (or its deferred check) MUST be reported with an explicit `deferred` status — never as PASS, FAIL or a silent skip.
+
+#### Scenario: phase B record in phase A
+- **WHEN** check_deps runs in Phase A and a record carries `phase: B`
+- **THEN** the record is reported with status `deferred` and is not a blocker
+
+#### Scenario: missing instance in phase A
+- **WHEN** the instance `<workdir>/deps.yaml` is absent in Phase A
+- **THEN** Phase A reports `[WARN]` + ДЕЙСТВИЕ, never a blocker
+
+### Requirement: Required records cannot be disabled
+Required records MUST NOT be disabled by an `enabled: false` instance entry.
+
+#### Scenario: required record disabled
+- **WHEN** an instance entry marks a required record `enabled: false`
+- **THEN** the check reports `[FAIL]` and the row is not skipped

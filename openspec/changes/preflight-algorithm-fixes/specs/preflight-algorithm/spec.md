@@ -98,18 +98,25 @@ errors from local-install damage.
 - WHEN the Unica check runs
 - THEN the status is INCOMPLETE with an explicit reason, not PASS
 
-### Requirement: v8project.yaml boundaries
+### Requirement: v8project.yaml boundaries (Phase B)
 
-The system SHALL validate v8project.yaml: required `source-set` (non-empty when
-Unica is required), per-entry dict shape, paths resolved against the work
-folder, no `..` escapes, symlink/realpath checks. Missing or malformed
-`v8project.yaml` SHALL produce FAIL (or WARN when the check is optional) with
-per-path diagnostics.
+The system SHALL validate v8project.yaml in Phase B (after the first live
+`unica.view` call): required `source-set` (non-empty when Unica is required),
+per-entry dict shape, paths resolved against the work folder, no `..` escapes,
+symlink/realpath checks. Missing or malformed `v8project.yaml` SHALL produce
+FAIL (or WARN when the check is optional) with per-path diagnostics.
+Phase A MUST NOT require v8project.yaml: a missing file is not a Phase A
+failure.
 
 #### Scenario: symlink escapes work folder
 - GIVEN a v8project path that resolves (via symlink) outside the work folder
 - WHEN the check runs
 - THEN the check reports FAIL naming the offending path
+
+#### Scenario: missing v8project.yaml in Phase A
+- GIVEN a workspace without v8project.yaml
+- WHEN Phase A preflight runs
+- THEN Phase A passes; v8project.yaml validation is deferred to Phase B
 
 ### Requirement: check_layout is consistent with CLI
 
@@ -125,7 +132,7 @@ same verdict as the standalone `check_layout.py` CLI.
 ### Requirement: find_config exit codes are explicit
 
 The system SHALL define and test every exit code of find_config.py: 0 (hit,
-current), 42 (created/updated → restart required), 1 (PyYAML missing), and any
+current), 42 (v8project.yaml created/updated), 1 (PyYAML missing), and any
 other code — treated as error with a diagnostic, never as silent success. A
 crash in find_config SHALL flow into the common verdict, not be swallowed.
 
@@ -133,6 +140,20 @@ crash in find_config SHALL flow into the common verdict, not be swallowed.
 - GIVEN find_config exits with an unexpected non-zero code
 - WHEN Preflight reads the result
 - THEN Preflight records an error with the code and the output tail
+
+### Requirement: find_config runs in Phase B and is not an unconditional restart
+
+find_config runs in Phase B (after `unica.view`); it MUST NOT run as a Phase A
+blocker, and exit 42 MUST NOT stop Preflight before Unica checks. Exit 42 is NOT
+an unconditional full restart: after a real change of v8project.yaml the agent
+performs the minimal reaction of preflight-restart-check (re-confirm the live
+session; a new MCP call/session only on an actual link failure).
+
+#### Scenario: exit 42 is not an unconditional restart
+- GIVEN find_config created/updated v8project.yaml (exit 42)
+- WHEN the agent continues
+- THEN the agent re-confirms the live session per preflight-restart-check,
+  not a full Harness restart
 
 ### Requirement: Network is independent of local readiness
 

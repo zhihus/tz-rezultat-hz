@@ -45,3 +45,14 @@
    day): run `check_progress.py` FIRST and continue from the reported
    first unfinished step. The agent never resumes from context memory —
    the state file is the only resume source.
+7. **Index readiness is live, not persistent.** `прогресс.json` records
+   on-disk artifacts only; the Unica index readiness is confirmed live by
+   the agent in each session (one live `unica.view {}` + control search)
+   and is never written to `прогресс.json` as a persistent record.
+   Persistent artifacts and RAM-index readiness are different kinds of
+   truth — the first survives restarts, the second does not.
+8. **Resume does not repeat setup.** On resume (possibly a new session)
+   the agent runs `check_progress.py` FIRST, then confirms the live
+   session + index, then continues from the reported first unfinished
+   step. Initial setup (detection, v8project.yaml, Git) is repeated only
+   when the artifacts or the session are actually lost.

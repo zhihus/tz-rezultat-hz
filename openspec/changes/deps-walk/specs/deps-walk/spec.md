@@ -25,7 +25,7 @@ runtime, rendering, tools. Only rows with `enabled: true` are checked;
 
 #### Scenario: unica row runs first
 - **WHEN** the file's first row is an unica row
-- **THEN** the unica plugin+handshake+warm-up slice runs before any other
+- **THEN** the unica plugin link + handshake slice runs before any other
   dependency check
 
 #### Scenario: disabled row skipped
@@ -38,7 +38,7 @@ Each enabled row MUST dispatch to the corresponding slice of the existing
 checks (not a new shallow verdict): grilling/tz-1c-style → per-skill check;
 tz-rezultat-hz → self-check; bootstrap → python runtime; pinned packages →
 import probe of exactly those packages; unica MCP plugin → plugin link +
-handshake + blocking index warm-up; unica runtime → existence of unica.exe;
+handshake (no warm-up, no index readiness); unica runtime → existence of unica.exe;
 v8project.yaml → existence in the work folder; word COM / libreoffice /
 powershell / wscript → their own checks.
 
@@ -56,3 +56,29 @@ A working-file row whose name is absent from the template MUST produce [FAIL].
 #### Scenario: unknown row in the working file
 - **WHEN** deps.yaml contains a name not present in the template
 - **THEN** [FAIL] is printed
+
+### Requirement: Phased records
+Each row in the working file MUST carry `phase: A` or `phase: B`. Phase A is the local infrastructure set (plugin link, handshake, runtime, components, MCP link, active session); Phase B is the config + Git-policy set (v8project.yaml, Git policies).
+
+
+#### Scenario: every row carries a phase
+- **WHEN** the working deps.yaml is generated
+- **THEN** every row carries `phase: A` or `phase: B`
+
+### Requirement: Phased check without blocking warm-up
+Phase A runs without a blocking index warm-up and must not require v8project.yaml existence. Phase B rows MUST be evaluated only after the first live `unica.view` call; in Phase A they print `[SKIP] — deferred` and never block. Phase B verifies v8project.yaml presence and correctness.
+
+#### Scenario: v8project.yaml row in Phase A
+- **WHEN** check_deps runs in Phase A
+- **THEN** the v8project.yaml row prints `[SKIP] — deferred` (not PASS, not FAIL)
+
+#### Scenario: warm-up is absent
+- **WHEN** the unica MCP plugin row runs
+- **THEN** it checks plugin link + handshake only; no index warm-up, no index readiness verdict
+
+### Requirement: Required rows cannot be disabled
+Required rows MUST NOT be disabled by an `enabled: false` instance entry.
+
+#### Scenario: required row disabled
+- **WHEN** a required row carries `enabled: false`
+- **THEN** [FAIL] is printed and the row is not skipped

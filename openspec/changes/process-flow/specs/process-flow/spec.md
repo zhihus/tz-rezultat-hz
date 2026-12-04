@@ -162,3 +162,39 @@ MUST FAIL.
 #### Scenario: all claimed-done steps have records
 - **WHEN** every claimed-done step has a matching progress record
 - **THEN** the cross-check passes
+### Requirement: Index readiness is not a progress record
+
+RAM-index readiness (Unica session + control search result) MUST NOT be
+written to `прогресс.json` as a persistent result. Persistent records
+(settings.yaml, manifest, references, etc.) describe the on-disk process
+state only; index readiness is a live-session confirmation made by the
+agent. `прогресс.json` MUST NOT claim index readiness as a done step.
+
+#### Scenario: index readiness is checked
+- **WHEN** the agent confirms the Unica index (control search on a
+  known object)
+- **THEN** no persistent progress record is written for it; the readiness
+  is reported live in the session, not persisted
+
+### Requirement: Resume in a new session confirms session and index
+
+On resume in a NEW session (possibly next day) the agent MUST run
+`check_progress.py` FIRST, then confirm the live Unica session (one live
+`unica.view {}`) and the index readiness (control search on a
+known-existing object) BEFORE continuing from the reported first
+unfinished step. If all persistent artifacts and the process state are
+unchanged since the last session, the agent MUST NOT repeat the initial
+setup (no re-detection, no re-Git, no re-creation of v8project.yaml).
+
+#### Scenario: resume with unchanged artifacts
+- **WHEN** `check_progress.py` reports the next step and the artifacts
+  are unchanged since the last session
+- **THEN** the agent confirms the live session + index (one
+  `unica.view {}` + control search) and continues without repeating
+  the initial setup
+
+#### Scenario: resume with a real session break
+- **WHEN** the live session is broken or the index is not ready after
+  confirmation
+- **THEN** the agent returns to the initial setup (or to the owning
+  phase), never continues by memory

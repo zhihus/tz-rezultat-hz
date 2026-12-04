@@ -19,17 +19,16 @@
    - bootstrap → python-runtime (фрагмент check_runtime);
    - pinned packages → import probe именно этих пяти пакетов (фрагмент
      check_runtime);
-   - unica MCP plugin → `_check_unica_plugin_link` + `_check_unica_handshake` +
-     `_check_unica_index` (блокирующий прогрев в памяти);
+   - unica MCP plugin → `_check_unica_plugin_link` + `_check_unica_handshake`
+     (БЕЗ прогрева: прогрев — первый живой unica.search в сессии, агент);
    - unica runtime → наличие unica.exe (легкая проверка, без handshake);
-   - v8project.yaml → `_check_unica_v8project`;
+   - v8project.yaml → `_check_unica_v8project` (Phase B; в Phase A — deferred);
    - word COM → check_word_com; libreoffice → check_libreoffice;
    - powershell / wscript → новые лёгкие шаги.
 
 4. **Тяжёлая логика остаётся в main для независимости** — settings,
    format_agent, samples/projects layout, gen_py repair: не входят в файл.
-   Исключение: unica handshake/warm-up — это единственная тяжёлая проверка,
-   входящая в файл (первая строка).
+   Исключение: unica handshake — тяжёлая проверка, входящая в файл (первая строка).
 
 ## Risks
 - Разбиение check_skills и check_runtime на фрагменты может задевать
