@@ -180,7 +180,7 @@ Preflight supports explicit --phase A and --phase B. --phase A runs only Phase
 A and reports Phase B rows as DEFERRED. If Phase A has no blockers it exits
 2 (PHASE_PENDING), not 0: this is a successful transition to the agent's
 unica.view/configuration/Git work, not permission to begin analysis.
---phase B MUST rerun Phase A in the current session before running Phase B.
+--phase B MUST reuse verified same-run Phase A results and revalidate only shared guards, volatile/session-bound checks and checks invalidated by changed inputs. It MUST NOT rerun all expensive Phase A checks by default.
 It exits 0 only when every applicable mandatory check in both phases has
 completed successfully; exit 1 means a blocker or invalid phase/order;
 exit 2 means Phase A passed but Phase B remains pending. No code 42 is used.
