@@ -138,17 +138,43 @@ the §6 gate, all ledger questions MUST be issued consecutively, and
 
 ### Requirement: Samples pack gate
 
-The samples pack MUST be a mandatory gate at Step 5 BEFORE the first
-template build: samples choice, doc code, PII mode (sanitize/keep —
-MUST be asked BEFORE extract_spec), and template scope (full ТЗ vs
-single element).
+The samples pack MUST be completed once at the end of production
+Step 3, after the sample set and project identity have been confirmed and
+before Step 4 runs `extract_spec`. It MUST persist the selected sample set,
+target document code, PII mode and template scope in canonical project state.
+The PII-mode and unresolved target-code prompts MUST be moved out of the
+Step 2 §2 megapack into this pack; all other §2 prompt wording/options remain
+unchanged. The document code MUST come from the canonical project manifest
+or an explicit user answer; a code parsed from a sample filename identifies
+that reference sample only and MUST NOT be adopted as the target code.
+For business-ТЗ, ask the existing PII choice (sanitize/keep). For technical-ТЗ,
+do not ask; explicitly persist the current documented default `sanitize`.
+Step 5 MUST consume saved values and MUST NOT repeat this pack.
 
-#### Scenario: first template build
-- **WHEN** the agent is about to build the template for the first time
-  (Step 5)
-- **THEN** the samples pack (samples choice, doc code, PII mode,
-  template scope) MUST have been answered, and PII mode MUST have been
-  asked BEFORE extract_spec
+#### Scenario: Step 3 samples pack completes before extraction
+- **WHEN** the confirmed sample set/project is ready to be finalized at the
+  end of production Step 3 and Step 4 is next
+- **THEN** sample selection, target code, PII mode and template scope are
+  present in project state; extraction is blocked if a mandatory value is
+  unresolved
+
+#### Scenario: business-ТЗ PII choice
+- **WHEN** the selected document type is business-ТЗ
+- **THEN** the PII question is asked once in Step 3 and its answer maps to
+  `sanitize` or `keep` before extraction
+
+#### Scenario: technical-ТЗ default
+- **WHEN** the selected document type is technical-ТЗ
+- **THEN** no PII question is asked and `sanitize` is persisted before extraction
+
+#### Scenario: sample filename contains a code
+- **WHEN** a selected sample filename contains a code-like value
+- **THEN** it may be used to identify the reference sample but is not adopted
+  as the target document code
+
+#### Scenario: Step 5 consumes saved pack
+- **WHEN** the agent reaches Step 5 after Step 3 pack completion
+- **THEN** it uses saved values and does not ask the samples pack again
 
 ### Requirement: Map pack gate
 
