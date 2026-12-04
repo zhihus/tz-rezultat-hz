@@ -235,3 +235,36 @@ readiness remain later gates.
 - **WHEN** the Unica plugin/runtime and active-session transport checks pass
 - **THEN** the common result is PASS with TRANSPORT_READY detail, not a new
   top-level result status or a workspace/index-ready claim
+
+### Requirement: find_config exit 3 is a project-selection warning
+
+The Phase B orchestrator MUST preserve the documented `find_config.py` exit
+contract: 0 = association found/current or successfully registered; 1 = missing
+PyYAML; 2 = invalid, missing or unreadable input/work-folder path; 3 = no
+unambiguous association; 4 = unexpected script failure with diagnostics.
+Exit 3 MUST be reported as WARN, not FAIL. It MUST pause project-scoped
+preparation (including `v8project.yaml` and Git mutations) until the user
+selects the project. It MUST NOT trigger an MCP restart or be interpreted as
+successful association. Exit 1, 2 or 4 and undocumented exit codes are
+FAIL/INCOMPLETE with diagnostics.
+
+#### Scenario: ambiguous association returns exit 3
+
+- **WHEN** `find_config.py` completes successfully but cannot select one
+  project and returns exit 3
+- **THEN** Preflight reports WARN and asks the user to select the project;
+  project-specific mutation and final Phase B success remain paused, with no
+  MCP restart
+
+#### Scenario: user resolves the association
+
+- **WHEN** the user explicitly selects a project after exit 3
+- **THEN** project association is recorded/verified and Phase B preparation
+  may continue in its defined order
+
+#### Scenario: script failure is not downgraded to WARN
+
+- **WHEN** `find_config.py` returns exit 1, 2, 4 or an undocumented code
+- **THEN** Preflight reports FAIL/INCOMPLETE with the exit code and diagnostic
+  output; it does not treat the result as an ambiguous-but-recoverable project
+  selection
