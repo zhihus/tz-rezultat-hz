@@ -23,6 +23,12 @@ skip counter is absent or zero, otherwise INCOMPLETE.
 - **WHEN** the harness prints `ИТОГ: SKIP (0/0)`
 - **THEN** the suite is reported INCOMPLETE
 
+#### Scenario: clean clone has no user-provided DOCX samples
+- **WHEN** a clean clone has no user-provided DOCX files, the
+  sample-dependent suite reports `ИТОГ: SKIP (0/0)` and exits 0, while all
+  other executed suites pass
+- **THEN** `run_all.py` reports the aggregate result as INCOMPLETE, not FAIL
+  and not PASS; absence of optional user samples is not itself a test failure
 #### Scenario: FAIL token
 - **WHEN** the harness prints `ИТОГ: FAIL (2/3)`
 - **THEN** the suite is reported FAIL
