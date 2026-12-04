@@ -80,7 +80,9 @@ TEST FIRST: красный тест → фикс → зелёный; зерка�
 
 - [ ] 11.1 Implement versioned SHA-256 snapshots for settings.yaml, projects.yaml,
   v8project.yaml, v8project.local.yaml, .gitignore and .gitattributes plus
-  Git root/HEAD/index-tree/tracked-status digests. Store no file contents.
+  Git root/HEAD/index-tree/tracked-diff digests AND a source-inventory digest
+  for all Unica-indexable files under selected source sets (tracked, untracked
+  and Git-ignored). Store digests only; do not store file contents or raw paths.
 - [ ] 11.2 Add tests for legacy records without fingerprints, absent optional
   local profile, changed artifact, Git index/worktree drift and baseline
   advancement only after successful gates.
@@ -88,9 +90,10 @@ TEST FIRST: красный тест → фикс → зелёный; зерка�
   source sets with readable BSL modules; do not assume the first source set
   contains BSL code.
 
-- [ ] Git fingerprint test: change the content of a tracked file that is
-  already marked modified and verify the digest changes; untracked export
-  files must not be enumerated.
+- [ ] Git/source fingerprint tests: change a tracked file that is already
+  marked modified and verify Git digest changes; add/edit/delete/rename an
+  untracked BSL file inside a selected source set and verify source inventory
+  digest changes; an untracked file outside every source set must not change it.
 ## 12. Preflight compatibility and output regression
 
 - [ ] 12.1 Inventory every existing check and map it exactly once to Phase A,
@@ -117,3 +120,15 @@ TEST FIRST: красный тест → фикс → зелёный; зерка�
   message catalogue keys and _line()/emit_user_message() retained.
 - [ ] 12.7 Run strict validation for every changed OpenSpec change and record
   the exact command/result; do not claim validation unless executed.
+
+## 13. Phase A/B handoff and version-source regression
+
+- [ ] 13.1 Test Phase A sidecar `tz-preflight-phase-a/v1`: run_id, 4-hour expiry,
+  work-root/host/deps/build fingerprints, per-row input fingerprints, canonical
+  payload SHA-256, atomic temp write and no raw paths or session-ready claim.
+- [ ] 13.2 Test Phase B sidecar use: matching run consumes only unchanged stable
+  rows; current-session rows rerun; missing/expired/corrupt/mismatched sidecar
+  exits 1 and never uses `прогресс.json` as a transfer channel.
+- [ ] 13.3 Test Unica version truth: plugin `runtime-manifest.json.pluginVersion`
+  is package version; `artifacts.*.version` is artifact version; command
+  resolves to declared artifact/target; Bootstrap manifest is not used.

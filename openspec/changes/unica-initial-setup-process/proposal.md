@@ -60,8 +60,13 @@
   `v8project.yaml` (не local.yaml и не вся выгрузка); EOL-нормализация точечная;
   пути внутри workspace, без `..`/внешних абсолютных путей/обхода через
   symlink/reparse point (realpath внутри workspace).
-- Версии и обновление плагина: без закрепления 0.13.0/0.17.0; фактически установленная
-  стабильная версия + runtime manifest; после РЕАЛЬНОГО обновления — свежая задача ZCode и однократная `unica.run {}` (словарь операций, НЕ обнаружение workspace, НЕ индексация); первый рабочий вызов — `unica.view {}`.
+- Версии и обновление плагина: без закрепления 0.13.0/0.17.0; версия пакета
+  берётся из `pluginVersion` выбранного Unica `runtime-manifest.json`, а
+  `artifacts.*.version` относится к отдельным runtime-бинарникам. Путь
+  `mcp.servers.unica.command` — указатель на объявленный артефакт, не источник
+  версии. Bootstrap `manifest.json` описывает только Python/runtime этого
+  скилла. После реального обновления — свежая задача ZCode и однократная
+  `unica.run {}`; первый workspace-вызов — `unica.view {}`.
 - Resume: `check_progress.py` первым; затем перепроверка текущей MCP-связи и session-bound Phase A checks, а также Phase A checks с изменившимися входами или истёкшей актуальностью. Неизменённые same-run результаты дорогих проверок библиотек, renderer и навыков переиспользуются; полный повтор Phase A не запускается без причины. Далее — проверка workspace через `unica.view {}` и контрольный поиск. Новая MCP-сессия НЕ наследует готовность RAM-индекса: если серверный индекс ещё тёплый, контрольный поиск подтверждает его; если индекс отсутствует или вернул `dependencyPending`/`indexing`, применяется обычный ограниченный async/task wait contract. Постоянные артефакты (settings.yaml, `v8project.yaml`, `.gitignore`/`.gitattributes`, Git-репозиторий (root, HEAD, Git index tree и tracked-worktree diff) — проверяемый стейт; временная активность (MCP-связь, RAM-индекс, контрольный поиск) — НЕ постоянный стейт; готовность индекса НЕ записывается в `прогресс.json` как постоянный результат.
 
 **BREAKING**: нет.
@@ -112,9 +117,11 @@ changes are also aligned.
   File contents and credentials are never stored in progress.
 
 Git-state fingerprints include SHA-256 of the raw tracked worktree diff
-against HEAD (`git diff --raw -z --no-abbrev HEAD`), not only status codes.
-This detects changed blob ids for staged and unstaged tracked files without
-enumerating untracked export files.
+against HEAD (`git diff --raw -z --no-abbrev HEAD`). This digest covers only
+tracked files. A separate `source_inventory_sha256` hashes every Unica-indexable
+file under the selected source sets, including untracked and Git-ignored
+source files. Only digests are stored; no source contents or full local path
+lists are persisted.
 ### Preflight compatibility guarantees
 
 This change preserves every existing Preflight check and its full-depth

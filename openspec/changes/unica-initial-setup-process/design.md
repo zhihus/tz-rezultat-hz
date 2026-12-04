@@ -101,20 +101,21 @@ source sets; `unica.search` инициирует индексирование т
 
 - Точная политика backoff (интервал/попытки) — открыта, определяется реализацией;
   локальная политика не приписывается Unica.
-- Ожидаемая структура runtime manifest и её ключ для версии — открыто (нужен
-  фактический артефакт).
+- Источник версии Unica зафиксирован: `pluginVersion` из выбранного Unica
+  `runtime-manifest.json`; версии отдельных бинарных компонентов —
+  `artifacts.*.version`. Bootstrap `manifest.json` является отдельным манифестом
+  Python/runtime этого скилла и не участвует в определении версии Unica.
 
 ## Persistent artifact fingerprinting
 
-Resume fingerprints cover settings.yaml, projects.yaml, v8project.yaml,
-v8project.local.yaml, .gitignore and .gitattributes (SHA-256 of exact bytes,
-with explicit present/absent state), plus Git root identity digest, HEAD,
-git write-tree and SHA-256 of raw tracked-worktree diff (`git diff --raw -z --no-abbrev HEAD`). The progress file stores
-digests only, never contents, credentials or raw local paths. A baseline is
-advanced only after the owning setup stage succeeds; legacy missing baselines
-force revalidation. Git-only policy changes repeat Git and unica.check stages,
-not source discovery. Source/project changes repeat dependent workspace,
-search and check stages.
+Resume fingerprints cover the persistent setup files and Git root/HEAD/index/
+tracked-worktree state, plus `source_inventory_sha256` over every file admitted
+by the selected Unica source sets, including untracked and Git-ignored files.
+The Git diff digest (`git diff --raw -z --no-abbrev HEAD`) covers tracked files
+only and MUST NOT be used alone to assert that Unica source inputs are unchanged.
+The progress file stores digests only, never source contents, credentials,
+full source path lists or raw local paths. A baseline advances only after the
+owning setup stage succeeds; legacy missing baselines force revalidation.
 ## Preflight compatibility contract (normative)
 
 The global two-phase design MUST extend the complete existing Preflight

@@ -41,9 +41,12 @@ The initial description pack (§1), the ТЗ content questions and DESCRIPTION G
 
 Persistent artifacts MUST be checked at setup and resume: `settings.yaml`,
 `projects.yaml`, `v8project.yaml`, `v8project.local.yaml`, `.gitignore`,
-`.gitattributes`, Git repository root, HEAD, Git index tree and tracked-worktree diff. Each successful owning gate for a durable on-disk artifact appends a
-versioned fingerprint snapshot containing file presence/SHA-256 and Git-state
-digests only. Session-only gates (MCP connection, handshake, RAM-index
+`.gitattributes`, Git repository root, HEAD, Git index tree and tracked-worktree
+diff, plus a source-inventory fingerprint for every file admitted to the Unica
+source sets. The source inventory MUST include tracked, untracked and Git-ignored
+files that Unica can index. Each successful owning gate for a durable on-disk
+artifact appends a versioned fingerprint snapshot containing file presence,
+SHA-256 and Git/source-inventory digests only. Session-only gates (MCP connection, handshake, RAM-index
 readiness and control search) MUST NOT write a fingerprint or readiness record.
 Raw contents, credentials and raw local paths MUST NOT be stored.
 
@@ -104,9 +107,26 @@ The fingerprint schema MUST be versioned and MUST record, for each persistent
 file, `state: present|absent` and SHA-256 of exact raw bytes when present.
 It MUST also record SHA-256 of canonical Git root identity, HEAD,
 `git write-tree` index tree, and SHA-256 of tracked-worktree diff from
-`git diff --raw -z --no-abbrev HEAD`. It MUST NOT enumerate
-untracked files, recursively walk exports or store file contents, credentials
-or raw local paths.
+`git diff --raw -z --no-abbrev HEAD`. This Git digest covers tracked changes;
+it MUST NOT be treated as the source-tree freshness fingerprint by itself.
+
+A separate `source_inventory_sha256` MUST be computed from the complete
+Unica index input inventory: every regular file under the selected source-set
+roots that the current Unica indexer would admit, whether tracked, untracked
+or Git-ignored. The deterministic inventory MUST include each file's
+normalized path relative to its source-set root, entry type, byte size and
+SHA-256 of exact contents; records are sorted before hashing. The digest
+input MUST also include source-set identities/roots, the `v8project.yaml`
+source-set declarations, applicable include/exclude rules and the indexer
+build identity. It MUST detect additions, removals, renames and content
+changes, including an untracked BSL file.
+
+Only the resulting digest is stored; raw contents, full path lists,
+credentials and raw machine-local paths MUST NOT be written to
+`прогресс.json`. The inventory MUST NOT walk unrelated exports or folders
+outside selected Unica source-set roots. If the complete inventory cannot
+be determined or hashed, source/index freshness is INCOMPLETE and a previous
+index baseline MUST NOT be reused.
 
 The file identifiers are `settings.yaml`, `projects.yaml`,
 `v8project.yaml`, `v8project.local.yaml`, `.gitignore` and
@@ -114,16 +134,15 @@ The file identifiers are `settings.yaml`, `projects.yaml`,
 state. Missing fingerprint baseline (including legacy records) means
 `unverified`, never `unchanged`.
 
-#### Scenario: legacy progress has no fingerprint
-- **WHEN** a prior progress record lacks the current fingerprint schema
-- **THEN** the owning setup stages are revalidated and a new baseline is
-  recorded only after success
+#### Scenario: an untracked BSL file is added
 
-#### Scenario: file contents change
-- **WHEN** SHA-256 of a persistent file differs from its latest successful
-  baseline
-- **THEN** check_progress reports the file as changed; it does not overwrite
-  the previous baseline before the owning gate passes
+- **WHEN** a new BSL file appears under an admitted source set and is visible to Unica, but is not staged or tracked by Git
+- **THEN** `source_inventory_sha256` changes and the previous index baseline is invalidated
+
+#### Scenario: untracked file outside source sets
+
+- **WHEN** a file is created outside all selected Unica source-set roots
+- **THEN** it does not change `source_inventory_sha256`
 
 ### Requirement: Changed artifacts invalidate dependent stages only
 

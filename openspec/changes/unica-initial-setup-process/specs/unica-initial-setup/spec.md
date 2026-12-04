@@ -383,12 +383,14 @@ same-run результаты дорогих проверок библиотек
 ### Requirement: resume — постоянные артефакты vs live- readiness
 Агент MUST разделить постоянные артефакты (`settings.yaml`, `projects.yaml`,
 `v8project.yaml`, `v8project.local.yaml`, `.gitignore`, `.gitattributes`,
-Git-репозиторий (root, HEAD, Git index tree и tracked-worktree diff) и временную живую готовность (MCP-связь,
+Git-репозиторий (root, HEAD, Git index tree и tracked-worktree diff),
+`source_inventory_sha256` для всех файлов, допускаемых Unica source sets
+(включая untracked и Git-ignored), и временную живую готовность (MCP-связь,
 RAM-индекс, результат контрольного поиска — не фиксируется в
-`прогресс.json`). Постоянные артефакты сверяются по versioned SHA-256
-fingerprints, а Git — по digest root identity, HEAD, `git write-tree` и
-tracked-worktree diff — SHA-256 от `git diff --raw -z --no-abbrev HEAD`. В `прогресс.json` не записываются содержимое файлов,
-секреты или сырые локальные пути. Изменённые артефакты → повтор соответствующих
+`прогресс.json`). Git fingerprint SHA-256 от `git diff --raw -z --no-abbrev
+HEAD` учитывает только tracked-файлы и не заменяет source inventory digest.
+В `прогресс.json` сохраняются только fingerprints; содержимое файлов,
+полный список путей, секреты и сырые локальные пути не записываются. Изменённые артефакты → повтор соответствующих
 стадий; baseline обновляется только после успешного прохождения владельца
 стадии; старый progress без fingerprints считается непроверенным.
 
@@ -446,3 +448,38 @@ blocker or invalid ordering. Exit 2 MUST NOT permit DESCRIPTION GATE or analysis
 - **WHEN** Phase B reuses valid Phase A results and all applicable Phase B
   checks pass
 - **THEN** Preflight exits 0 and analysis may proceed
+
+### Requirement: Git fingerprint does not stand in for the Unica source inventory
+
+Resume MUST compare the source-inventory digest for the exact set of files
+the current Unica indexer can admit. A Git diff digest alone MUST NOT be used
+to decide that the source set is unchanged, because it excludes untracked
+files. Any addition, deletion, rename or content change within an admitted
+source set invalidates the previous index baseline even when HEAD, Git index
+tree and tracked-worktree diff are unchanged.
+
+#### Scenario: an untracked source file changes
+
+- **WHEN** an untracked BSL file inside an admitted source set is added or edited
+- **THEN** the source-inventory digest changes and live index readiness must be reconfirmed
+
+### Requirement: Phase A result handoff is run-scoped and ephemeral
+
+When Phase A and Phase B execute in separate Preflight processes, Phase A
+MUST write the `tz-preflight-phase-a/v1` handoff defined in
+`preflight-integration` under the OS temporary directory. Phase B MUST
+receive the same `run_id` and validate its digest, context fingerprints and
+four-hour expiry. It MUST NOT use `прогресс.json` as a phase-transfer file.
+Stable checks may be reused only when their input fingerprints still match;
+current-session/MCP connectivity checks are always revalidated in Phase B.
+The handoff is deleted after a terminal Phase B result or expiry.
+
+#### Scenario: Phase B process resumes same run
+
+- **WHEN** Phase B receives a valid, unexpired handoff with matching context
+- **THEN** it reuses unchanged stable Phase A checks and revalidates volatile/session-bound rows
+
+#### Scenario: Phase B process has no valid handoff
+
+- **WHEN** the sidecar is absent, expired, corrupt or bound to another work root/build/dependency manifest
+- **THEN** Phase B exits 1 and instructs the agent to rerun Phase A; it MUST NOT infer success from `прогресс.json`

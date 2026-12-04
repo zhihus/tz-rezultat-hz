@@ -9,36 +9,51 @@ Tasks / `unica.task.*`), не фиксированными интервалам�
 
 ## ADDED Requirements
 
-### Requirement: Preflight проверяет регистрацию MCP-сервера
-Preflight MUST проверять в config.json клиента: (1)
-`plugins.enabledPlugins["unica@unica"]` истинно; (2) наличие записи
-`mcp.servers.unica`; (3) путь в `mcp.servers.unica.command` существует и
-является файлом; (4) версия в command совпадает с версией кэша плагина.
-Отсутствие любого из пунктов даёт `[FAIL]` (не `[WARN]`, не зелёный
-статус).
+### Requirement: Единственный источник версии пакета Unica
 
-#### Scenario: плагин включён, но mcp.servers.unica отсутствует
-- **WHEN** `plugins.enabledPlugins["unica@unica"]` истинно, а записи
-  `mcp.servers.unica` в config.json нет
-- **THEN** preflight печатает `[FAIL] Unica link` с предписанием
-  зарегистрировать сервер и перезапустить сессию; итог preflight — блокер
+Preflight MUST read the canonical Unica plugin-package version from
+`pluginVersion` in the selected plugin cache entry's `runtime-manifest.json`.
+The manifest schema MUST expose `schemaVersion`, `pluginVersion` and an
+`artifacts` map. Each `artifacts.<id>` record MUST expose `version` and
+`targets`; each target MUST expose `asset.sha256` and `files[]`, with every
+file entry containing `path` and `sha256`.
 
-#### Scenario: command указывает на несуществующий файл
-- **WHEN** `mcp.servers.unica.command` содержит путь к несуществующему
-  исполняемому файлу
-- **THEN** preflight печатает `[FAIL] Unica link` (бинарник рантайма
-  отсутствует/рассинхрон кэша); итог — блокер
+`pluginVersion` is the package version. `artifacts.<id>.version` is the
+version of an individual runtime artifact and MUST NOT be confused with the
+package version. The selected cache directory's version component MUST equal
+`pluginVersion`; if a package descriptor also contains a version, it MUST
+agree. Any mismatch is FAIL.
 
-#### Scenario: версия command не совпадает с кэшем
-- **WHEN** версия в пути `mcp.servers.unica.command` отличается от версии
-  кэша плагина
-- **THEN** preflight печатает `[FAIL] Unica link` «обновление не применено
-  — перезапусти ZCode»; итог — блокер
+`plugins.enabledPlugins["unica@unica"]` proves enabled state only. The
+`mcp.servers.unica.command` plus arguments is an execution pointer, NOT a
+version authority. Its resolved launcher/binary MUST be bound to a declared
+artifact for the current platform; for a direct binary command, the resolved
+file MUST match the declared artifact file path and SHA-256. If the command
+path embeds a version, compare it to that artifact's `version`, not to
+`pluginVersion` unless those identities are explicitly the same in the
+manifest. The version string MUST NOT be guessed by searching arbitrary
+`command` fields.
 
-#### Scenario: регистрация валидна
-- **WHEN** плагин включён, `mcp.servers.unica` присутствует, command —
-  существующий файл, версия совпадает с кэшем
-- **THEN** `[OK] Unica link`
+Preflight MUST resolve the active plugin cache entry from the enabled plugin
+registration and the declared command/manifest relationship. It MUST NOT
+select the highest-semver directory merely because it sorts last when
+multiple cache versions exist. If the active entry is ambiguous, or the
+command cannot be bound to a declared artifact, report FAIL/INCOMPLETE.
+
+#### Scenario: package and cache metadata agree
+
+- **WHEN** `runtime-manifest.json.pluginVersion`, the selected cache directory and any package descriptor version agree
+- **THEN** `pluginVersion` is the effective installed package version
+
+#### Scenario: command resolves to a declared runtime artifact
+
+- **WHEN** the configured command resolves to a declared artifact/target file and its SHA-256 matches
+- **THEN** the command is accepted without using its path as the package-version source
+
+#### Scenario: command or manifest contradicts package version
+
+- **WHEN** the active cache directory, `pluginVersion`, package descriptor, artifact target or command file disagrees with the manifest
+- **THEN** Preflight reports a version/target integrity failure and MUST NOT choose another cache directory by maximum version
 
 ### Requirement: Preflight проверяет подключение к активной сессии
 Preflight MUST проверять подключение MCP-сервера unica к АКТИВНОЙ сессии

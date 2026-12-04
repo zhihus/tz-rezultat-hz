@@ -191,36 +191,6 @@ record only durable on-disk step state and fingerprints.
 - **THEN** it reruns session-bound checks but keeps other stable rows
   reusable when their input fingerprints still match
 
-### Requirement: Shared safety gates precede expensive checks
-
-Argument and local manifest validation MAY run first. The Preflight MUST
-then run `check_write` before any external/network/child-process/COM/renderer
-or MCP probe that depends on the work folder. A failed write guard MUST
-prevent those probes from starting. It MUST NOT prevent independent local
-checks that are safe and do not need the work folder.
-
-#### Scenario: missing work folder
-
-- **WHEN** the work folder is absent or not writable
-- **THEN** the write failure is reported and no dependent external probes
-  are launched
-
-### Requirement: Phase dispatch preserves semantics and status accounting
-
-Phase membership controls only when a check executes; it MUST NOT change
-its implementation, requiredness, platform semantics, severity, remediation
-or output key. All results MUST feed the existing shared result registry,
-formatter, user-message catalog and one final report. A future-phase row is
-`DEFERRED`, not `SKIP`, `PASS` or completed. A required applicable FAIL or
-INCOMPLETE blocks; optional failures remain WARN; platform mismatch is
-`NOT_APPLICABLE` even for a required enabled row; required disabled is FAIL.
-
-#### Scenario: Phase B row in Phase A
-
-- **WHEN** Phase A encounters an enabled required Phase B dependency
-- **THEN** it prints `DEFERRED`, does not dispatch it, and reports that the
-  overall process is pending
-
 ### Requirement: Unica remains a normal dependency within the global flow
 
 Unica-specific setup may impose additional workspace sequencing after Phase A:
