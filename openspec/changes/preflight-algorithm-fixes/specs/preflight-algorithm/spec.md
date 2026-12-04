@@ -18,7 +18,7 @@ NOT block the run. SKIP and NOT_APPLICABLE SHALL NOT block the run.
 #### Scenario: only optional WARN
 - GIVEN one or more optional checks report WARN
 - WHEN the report is printed
-- THEN the exit code is zero and the report lists the optional warnings
+- THEN, when both phases have completed, the exit code is zero and the report lists the optional warnings; if Phase B is still pending, the exit code is 2
 
 #### Scenario: exceptions do not escape silently
 - GIVEN any check raises an exception
