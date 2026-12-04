@@ -45,8 +45,8 @@ the other Phase B checks.
 
 - **WHEN** local plugin/runtime checks, MCP initialize and active-session
   transport evidence pass before the first `unica.view {}`
-- **THEN** the Unica Phase A row is TRANSPORT_READY; it does not claim workspace
-  or index readiness
+- **THEN** the Unica Phase A row has shared verdict PASS with detail
+  `TRANSPORT_READY`; it does not claim workspace or index readiness
 
 #### Scenario: all Phase B project checks run
 
