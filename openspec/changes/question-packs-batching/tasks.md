@@ -45,3 +45,12 @@
 - [x] 4.1 Зеркала (scripts → конвейер/ и ~/.agents/skills/tz-rezultat-hz/
   полное дерево), sync_check «чисто», полный suite,
   openspec validate question-packs-batching --strict, коммит.
+## 3. Follow-up: Step 3 ownership reconciliation
+
+- [ ] 3.1 Move samples pack from Step5 to the end of production Step3,
+  after sample/project confirmation and before Step4 extract.
+- [ ] 3.2 Relocate only the PII-mode and unresolved target-code questions
+  from §2 to Step3; preserve every other fixed prompt and option verbatim.
+- [ ] 3.3 Business-ТЗ asks PII once; technical-ТЗ records `sanitize` with
+  no PII question. Persist target code/PII/scope/sample choice before extract.
+- [ ] 3.4 Add contract coverage for Step3-only ownership and no Step5 repeat.
