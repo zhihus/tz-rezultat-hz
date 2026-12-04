@@ -45,16 +45,16 @@ Rationale: the rule is about the agent's reasoning, not about a file on
 disk. The only enforceable artifact is the SKILL.md wording that the
 model reads in full.
 
-### D4: Megapack composition is enforced at the call site, not in the verbatim pack text
-The ПДн business-only rule (requirement 4) is enforced by the
-**call-site wording** (SKILL.md Step 2 п.3) + a **contract test**, NOT
-by editing the verbatim pack text in `references/question-packs.ru.md`.
-
-Rationale: the verbatim pack text already says the ПДн question is NOT
-asked for tech-ТЗ. Editing it would touch the immutable verbatim source
-and risk drift. The call-site wording (the model reads SKILL.md in
-full) + a contract test is sufficient and keeps the verbatim text
-untouched.
+### D4: Only the two relocated prompts leave the verbatim megapack
+The Step 2 §2 question pack remains the authoritative source for its
+wording and options, but it no longer owns the PII-mode or unresolved
+new-TZ code prompts. Those two prompts are relocated into the production
+Step 3 samples pack, after sample/project confirmation and before Step 4
+extraction. No other prompt wording, order or options may change.
+The business-ТЗ PII choice maps to sanitize/keep; technical-ТЗ skips the
+question and explicitly records the default `sanitize`. A document code
+from a sample filename is a reference-sample identifier only, never the
+target document code.
 
 ### D5: Answer-consistency questions are a narrow exception, not a fourth pack
 
@@ -67,7 +67,7 @@ routine discovery or arbitrary interleaving. Self-Grill remains its separate dia
 
 ## Non-goals
 - No new gate script (D1).
-- No edit to `references/question-packs.ru.md` verbatim text (D4).
+- Edit `references/question-packs.ru.md` only to relocate the PII and unresolved target-code prompts from §2 to the Step3 samples pack; preserve all other wording/options verbatim (D4).
 - No change to process-flow gate semantics (referenced, not duplicated).
 - No blocking FAIL for the depth check (D2).
 
