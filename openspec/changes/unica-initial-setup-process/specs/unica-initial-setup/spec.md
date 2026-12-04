@@ -270,20 +270,60 @@ readinessState), `checks[]` и `diagnostics[]` по всем страницам
 - **THEN** это нарушение; агент останавливается
 
 ### Requirement: Phase A/B preflight
-Preflight MUST быть двухфазным. Phase A — локальная инфраструктура (плагин,
-версия/runtime, компоненты, MCP-связь, активная сессия), без `v8project.yaml` и
-без Git-проверок. Phase B — проверка созданного `v8project.yaml` и Git-политик
-после `unica.view`. Отложенная Phase B — явный статус `[DEFERRED]`, исполняется
-на своей фазе; обязательные проверки не маскируются `enabled: false`/SKIP/
-фиктивный PASS. Не-Unica проверки не меняются по смыслу.
 
-#### Scenario: Phase A без v8project.yaml
-- **WHEN** `v8project.yaml` ещё не создан
-- **THEN** Phase A зелёный; запись v8project.yaml отложена с явным статусом и исполняется в Phase B
+Preflight MUST be two-phase for the complete dependency inventory, not only
+for Unica. The global contract and complete Phase A/Phase B dependency groups
+are defined by `preflight-integration` and `deps-walk`.
 
-#### Scenario: Phase B не пройдена
-- **WHEN** `v8project.yaml` отсутствует/невалиден в Phase B
-- **THEN** Phase B блокирует переход к анализу
+Phase A runs every applicable host-level check across Harness, Python/bootstrap
+and pinned packages, settings, format-agent, grilling, tz-1c-style and other
+installed skills, Word COM/LibreOffice renderer checks, PowerShell, WScript,
+and the Unica plugin/runtime/handshake/active-session slice. Phase A MUST NOT
+require project association, user samples, `v8project.yaml`, Git readiness or
+the project index. The shared `check_write` guard precedes every external or
+expensive probe that depends on the work folder.
+
+Phase B runs all project-scoped checks after workspace discovery and project
+selection: project association, projects manifest, project/sample layout,
+`v8project.yaml` and source-set validation, Git root/policies/repository
+readiness, and all other dependencies whose checks require project artifacts.
+`unica.view {}` is the Unica workspace-discovery handoff; it MUST NOT replace
+or bypass other Phase B checks. Phase B reuses valid Phase A results from the
+same orchestration and revalidates only shared guards, volatile/session-bound
+checks or checks invalidated by changed inputs. A separate Phase B invocation
+MUST verify same-run Phase A identity and current-session guards.
+
+Phase B dependencies encountered during Phase A are `[DEFERRED]`, not PASS or
+SKIP. Required applicable failures block; optional failures remain WARN;
+platform mismatch is `NOT_APPLICABLE` even when the dependency is required
+and enabled; required plus disabled is FAIL. Exit 0 is allowed only after
+all mandatory applicable checks in both phases pass; Phase A with no blocker
+but pending Phase B exits 2; blockers or invalid ordering exit 1.
+
+#### Scenario: Phase A before project discovery
+
+- **WHEN** the project/workspace has not yet been discovered
+- **THEN** host-level checks run in full and all project-scoped dependencies
+  report `[DEFERRED]` without being treated as passed
+
+#### Scenario: non-Unica Phase A failure
+
+- **WHEN** Unica passes but a required Python package, installed skill,
+  renderer, application or OS-tool check fails
+- **THEN** Phase A remains blocked and reports that independent failure
+
+#### Scenario: all Phase B checks are executed
+
+- **WHEN** workspace discovery and project selection complete
+- **THEN** all enabled applicable project-scoped checks run; Unica setup does
+  not short-circuit project, sample, layout or Git checks
+
+#### Scenario: Phase B reuses same-run Phase A results
+
+- **WHEN** Phase B starts in the same orchestration and Phase A inputs are
+  unchanged
+- **THEN** expensive stable Phase A probes are not rerun; only volatile,
+  session-bound or input-invalidated checks are revalidated
 
 ### Requirement: Phase-aware deps check
 Манифест зависимостей (`references/deps.yaml`, `references/deps.template.ru.yaml`,

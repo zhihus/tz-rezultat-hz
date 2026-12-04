@@ -75,11 +75,11 @@ Live session readiness MUST NOT be written to прогресс.json or persisted
 
 ### Requirement: Resume follows the ordered check set
 
-On resume (possibly a NEW session), the agent MUST follow the order: (1) run check_progress.py FIRST; (2) repeat Phase A preflight; (3) verify the current workspace via `unica.view {}` (workspaceRoot, source sets, expected v8project.yaml vs actual); (4) run the control search (on a known-existing object). Only then does it continue from the reported first unfinished step.
+On resume (possibly a NEW session), the agent MUST follow the order: (1) run check_progress.py FIRST; (2) revalidate current-session Phase A connection checks and any Phase A checks with changed inputs or expired validity; reuse unchanged same-run durable Phase A results instead of rerunning all expensive package/library/renderer/skill probes; (3) verify the current workspace via `unica.view {}` (workspaceRoot, source sets, expected v8project.yaml vs actual); (4) run the control search (on a known-existing object). Only then does it continue from the reported first unfinished step.
 
 #### Scenario: resume with unchanged artifacts
 - **WHEN** the persistent artifacts are unchanged and the next step is reported
-- **THEN** the agent follows the resume order (check_progress → Phase A → unica.view → control search) and continues without repeating discovery/config-generation/Git prep
+- **THEN** the agent follows the resume order (check_progress → current-session and invalidated Phase A checks → unica.view → control search), reuses unchanged same-run durable Phase A results and continues without repeating discovery/config-generation/Git prep
 
 ### Requirement: Resume repeats only changed setup stages
 If any persistent artifact changed since the last session, the agent MUST repeat only the corresponding setup stages, then re-confirm workspace + index. If all persistent artifacts are unchanged, no discovery/config-generation/Git prep is repeated. A broken live session or unready index returns the agent to the initial setup (or the owning phase), never continues by memory.
