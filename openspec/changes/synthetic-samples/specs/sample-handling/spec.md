@@ -12,7 +12,9 @@ failures MUST still be reported.
 #### Scenario: no samples are present
 
 - **WHEN** the samples folder contains no DOCX
-- **THEN** the test prints SKIP and exits 0 (no failure)
+- **THEN** the test prints SKIP and exits 0 (no failure); under the aggregate
+  verdict contract, a clean clone with this optional suite skipped is expected
+  to produce overall INCOMPLETE rather than PASS or FAIL
 
 #### Scenario: samples are present
 
