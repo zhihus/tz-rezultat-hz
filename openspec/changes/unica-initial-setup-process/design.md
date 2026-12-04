@@ -111,7 +111,7 @@
 Resume fingerprints cover settings.yaml, projects.yaml, v8project.yaml,
 v8project.local.yaml, .gitignore and .gitattributes (SHA-256 of exact bytes,
 with explicit present/absent state), plus Git root identity digest, HEAD,
-git write-tree and tracked-worktree-status digest. The progress file stores
+git write-tree and SHA-256 of raw tracked-worktree diff (`git diff --raw -z --no-abbrev HEAD`). The progress file stores
 digests only, never contents, credentials or raw local paths. A baseline is
 advanced only after the owning setup stage succeeds; legacy missing baselines
 force revalidation. Git-only policy changes repeat Git and unica.check stages,

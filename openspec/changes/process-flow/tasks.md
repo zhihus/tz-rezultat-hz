@@ -89,7 +89,7 @@
 - [ ] 7.1 Define a versioned fingerprint object in `прогресс.json`:
   file presence + SHA-256 for settings.yaml, projects.yaml, v8project.yaml,
   v8project.local.yaml, .gitignore and .gitattributes; Git root identity digest,
-  HEAD, `git write-tree`, tracked-worktree-status digest.
+  HEAD, `git write-tree`, SHA-256 of raw tracked-worktree diff.
 - [ ] 7.2 Test present/absent optional local file, changed bytes, missing legacy
   baseline, Git root/HEAD/index/status change, unmerged index, failed gate not
   advancing baseline, and no raw contents/credentials persisted.

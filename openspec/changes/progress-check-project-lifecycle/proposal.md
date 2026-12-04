@@ -21,3 +21,8 @@ No new preflight checks, no Unica implementation changes, no rendering or depend
   records: SHA-256 of persistent setup file bytes and compact Git-state digests.
   No contents or credentials are stored. Legacy records without fingerprints
   trigger revalidation rather than an assumption of unchanged state.
+
+The Git worktree fingerprint MUST hash the raw tracked diff against HEAD
+(`git diff --raw -z --no-abbrev HEAD`), not only status letters. This detects
+content changes to already-modified tracked files while omitting untracked
+exports.

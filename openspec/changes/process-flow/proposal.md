@@ -114,6 +114,6 @@ and three question packs formalized as mandatory gates.
 
 - **Artifact-change detection:** successful gates append SHA-256 fingerprints
   for persistent setup files and compact Git-state digests (repository-root
-  identity digest, HEAD, index tree and tracked-worktree-status digest).
+  identity digest, HEAD, index tree and SHA-256 of raw tracked-worktree diff).
   `check_progress.py` detects changed/unverified artifacts without storing file
   contents or credentials; only dependent setup stages are invalidated.

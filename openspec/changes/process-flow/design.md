@@ -48,9 +48,13 @@
 7. **Persistent artifacts vs live session readiness.** Persistent artifacts
    — settings.yaml, projects.yaml, v8project.yaml, v8project.local.yaml,
    .gitignore, .gitattributes, Git root, HEAD, index tree and tracked-worktree
-   status — are checked at setup/resume using versioned fingerprints. File
-   contents are represented only by SHA-256. Live session readiness (MCP,
-   RAM index, control-search result) is NEVER written to `прогресс.json`.
+   diff — are checked at setup/resume using versioned fingerprints. File
+   contents are represented only by SHA-256. The tracked-worktree diff
+   fingerprint is SHA-256 of `git diff --raw -z --no-abbrev HEAD`, which
+   captures changed tracked blob ids and does not enumerate untracked exports.
+   Live session readiness (MCP connection, RAM index, control-search result)
+   is NEVER written to `прогресс.json`.
+
 8. **Resume does not repeat setup.** On resume: `check_progress.py` FIRST;
    repeat Phase A; verify current workspace via `unica.view {}`; then control
    search. Changed fingerprints invalidate only dependent stages. Legacy
@@ -68,6 +72,6 @@
 10. **Fingerprint snapshots are append-only gate outputs.** Successful
     gates record file presence/SHA-256 for settings.yaml, projects.yaml,
     v8project.yaml, v8project.local.yaml, .gitignore and .gitattributes, plus
-    Git root identity digest, HEAD, write-tree and tracked-worktree-status
+    Git root identity digest, HEAD, write-tree and tracked-worktree-diff
     digest. No contents, credentials or raw local paths are stored. Missing
     legacy baselines are unverified; failed gates never advance a baseline.

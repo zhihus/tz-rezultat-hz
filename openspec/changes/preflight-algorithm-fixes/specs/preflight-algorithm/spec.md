@@ -263,7 +263,7 @@ they do not alter the process exit-code namespace.
 ### Requirement: Generated deps file is available before Phase A
 
 The generated `references/deps.yaml` is required to dispatch both phases.
-If absent, Preflight MAY regenerate it atomically from a valid template before
+If absent, Preflight MUST regenerate it atomically from a valid template before
 Phase A and MUST validate the result. If the template is invalid, generation
 fails or an existing generated file drifts, Preflight MUST block both phases.
 It MUST NOT begin Phase A with an absent/unvalidated dispatcher.

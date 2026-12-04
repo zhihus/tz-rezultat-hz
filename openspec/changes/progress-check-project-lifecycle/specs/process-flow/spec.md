@@ -41,8 +41,7 @@ The initial description pack (§1), the ТЗ content questions and DESCRIPTION G
 
 Persistent artifacts MUST be checked at setup and resume: `settings.yaml`,
 `projects.yaml`, `v8project.yaml`, `v8project.local.yaml`, `.gitignore`,
-`.gitattributes`, Git repository root, HEAD, index tree and tracked-worktree
-status. Each successful owning gate appends a versioned fingerprint snapshot
+`.gitattributes`, Git repository root, HEAD, index tree and tracked-worktree diff. Each successful owning gate appends a versioned fingerprint snapshot
 containing file presence/SHA-256 and Git-state digests only; raw contents,
 credentials and raw local paths MUST NOT be stored.
 
@@ -87,8 +86,8 @@ If any persistent artifact changed since the last session, the agent MUST repeat
 The fingerprint schema MUST be versioned and MUST record, for each persistent
 file, `state: present|absent` and SHA-256 of exact raw bytes when present.
 It MUST also record SHA-256 of canonical Git root identity, HEAD,
-`git write-tree` index tree, and SHA-256 of tracked-worktree status from
-`git status --porcelain=v1 -z --untracked-files=no`. It MUST NOT enumerate
+`git write-tree` index tree, and SHA-256 of tracked-worktree diff from
+`git diff --raw -z --no-abbrev HEAD`. It MUST NOT enumerate
 untracked files, recursively walk exports or store file contents, credentials
 or raw local paths.
 
@@ -117,7 +116,7 @@ changes invalidate project selection and trigger full discovery only when the
 selected project/workspace changes; v8project.yaml or v8project.local.yaml
 changes invalidate profile/workspace verification and affected Git/search/check
 stages; .gitignore/.gitattributes changes invalidate Git policy and
-`unica.check`; Git HEAD/index/tracked-status changes invalidate Git readiness
+`unica.check`; Git HEAD/index/tracked-worktree-diff changes invalidate Git readiness
 and live workspace/index confirmation.
 
 #### Scenario: Git policy-only change

@@ -17,7 +17,9 @@ only by the owning successful script gate. The snapshot hashes exact file bytes
 for settings.yaml, projects.yaml, v8project.yaml, v8project.local.yaml,
 .gitignore and .gitattributes; records explicit present/absent states; and
 captures a digest of canonical Git root identity, HEAD, git write-tree and
-tracked-worktree status. It stores no file contents, credentials or raw local
+tracked-worktree diff. The diff is SHA-256 of
+`git diff --raw -z --no-abbrev HEAD`, which captures tracked blob changes and
+omits untracked export files. It stores no file contents, credentials or raw local
 paths and does not enumerate untracked exports. Missing legacy fingerprints
 are unverified. A new baseline replaces the effective baseline only after the
 owning stage passes. check_progress maps changed artifacts to their owning

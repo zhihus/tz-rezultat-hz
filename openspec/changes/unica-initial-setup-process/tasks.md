@@ -87,3 +87,7 @@ TEST FIRST: красный тест → фикс → зелёный; зерка�
 - [ ] 11.3 Control-symbol regression: select actual CONFIGURATION/EXTENSION
   source sets with readable BSL modules; do not assume the first source set
   contains BSL code.
+
+- [ ] Git fingerprint test: change the content of a tracked file that is
+  already marked modified and verify the digest changes; untracked export
+  files must not be enumerated.

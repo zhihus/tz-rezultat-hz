@@ -185,7 +185,7 @@ Persistent artifacts MUST be checked at setup and resume and MUST determine
 whether the corresponding setup stages must be repeated:
 `settings.yaml`, `projects.yaml`, `v8project.yaml`, `v8project.local.yaml`,
 `.gitignore`, `.gitattributes`, Git repository root, HEAD, index tree and
-tracked-worktree status. File contents are represented only by SHA-256
+tracked-worktree diff. File contents are represented only by SHA-256
 digests; raw contents and credentials MUST NOT be copied into `прогресс.json`.
 
 #### Scenario: resume checks persistent artifacts
@@ -247,7 +247,7 @@ snapshot MUST contain SHA-256 of the exact bytes of `settings.yaml`,
 and `.gitattributes`; explicit `present` or `absent` state for each file;
 and Git state: SHA-256 of canonical repository-root path, `HEAD` commit,
 `git write-tree` result for the index and SHA-256 of
-`git status --porcelain=v1 -z --untracked-files=no`.
+`git diff --raw -z --no-abbrev HEAD`.
 
 The snapshot MUST include a schema version. File hashes use raw bytes without
 newline normalization. An unmerged or unreadable index is invalid, not
@@ -282,12 +282,14 @@ A changed fingerprint MUST invalidate only dependent setup stages:
 - `v8project.yaml` or `v8project.local.yaml`: profile/workspace verification
   through `unica.view {}`, then affected Git, control-search and `unica.check`;
 - `.gitignore` / `.gitattributes`: Git policy and `unica.check`;
-- Git root, HEAD, index-tree or tracked-worktree-status digest: Git readiness
+- Git root, HEAD, index-tree or tracked-worktree-diff digest: Git readiness
   and live workspace/index confirmation.
 
-The tracked-worktree status digest MUST exclude untracked-file enumeration so
-fingerprinting does not walk a large export tree; the six explicit files above
-are hashed individually.
+The tracked-worktree diff digest MUST be SHA-256 of
+`git diff --raw -z --no-abbrev HEAD`. This captures changed blob ids for
+staged and unstaged tracked files; normal Git diff omits untracked export files,
+so fingerprinting does not walk a large export tree. The six explicit setup
+files above are also hashed individually.
 
 #### Scenario: Git policy-only change
 - **WHEN** only `.gitignore` or `.gitattributes` changed

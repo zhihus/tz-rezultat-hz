@@ -17,3 +17,7 @@
   Git HEAD/index/tracked-status changes, unmerged index and privacy (no raw
   configuration contents or credentials).
 - [ ] Verify dependency mapping so only owning/dependent setup stages rerun.
+
+- [ ] Ensure the Git worktree digest hashes tracked blob changes from
+  `git diff --raw -z --no-abbrev HEAD`, not only porcelain status codes; verify
+  that untracked export files are not enumerated.

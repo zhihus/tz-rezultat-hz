@@ -113,3 +113,8 @@
   and a compact Git-state fingerprint. Legacy progress without a baseline is
   unverified; the baseline advances only after its owning stage succeeds.
   File contents and credentials are never stored in progress.
+
+Git-state fingerprints include SHA-256 of the raw tracked worktree diff
+against HEAD (`git diff --raw -z --no-abbrev HEAD`), not only status codes.
+This detects changed blob ids for staged and unstaged tracked files without
+enumerating untracked export files.
