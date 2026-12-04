@@ -18,8 +18,8 @@ absence-claim depth check to the existing question gate.
   - PACKS RULE — questions to the user are issued ONLY in packs at
     three fixed points BEFORE any creation: (1) content pack before
     the §6 gate — ledger questions consecutively, «вопросов больше
-    нет» precedes «Могу ли я начинать?»; (2) samples pack at Step 5
-    before the first template build; (3) map pack — all questions
+    нет» precedes «Могу ли я начинать?»; (2) samples pack once at the end of production Step 3 after sample/project
+    confirmation and before Step 4 extraction; (3) map pack — all questions
     from all check_map violations in one batch, then one re-run.
     One-at-a-time interleaving with other work is FORBIDDEN.
     Self-Grill rounds (§2 п.0) are EXEMPT from fixed-pack timing, but each tool
