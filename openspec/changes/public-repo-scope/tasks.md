@@ -30,11 +30,12 @@
 
 ## 2. Ignore and attribute rules
 
-- [x] 2.1 `.gitignore`: add `/openspec/`, `/archive/`, `/dev-runs/`,
-  `/tests/results/`, `/презентации/`, `~$*`, `*.pptx`. Do NOT ignore
-  `references/` (synthetic samples land there in change
-  `synthetic-samples`); anchor the patterns to the repo root so the
-  skill's own `references/` folder is unaffected.
+- [ ] 2.1 `.gitignore`: exclude `/archive/`, `/dev-runs/`, `/tests/results/`,
+  `/презентации/`, `~$*`, `*.pptx` and local/generated runtime paths. MUST NOT
+  add `/openspec/`, `/references/`, `/examples/` or `/конвейер/` to the ignore
+  list: `openspec/` is retained in the development source repository; the
+  separate curated export allowlist excludes it. Keep patterns root-anchored
+  so a skill's own `references/` folder is unaffected.
 - [x] 2.2 New `.gitattributes`: `* text=auto`, `*.sh`/`*.py`/`*.bat`
   LF, `*.docx`/`*.pptx` binary.
 - [x] 2.3 `sync_check.py`: extend `IGNORE` so the setup-generated
@@ -43,9 +44,10 @@
 
 ## 3. Identity rename
 
-- [x] 3.1 `AGENTS.md`: rename `dev-репозиторий` → `tz-rezultat-hz`;
-  drop `archive/`, `temp/`, `dev-runs/`, `openspec/`, the two-install
-  rule, and the customer-specific file-name pattern.
+- [ ] 3.1 `AGENTS.md`: rename `dev-репозиторий` → `tz-rezultat-hz`;
+  remove private/local paths (`archive/`, `temp/`, `dev-runs/`), the two-install
+  rule and customer-specific file-name pattern. Public references to the
+  normative source directory `openspec/` are allowed.
 - [x] 3.2 `llms.txt`: same rename; fix the "(fictional data)" claim;
   drop non-published directories.
 - [x] 3.3 `README.md`: same rename; update paths; keep quick start
@@ -67,7 +69,8 @@
 
 ## Note
 
-`openspec/` stays tracked in this change and is untracked at the very
-end (it is gitignored now, so it never enters a publication commit);
-the OpenSpec artifacts for the publication work are therefore
-local-only by the owner's scope decision ("product only").
+`openspec/` remains tracked in the development source repository and is
+never added to its `.gitignore`. It is excluded only from the separate curated
+public export by the export allowlist and export-history rules. OpenSpec
+artifacts remain public, reviewable normative project material; they are not
+customer data or local-only runtime artifacts.

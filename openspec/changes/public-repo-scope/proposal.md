@@ -57,8 +57,9 @@ export-only rules remain governed by the base `public-distribution` spec.
   for `*.docx`/`*.pptx`.
 - **Identity rename**: project references `dev-репозиторий` →
   `tz-rezultat-hz` in `AGENTS.md`, `llms.txt`, `README.md`; drop
-  mentions of `archive/`, `temp/`, `dev-runs/`, `openspec/`, the two
-  installs, and the customer-specific file-name pattern.
+  mentions of private/local paths `archive/`, `temp/`, `dev-runs/`, the two
+  installs, and the customer-specific file-name pattern. Public references
+  to the normative source directory `openspec/` are permitted.
 - **`docs/` pruned** to product documentation only; project-specific
   sample studies are moved out.
 - **`sync_check.py` ignores the setup-generated runtime** so a clone

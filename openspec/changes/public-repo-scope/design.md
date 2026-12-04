@@ -18,13 +18,15 @@ index entry. For files whose content must leave the repository entirely
 (the customer DOCX), the working-tree copy is additionally moved to
 `приватная папка с материалами` before untracking.
 
-### D2. `openspec/` is untracked last
+### D2. Source repository retains `openspec/`; curated export excludes it
 
-`openspec/` is in the publication-exclusion list, but the OpenSpec
-artifacts of changes 1–5 must stay auditable while they are being
-implemented. Therefore `openspec/` is untracked in the final phase
-(`purge-git-history`), not here. The end state is identical: the
-published history contains no `openspec/`.
+`openspec/` is excluded from the curated public export, but remains tracked
+in the development source repository as the normative requirements and change
+history. The source repository MUST keep it available for review and future
+work; its `.gitignore` MUST NOT exclude `/openspec/`. The separate export
+allowlist and export-history purge MUST omit `openspec/` from every published
+export ref. The export restriction MUST NOT be implemented by untracking the
+source specifications.
 
 ### D3. Runtime is setup-generated
 
