@@ -326,3 +326,38 @@ tracked-worktree diff — SHA-256 от `git diff --raw -z --no-abbrev HEAD`. В 
 #### Scenario: артефакты изменились
 - **WHEN** один или несколько постоянных артефактов изменились с момента последней сессии
 - **THEN** агент повторяет только соответствующие стадии настройки (обнаружение/генерация конфигурации/Git-подготовка для изменённого артефакта), затем перепроверяет workspace и индекс
+
+### Requirement: Preflight phases preserve all existing checks
+
+The two-phase Preflight MUST preserve every existing check and its semantic
+depth. Only phase ownership and invocation order may change. Phase A retains
+Harness, work-folder write access, runtime and pinned packages, renderer
+aggregate, settings, format-agent, projects/samples/skills/layout, and Unica
+plugin/runtime/cache/handshake/active-session checks. Phase B retains project
+association, v8project validation, Git policy/readiness and repository checks.
+Phase B MUST rerun Phase A in the current session before its own checks.
+Existing result registration, _line(), emit_user_message(), message catalogue,
+child-output forwarding and final-report behavior MUST remain intact.
+
+#### Scenario: existing non-Unica check remains mandatory
+- **WHEN** the two-phase dispatcher is used
+- **THEN** every existing mandatory non-Unica check still executes at its
+  original semantic depth in its assigned phase
+
+### Requirement: Phase-scoped invocation is not overall readiness
+
+Phase A MUST report later-phase checks as DEFERRED and return exit 2 when
+Phase A itself has no blocker. Phase B MUST rerun Phase A in the current
+session, then execute all Phase B checks. Exit 0 is allowed only after all
+applicable mandatory checks in both phases pass; exit 1 means blocker or
+invalid ordering. Exit 2 MUST NOT permit DESCRIPTION GATE or analysis.
+
+#### Scenario: Phase A passes
+- **WHEN** all Phase A checks pass but workspace configuration and Git are
+  not yet prepared
+- **THEN** Preflight reports Phase B as DEFERRED, exits 2 and permits only
+  unica.view/configuration/Git setup
+
+#### Scenario: Phase B completes
+- **WHEN** Phase B reruns and passes Phase A and all applicable Phase B checks
+- **THEN** Preflight exits 0 and analysis may proceed

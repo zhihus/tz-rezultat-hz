@@ -41,7 +41,7 @@ requiredness, platforms, enabled flags and order exactly.
 ### Requirement: Runtime check results are not declarations
 
 The dispatched check implementation MUST produce its runtime status
-(PASS/WARN/FAIL/INCOMPLETE/NOT_APPLICABLE/SKIP), reason, remediation and
+(PASS/WARN/FAIL/INCOMPLETE/NOT_APPLICABLE/SKIP/DEFERRED), reason, remediation and
 observed paths. The manifest MUST NOT hard-code these runtime results.
 Requiredness determines whether an unsuccessful result blocks the process.
 
@@ -113,3 +113,28 @@ This mismatch is [FAIL]. A non-required disabled record may be reported as
 #### Scenario: required record disabled
 - **WHEN** a shipped record has required=true and enabled=false
 - **THEN** Preflight reports [FAIL] and does not skip the required check
+
+### Requirement: Platform applicability controls requiredness
+
+For a valid enabled row, if the current platform is not in the declared
+platform list, Preflight MUST report NOT_APPLICABLE and MUST NOT dispatch or
+block, even when required=true. Requiredness means mandatory only on
+applicable platforms. A required row with enabled=false is a configuration
+FAIL on every platform; an optional disabled row is SKIP. On an applicable
+platform, required FAIL/INCOMPLETE blocks and optional FAIL/INCOMPLETE is WARN.
+
+#### Scenario: required dependency does not apply here
+- **WHEN** a required enabled dependency targets win-x64 and Preflight runs on
+  linux-x64
+- **THEN** it is NOT_APPLICABLE and does not block
+
+### Requirement: Deferred is not a successful result
+
+The runtime status vocabulary MUST include DEFERRED for a check assigned to a
+later phase. DEFERRED MUST be visible, MUST NOT be counted as PASS, SKIP or
+completed, and MUST prevent overall readiness until that phase is executed
+successfully.
+
+#### Scenario: later phase dependency
+- **WHEN** Phase A encounters a Phase B declaration
+- **THEN** it reports DEFERRED and overall readiness remains pending

@@ -5,8 +5,9 @@
 ### Requirement: Единый итоговый вердикт
 
 The Preflight pipeline SHALL compute exactly one final verdict from the
-structured results of all checks, and SHALL exit non-zero when any required
-check fails or is INCOMPLETE. A WARN for an explicitly optional condition SHALL
+structured results of all checks. A required applicable check that fails or
+is INCOMPLETE blocks. Phase A completion alone is a continuation state (exit
+2), not overall success. A WARN for an explicitly optional condition SHALL
 NOT block the run. SKIP and NOT_APPLICABLE SHALL NOT block the run.
 
 #### Scenario: required FAIL blocks
@@ -29,8 +30,10 @@ NOT block the run. SKIP and NOT_APPLICABLE SHALL NOT block the run.
 
 The system SHALL report a check as NOT_APPLICABLE — never as a PASS or a
 silent skip — when the check's platform requirements do not match the current
-platform. A required check whose platform is inapplicable to the current run
-SHALL be treated as a configuration error (FAIL), not as a pass.
+platform. A required check whose platform is inapplicable to the current run SHALL be
+reported as NOT_APPLICABLE and SHALL NOT block the run. Requiredness applies
+only on platforms to which the dependency applies. A malformed platform
+declaration remains a configuration FAIL.
 
 #### Scenario: pywin32 on Linux
 - GIVEN a win-x64-only pinned package (pywin32) on a linux-x64 host
@@ -244,17 +247,19 @@ unfinished.
 
 ### Requirement: Preflight exit codes do not encode session restart
 
-The Preflight process MUST use only exit 0 (all required checks completed
-successfully; optional warnings may remain) and exit 1 (required FAIL,
-INCOMPLETE, invalid phase ordering or incomplete mandatory phase). Exit 42
-MUST NOT represent v8project creation, project selection or a generic Harness
-restart. Restart decisions are expressed through a specific diagnostic/action
+The Preflight process MUST use exit 0 only when all applicable mandatory
+checks in both phases have completed successfully (optional warnings may
+remain); exit 1 for a blocker or invalid phase/order; and exit 2 when Phase A
+has passed but Phase B is pending. Exit 2 is a continuation state, not success
+and not a blocker: the agent may perform only the defined workspace setup
+steps, not analysis. Exit 42 MUST NOT represent v8project creation, project
+selection or a generic Harness restart. Restart decisions are expressed through a specific diagnostic/action
 for an actual plugin-link/version failure or confirmed connection failure;
 they do not alter the process exit-code namespace.
 
 #### Scenario: required Phase B is incomplete
 - **WHEN** Phase A passes but Phase B has not completed
-- **THEN** Preflight returns exit 1 and analysis remains blocked
+- **THEN** Preflight returns exit 2 (PHASE_PENDING) and analysis remains blocked
 
 #### Scenario: no restart condition
 - **WHEN** checks succeed or return an allowed optional WARN
@@ -277,3 +282,50 @@ It MUST NOT begin Phase A with an absent/unvalidated dispatcher.
 - **GIVEN** the existing generated file differs from its template
 - **WHEN** Preflight starts
 - **THEN** Preflight reports FAIL without silently overwriting it
+
+### Requirement: Deferred is explicit and never successful
+
+The canonical check statuses MUST include PASS, WARN, FAIL, SKIP,
+NOT_APPLICABLE, INCOMPLETE and DEFERRED. DEFERRED means the check belongs to
+a later phase and has not run. It MUST be visible in the report and MUST NOT
+be counted as PASS, SKIP, completed or overall ready. It does not block the
+current phase transition, but the overall process remains pending until all
+mandatory phases pass.
+
+#### Scenario: Phase B rows during Phase A
+- **WHEN** Phase A runs and a required Phase B row is encountered
+- **THEN** the row is reported as DEFERRED; Phase A may continue, but the
+  overall report is not ready and the process returns exit 2 if no blocker exists
+
+### Requirement: Platform applicability precedes requiredness outcome
+
+For an enabled, valid dependency whose platform list excludes the current
+platform, Preflight MUST report NOT_APPLICABLE without dispatch and without
+blocking, even when required=true. Requiredness applies only on applicable
+platforms. A required disabled row remains a configuration FAIL; an optional
+disabled row is SKIP. On an applicable platform, required FAIL/INCOMPLETE
+blocks and optional FAIL/INCOMPLETE is WARN.
+
+#### Scenario: Windows-only required dependency on Linux
+- **WHEN** a valid enabled required dependency declares only win-x64 and
+  Preflight runs on linux-x64
+- **THEN** it reports NOT_APPLICABLE and does not block Linux
+
+### Requirement: Existing diagnostics and messages remain compatible
+
+The refactor MUST retain the shared result registry, _line() row formatter,
+emit_user_message(), existing message catalogue keys, child stdout/stderr
+capture, and the final report path. Deduplication MUST be by identical message
+key only; a prior message MUST NOT suppress a distinct blocker. Child
+[USER_MESSAGE] output MUST be forwarded on both zero and non-zero child exit
+codes, with only the identical key deduplicated. The final report MUST print
+once even after unexpected exceptions or SystemExit; all distinct blockers
+and warnings MUST remain visible.
+
+#### Scenario: two independent blockers
+- **WHEN** two checks emit different blocking message keys
+- **THEN** both messages and both check rows appear in the final report
+
+#### Scenario: child informational message exits zero
+- **WHEN** a child script emits [USER_MESSAGE] and exits zero
+- **THEN** the parent forwards that message exactly once

@@ -112,3 +112,22 @@ source is the skill-shipped `references/deps.yaml`.
 #### Scenario: legacy workdir file exists
 - **WHEN** a legacy workdir/deps.yaml is present
 - **THEN** it is ignored and not treated as a source of dependency declarations
+
+### Requirement: Platform-specific required rows are non-blocking elsewhere
+
+An enabled, valid dependency whose declared platforms exclude the current
+platform MUST be reported as NOT_APPLICABLE and MUST NOT block, even if
+required=true. Requiredness applies only where the dependency is applicable.
+required=true with enabled=false is a configuration FAIL; optional
+enabled=false is SKIP. Applicable required failures block; optional failures
+are WARN.
+
+#### Scenario: Windows-only required row on Linux
+- **WHEN** a required enabled row targets win-x64 and dispatch runs on linux-x64
+- **THEN** the row is NOT_APPLICABLE and no platform-mismatch blocker is raised
+
+### Requirement: Deferred is distinct from skip and pass
+
+A Phase B row encountered during Phase A MUST be reported as DEFERRED. It MUST
+NOT be dispatched, counted as PASS/SKIP/completed, or permit overall readiness.
+It does not block the Phase A transition when Phase A checks pass.
