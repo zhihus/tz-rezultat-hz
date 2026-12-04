@@ -4,24 +4,30 @@
 
 ### Requirement: Published history carries no customer or personal data
 
-No commit, tree, or blob reachable from any published ref MUST contain
-customer identifiers (customer and contractor names, their domains,
-phone numbers, document codes, working-folder names) or personal data
-(author's name and e-mail), and no non-product path (client samples,
-archives, run artifacts, generated reports, the portable runtime,
-sibling skills, non-free bundles) MUST be reachable.
+No commit, tree, or blob reachable from any published ref of the curated
+export repository MUST contain customer identifiers (customer and contractor
+names, their domains, phone numbers, document codes, working-folder names) or
+personal data (author's name and e-mail), and no non-product path (client
+samples, archives, run artifacts, generated reports, the portable runtime,
+sibling skills, non-free bundles, or OpenSpec source material) MUST be
+reachable. This history-purge requirement applies to the export repository's
+published refs, not to the development source repository or its working
+branches; the source repository retains `openspec/` for normative work and
+review.
 
 #### Scenario: the history is scanned for identifiers
 
-- **WHEN** every blob reachable from `--all` is scanned for the deny
-  tokens
-- **THEN** there are zero matches
+- **WHEN** every blob reachable from all refs of the export repository is
+  scanned for deny tokens
+- **THEN** there are zero matches; source-repository OpenSpec refs are outside
+  the export-history rewrite but remain subject to the public-data policy
 
 #### Scenario: the history is scanned for paths
 
-- **WHEN** `git rev-list --all --objects` is filtered by the non-product
-  path list
-- **THEN** only product paths remain
+- **WHEN** `git rev-list --all --objects` is filtered by the non-product path
+  list in the export repository
+- **THEN** only approved export paths remain; source-only `openspec/` stays
+  tracked in the development source repository and is not copied to export
 
 ### Requirement: Every commit carries the neutral identity
 

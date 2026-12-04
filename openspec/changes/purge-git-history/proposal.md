@@ -2,8 +2,8 @@
 
 ## Why
 
-The repository is being published, and its **history** is published with
-it. The history contained customer sample documents (real ТЗ DOCX),
+The curated export repository is being published, and its **history** is
+published with it. The history contained customer sample documents (real ТЗ DOCX),
 client identifiers (customer name, document codes, phone, e-mail,
 contractor domain) inside earlier revisions of product files, the
 author's real name and e-mail in all 360 commits, and the 250 MB
@@ -15,8 +15,8 @@ clone is invalidated.
 ## What Changes
 
 - History rewritten with `git filter-branch`:
-  1. `--index-filter` removes non-product trees from every commit
-     (`archive/`, `dev-runs/`, `openspec/`, `references/` old client
+  1. `--index-filter` removes non-product trees from every commit in the
+     export repository (`archive/`, `dev-runs/`, `openspec/`, `references/` old client
      samples, `portable/python/`, `temp/`, `презентации/`, `промпты/`,
      `итерации/`, `tests/results/`, `примеры-тз/`, sibling skills,
      `.zcode/plans`, `.zcode/commands`, non-free bundles);
@@ -47,5 +47,7 @@ clone is invalidated.
   from ~90 MB to <1 MB.
 - A pre-rewrite mirror backup is kept outside the publication tree
   (`temp/pre-purge-backup.git`).
-- OpenSpec artifacts for this work are local-only (the `openspec/`
-  folder is not published).
+- OpenSpec artifacts are retained in the development source repository and
+  are not copied into the curated export tree. The history rewrite applies
+  only to the export repository; it MUST NOT delete or untrack `openspec/` in
+  the development source repository.
