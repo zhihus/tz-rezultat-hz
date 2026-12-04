@@ -291,7 +291,6 @@ Proposal/design/tasks перечисленных соседних changes про
 | конвейер/check_questions.py | GENERATED | Mirror of the question journal gate; same phase/timing and diagnostic contract. | sync_check parity + question tests. |
 | конвейер/check_map.py | GENERATED | Mirror of the map gate; same map-pack/recheck contract. | sync_check parity + map tests. |
 | конвейер/user_messages.py | GENERATED | Зеркало user message catalogue. | Hash parity + protocol tests. |
-| конвейер/components.ru.md | GENERATED | Mirror of component inventory; grilling remains Phase A host-level and Self-Grill remains post-readiness production Step2. | Mirror sync parity. |
 | конвейер/check_layout.py | GENERATED | Mirror keeps research.md in KITCHEN. | sync_check parity + layout tests. |
 | конвейер/final_gate.py | GENERATED | Mirror of final progress cross-check and Step8 record writer. | sync_check parity + progress hook tests. |
 | конвейер/lint_draft.py | GENERATED | Mirror of lint/progress hook compatibility. | sync_check parity. |
