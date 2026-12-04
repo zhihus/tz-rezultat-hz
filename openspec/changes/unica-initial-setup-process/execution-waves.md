@@ -1,0 +1,378 @@
+# План реализации по волнам
+
+## Назначение
+
+Этот документ задаёт обязательный порядок реализации OpenSpec change unica-initial-setup-process. Он описывает именно порядок изменения продукта. Одиннадцать стадий Unica и production Steps 1–8 — это порядок работы готового продукта; они не являются волнами разработки.
+
+Волна — небольшой законченный объём работы локального агента. Агент выполняет только одну волну за один запуск, проверяет её результат, фиксирует отдельным коммитом и останавливается. Следующая волна начинается только после проверки предыдущей.
+
+## Общая цепочка
+
+W00 — исходное состояние и базовые проверки  
+→ W01 — реестр зависимостей  
+→ W02 — общий контракт Preflight и safety guard  
+→ W03 — базовые host-level проверки Phase A  
+→ W04 — остальные host-level проверки Phase A  
+→ W05 — Unica Phase A, доказательство активной сессии и передача результата  
+→ W06 — выбор проекта через find_config  
+→ W07 — read-only Phase B после подготовки workspace  
+→ W08 — запуск индексации и ожидание задачи  
+→ W09 — полный readiness tail Unica  
+→ W10 — durable progress, fingerprints и resume  
+→ W11 — пост-readiness gates и статусы сообщений  
+→ W12 — Step 3 samples pack и сохранение ответов  
+→ W13 — передача состояния в extraction/build  
+→ W14 — основные инструкции агента  
+→ W15 — question packs и связанные reference-документы  
+→ W16 — пользовательская и техническая документация  
+→ W17 — generated mirror и установленная копия  
+→ W18 — полная интеграционная проверка и закрытие.
+
+Выполнять волны параллельно запрещено. Даже если отдельные файлы кажутся независимыми, последовательность намеренно линейная: она ограничивает рабочий контекст, исключает одновременное изменение связанных контрактов и позволяет локализовать регрессии.
+
+## Правила исполнения для локального агента
+
+1. Работать только в ветке spec/unica-initial-setup-process. Не переключаться на develop и не создавать дополнительных веток.
+2. За один запуск выполнять ровно одну волну. Не начинать следующую волну автоматически, даже если текущая завершилась быстро.
+3. Перед работой убедиться, что предыдущая волна завершена, её тесты прошли и её коммит присутствует в текущей ветке.
+4. Ограничение объёма одной волны: обычно 1–3 основных исходных файла и до 4–5 непосредственно связанных тестовых файлов; максимум 8 изменяемых tracked-файлов. Generated mirror-файлы не считаются ручной разработкой и обновляются только штатным генератором в W17.
+5. Если для выполнения требуется больше файлов, чем допускает лимит, не расширять волну самостоятельно. Остановиться, предложить её разделение и обновить карту зависимостей до продолжения.
+6. Не загружать весь репозиторий, все 113 OpenSpec-документов или весь набор тестов в контекст каждой волны. Читать только карточку текущей волны, указанные требования, целевые исходники, непосредственных callers и соответствующие тесты.
+7. Рабочий контекст: целевой объём до 20 000 входных токенов; 25 000 — предупредительный порог; 30 000 — жёсткий предел. Настроенные 130 000 токенов — предел окна, а не рабочий бюджет. При превышении лимита разбить волну или сократить загружаемые фрагменты. Эти лимиты выбраны консервативно для локального запуска на GPU 16 ГБ; они не являются оценкой точного потребления VRAM.
+8. Начинать каждую волну в чистом/свежем контексте. Передавать только краткий отчёт предыдущей волны, её commit SHA и актуальную карточку следующей волны.
+9. Не выполнять несвязанный рефакторинг, форматирование всего проекта, массовые переименования или улучшения «заодно».
+10. Сначала добавить/уточнить тест, фиксирующий контракт текущей волны; затем внести минимальную реализацию; запустить только целевые тесты этой волны. Полный набор тестов запускается в W18.
+11. Если тест не проходит, волна не завершена. Исправлять только её scope; не переходить дальше и не объявлять тест пропущенным успешным.
+12. Если обнаружен новый прямой dependency, противоречие спецификации или неподтверждённая возможность Unica API, остановиться. Добавить находку в impact-matrix.md, определить её зависимость и пересчитать последующие волны. Не расширять scope молча и не имитировать неподтверждённое поведение.
+13. Не подменять отсутствующие доказательства предположениями. Внешняя возможность, которую нельзя проверить, остаётся INCOMPLETE и оформляется как blocker.
+14. После успешной проверки создать один отдельный commit для волны. Commit содержит только её scope. При неуспехе не создавать «завершающий» commit и не начинать следующую волну.
+15. Отчёт после волны ограничить: результат; изменённые файлы; выполненные команды и результаты; commit SHA; оставшиеся blockers. Не писать общий аудит всего проекта.
+
+## W00. Исходное состояние и baseline
+
+**Зависит от:** нет.  
+**Цель:** не начинать реализацию на неверной ветке, грязном дереве или с незафиксированным состоянием спецификации.
+
+**Scope:** без изменения runtime-файлов.
+
+**Действия:**
+- подтвердить ветку и HEAD;
+- проверить рабочее дерево и отсутствие чужих незакоммиченных изменений;
+- выполнить openspec validate --strict для текущего change;
+- определить по существующему tests/run_all.py поддерживаемый способ запуска целевых тестов; не придумывать CLI-флаги;
+- зафиксировать baseline-ошибки отдельно от будущих регрессий.
+
+**Завершение:** ветка верна, дерево чистое, OpenSpec валиден, тестовый способ запуска известен. При проблемах — STOP; сначала отдельное решение по blocker.
+
+## W01. Реестр зависимостей
+
+**Зависит от:** W00.  
+**Результат:** единый фазовый реестр зависимостей готов до изменения Preflight.
+
+**Основные файлы:**
+- .zcode/skills/tz-rezultat-hz/references/deps.template.ru.yaml
+- .zcode/skills/tz-rezultat-hz/scripts/gen_deps.py
+- generated .zcode/skills/tz-rezultat-hz/references/deps.yaml
+
+**Тесты:** test_preflight_gen_py.py, test_deps_walk.py; проверить test_runtime_dependencies.py.
+
+**Действия и критерии:**
+- каждой существующей зависимости назначить Phase A или Phase B по её фактическим входам;
+- сохранить requiredness, enabled, platforms, stable IDs и порядок;
+- Phase A не должна требовать проектные артефакты; Phase B должна проверять проектные артефакты;
+- проверить дубликаты/невалидные декларации и детерминированность генерации;
+- сгенерировать deps.yaml штатным генератором, не редактировать его вручную.
+
+**Граница:** не менять Preflight orchestration и не ослаблять существующие проверки.
+
+## W02. Общий контракт Preflight и safety guard
+
+**Зависит от:** W01.  
+**Основной файл:** scripts/preflight.py.  
+**Тесты:** test_check_write.py, test_preflight_main.py, test_preflight_order.py.
+
+**Действия и критерии:**
+- закрепить единый формат результатов, агрегированный verdict и phase-aware entry points;
+- сохранить различие PASS, FAIL, SKIP, NOT_APPLICABLE, DEFERRED и INCOMPLETE;
+- сохранить exit contract Preflight: 0 — успешный запрошенный объём; 1 — failure; 2 — Phase A прошла, но Phase B отложена/не выполнена;
+- check_write должен предшествовать внешним, дорогим и изменяющим состояние проверкам;
+- Phase A/B invocation не должна сама по себе объявлять полную готовность Unica.
+
+**Граница:** пока не реализовывать полный набор Phase A/B checks и Unica indexing.
+
+## W03. Базовые host-level проверки Phase A
+
+**Зависит от:** W02.  
+**Основной файл:** scripts/preflight.py.  
+**Тесты:** test_preflight_harness.py, test_runtime_dependencies.py, test_bootstrap.py, test_bootstrap_ps1.py.
+
+**Действия и критерии:**
+- включить проверки Python/runtime/bootstrap и Harness в Phase A;
+- явно определить применимость ZCode/non-ZCode host evidence;
+- сохранить исходную глубину обязательных проверок и диагностику;
+- подтвердить независимость Bootstrap от exit-кодов Preflight;
+- не делать workspace-вызовов и не требовать v8project.yaml.
+
+**Граница:** не менять skill-integrity, renderer, proxy и Unica-specific probes этой волной.
+
+## W04. Остальные host-level проверки Phase A
+
+**Зависит от:** W03.  
+**Основной файл:** scripts/preflight.py.  
+**Тесты:** test_preflight_skills.py, test_preflight_format_agent.py, test_preflight_grilling.py, test_preflight_extras.py, test_preflight_libreoffice.py, test_preflight_soffice.py, test_preflight_proc_cleanup.py, test_proxy_host_port.py, test_proxy_scheme.py.
+
+**Действия и критерии:**
+- распределить остальные host-level checks по Phase A;
+- сохранить pins, integrity checks, optionality и platform applicability;
+- сохранить проверку renderer/COM/LibreOffice/PowerShell/WScript и proxy;
+- проверить cleanup дочерних процессов;
+- ни одна проверка не должна быть удалена или превращена в необязательную без нормативного основания.
+
+**Граница:** только Phase A host-level inventory; не добавлять workspace-зависимости.
+
+## W05. Unica Phase A: transport, активная сессия и handoff
+
+**Зависит от:** W04.  
+**Основные файлы:** scripts/preflight.py, scripts/tz_common.py.  
+**Тесты:** test_preflight_unica.py, test_preflight_unica_mcp.py, test_unica_session_check.py, test_preflight_phase_handoff.py (ADD).
+
+**Действия и критерии:**
+- ограничить Unica в Phase A package/runtime/handshake/transport и доказательством активной сессии;
+- получить явное ZCode session/workspace evidence либо поддерживаемое non-ZCode active-tool-pool evidence;
+- отсутствие session ID не считать доказательством наличия tools;
+- не вызывать unica.view/search/check и другие workspace operations в Phase A;
+- реализовать same-run A→B handoff с проверкой run identity, срока действия, целостности и контекста;
+- при отсутствии обязательного evidence возвращать INCOMPLETE, а не PASS.
+
+**Граница:** не запускать индексацию и не подтверждать workspace readiness.
+
+## W06. Ассоциация проекта через find_config
+
+**Зависит от:** W05.  
+**Основной файл:** scripts/find_config.py.  
+**Тесты:** test_find_config_exitcodes.py, test_find_config_restart.py, test_check_projects.py.
+
+**Действия и критерии:**
+- оставить find_config только для association/selection и projects.yaml;
+- полностью исключить генерацию/изменение v8project.yaml и управление restart;
+- сохранить exits 0/1/2/3/4;
+- exit 3 означает неоднозначность: запросить явный выбор и приостановить project-scoped mutations;
+- проверить отсутствие побочных изменений файлов проекта.
+
+**Граница:** find_config не обнаруживает source sets и не выполняет подготовку workspace.
+
+## W07. Финальная read-only Phase B
+
+**Зависит от:** W06.  
+**Основной файл:** scripts/preflight.py.  
+**Тесты:** test_preflight_deps.py, test_preflight_order.py, test_check_projects.py, test_run59_preflight_guard.py, test_preflight_phase_handoff.py.
+
+**Предварительное условие процесса:** агент уже получил фактические данные через unica.view {}, выполнил association, подготовил v8project.yaml по этим данным, выполнил Git/policy preparation и повторный unica.view {}.
+
+**Действия и критерии:**
+- реализовать final preflight.py --phase B как read-only verification dispatch;
+- проверить все Phase B dependencies и подготовленные project artifacts;
+- повторно использовать валидные same-run Phase A results;
+- отдельный процесс Phase B должен проверить run-scoped handoff;
+- финальный dispatcher не создаёт v8project.yaml, не меняет Git и не повторяет подготовительные мутации;
+- до успешного Phase B индексация запрещена.
+
+**Граница:** не вызывать unica.search внутри подготовительной части Phase B.
+
+## W08. Индексация и ожидание native task
+
+**Зависит от:** W07.  
+**Основной файл:** scripts/preflight.py.  
+**Тесты:** test_preflight_unica_index.py, test_unica_warmup_verdict.py, test_unica_probe_verdict.py.
+
+**Действия и критерии:**
+- только после final Phase B выполнить первый индексирующий вызов unica.search;
+- соблюдать фактическую текущую схему native MCP Tasks/task-result;
+- при асинхронном ответе сохранить исходный taskId и использовать его при polling;
+- применить ограниченный backoff к dependencyPending/indexing;
+- не трактовать pending, timeout, пустой или частичный ответ как готовность.
+
+**Граница:** не запускать аналитические вопросы или DESCRIPTION GATE.
+
+## W09. Полный readiness tail Unica
+
+**Зависит от:** W08.  
+**Основной файл:** scripts/preflight.py.  
+**Тесты:** test_unica_first_call_order.py, test_unica_no_false_ready.py, test_preflight_unica_pf12.py, test_unica_probe_verdict.py.
+
+**Действия и критерии:**
+- выбрать control BSL symbol из фактически прочитанного существующего модуля;
+- выполнить control search и подтвердить результат;
+- получить все страницы unica.check {}, проверить полноту пагинации;
+- выполнить контрольное чтение metadata;
+- допуск к Stage 11/анализу выдавать только после полного набора evidence;
+- если текущая схема Unica не позволяет доказать полноту или freshness, вернуть INCOMPLETE и зафиксировать blocker; не придумывать digest или поля ответа.
+
+**Граница:** успешный search сам по себе не означает readiness.
+
+## W10. Durable progress, fingerprints и resume
+
+**Зависит от:** W09.  
+**Основные файлы:** scripts/tz_common.py, scripts/check_progress.py, scripts/final_gate.py.  
+**Тесты:** test_check_progress.py, test_progress_hooks.py, test_source_inventory_fingerprint.py (ADD), test_final_gate_f10.py.
+
+**Действия и критерии:**
+- реализовать versioned fingerprints для setup artifacts и Git state;
+- отдельно проверять Unica source inventory и сопоставимость с индексным snapshot;
+- учитывать требуемые tracked/untracked/ignored source changes; Git diff не является заменой source inventory;
+- сохранять только workspace-relative artifact refs; отклонять absolute path, traversal и symlink/reparse escape;
+- live MCP connection, RAM index, control search и прочая session readiness не сохраняются как durable PASS;
+- resume сначала проверяет persistent state, затем повторяет все volatile/session-bound checks.
+
+**Граница:** не сохранять содержимое файлов, credentials, raw machine paths или полный source file list в progress.json.
+
+## W11. Post-readiness gates и протокол сообщений
+
+**Зависит от:** W10.  
+**Основные файлы:** scripts/check_description.py, scripts/check_questions.py, scripts/user_messages.py.  
+**Тесты:** test_description_gate.py, test_check_questions.py, test_user_message_protocol.py, test_methodology_contract.py.
+
+**Действия и критерии:**
+- DESCRIPTION GATE, scan/research и question workflow допускаются только после Stage 10;
+- check_description exit 42 означает исключительно отсутствие/невалидность описания и не является restart;
+- check_questions остаётся post-readiness gate и не запускается до полного readiness/research/content pack;
+- сообщения различают Phase A failure, Phase B deferred/failure, project-selection warning, Unica readiness incomplete и description failure;
+- статусы не маскируют FAIL/INCOMPLETE как PASS/SKIP.
+
+**Граница:** не переносить сюда Step 3 samples pack и extraction logic.
+
+## W12. Step 3 samples pack и сохранение ответов
+
+**Зависит от:** W11.  
+**Основные файлы:** scripts/find_samples.py, scripts/init_project.py.  
+**Тесты:** test_find_samples_type.py, test_samples_layout.py, test_init_project_new_tz.py, test_init_project_layout.py, test_samples_pack_handoff.py (ADD).
+
+**Действия и критерии:**
+- candidate discovery отделить от подтверждения sample set пользователем;
+- один samples pack выполнить в конце production Step 3, после подтверждения проекта/sample set и до Step 4;
+- сохранить confirmed samples, target document code, PII mode и template scope;
+- target code брать только из canonical project manifest или прямого ответа пользователя;
+- sample filename codes разрешены только для поиска reference samples/existing library TZs;
+- для business-ТЗ спросить sanitize/keep; для technical-ТЗ сохранить sanitize без вопроса;
+- Step 5 повторно не задаёт уже закрытые вопросы и не запускает pack.
+
+**Граница:** extraction не запускать в этой волне.
+
+## W13. Extraction/build handoff
+
+**Зависит от:** W12.  
+**Основные файлы:** scripts/tz_tool.py, scripts/extract_spec.py, scripts/build_from_spec.py.  
+**Тесты:** test_run59_cli_flags.py, test_process_contract.py, test_build_keep_bold.py, test_keep_code_token.py.
+
+**Действия и критерии:**
+- передать подтверждённый sample set, document code, PII mode и template scope из Step 3 в extraction;
+- блокировать extract при отсутствии обязательных данных;
+- сохранить детерминированные sanitize/keep behavior и downstream overrides;
+- code token/title получают только явно сохранённый target code;
+- Step 5 читает ранее сохранённое состояние и не повторяет Step 3 pack;
+- проверить, что lint/render/verify/build gates остаются на своих production stages.
+
+**Граница:** не менять алгоритмы парсинга, форматирования и построения документа, если они не нарушены новым handoff.
+
+## W14. Основные инструкции агента
+
+**Зависит от:** W13.  
+**Файлы:**
+- .zcode/skills/tz-rezultat-hz/SKILL.md
+- .zcode/skills/tz-rezultat-hz/references/process.md
+- .zcode/skills/tz-rezultat-hz/references/step-protocol.ru.md
+- .zcode/skills/tz-rezultat-hz/references/unica-setup.ru.md
+
+**Тесты:** test_process_contract.py, test_preflight_order.py, test_documentation_parity.py (ADD).
+
+**Действия и критерии:**
+- описать фактический порядок Phase A → view → project preparation → final Phase B → index → readiness tail;
+- явно описать, что агент сам готовит v8project/Git между view и final Phase B, используя только фактические evidence;
+- закрепить stop conditions, resume, session-bound checks, exits и messages;
+- отделить 11 Unica initialization stages от production Steps 1–8;
+- Step 3 samples pack, PII/code ownership и отсутствие повторного Step 5 pack должны совпадать с реализованным контрактом.
+
+**Граница:** не переписывать документацию, не относящуюся к изменённому process.
+
+## W15. Question packs и связанные reference-документы
+
+**Зависит от:** W14.  
+**Файлы:**
+- .zcode/skills/tz-rezultat-hz/references/question-packs.ru.md
+- .zcode/skills/tz-rezultat-hz/references/zcode-harness.ru.md
+- docs/process-ru.md
+
+**Тесты:** test_question_packs_contract.py, test_run59_p7_docs.py, test_methodology_contract.py.
+
+**Действия и критерии:**
+- удалить из Step 2 §2 только PII-mode prompt и unresolved target-code prompt;
+- перенести их в Step 3 samples pack;
+- сохранить весь остальной текст вопросов и варианты ответов без изменений;
+- сохранить AskUserQuestion schema/round/batching constraints;
+- привести пользовательский процесс к той же последовательности без внутренних технических подробностей.
+
+**Граница:** никакой новой формулировки или перестановки остальных вопросов без отдельного нормативного основания.
+
+## W16. Остальная пользовательская и техническая документация
+
+**Зависит от:** W15.  
+**Файлы:**
+- .zcode/skills/tz-rezultat-hz/scripts/README.md
+- docs/code-review/preflight-fix-spec.md
+- README.md
+- README.ru.md
+- llms.txt
+
+**Тесты:** test_documentation_parity.py; test_no_pii.py.
+
+**Действия и критерии:**
+- синхронизировать CLI, exits и сообщения с готовым runtime;
+- удалить прежние search-first, exit-42 restart, automatic v8project и Step 5 samples-pack инструкции;
+- README менять только при наличии затронутого operational claim;
+- llms.txt описывает тот же актуальный процесс;
+- исторические отчёты и архивные OpenSpec changes не переписывать.
+
+**Граница:** не добавлять новые product features и не менять release policy.
+
+## W17. Generated mirror и установленная копия
+
+**Зависит от:** W16.  
+**Основные источники:** canonical .zcode/skills/tz-rezultat-hz/.  
+**Назначения:** tracked конвейер/ mirror и локальная ~/.agents/skills/tz-rezultat-hz/ installation.  
+**Тесты:** test_sync_check.py, test_sync_single_install.py.
+
+**Действия и критерии:**
+- запустить установленный sync workflow после завершения всех canonical edits;
+- не редактировать generated mirror вручную;
+- обновить один установленный skill copy, не создавая дубликаты;
+- sync_check должен показать нулевой drift: нет пропусков, лишних или отличающихся файлов;
+- проверить правила release allowlist: OpenSpec matrix и developer-only execution plan не попадают в package.
+
+**Граница:** не менять canonical source в процессе синхронизации; при необходимости вернуться к соответствующей canonical wave.
+
+## W18. Финальная интеграционная проверка и закрытие
+
+**Зависит от:** W17.  
+**Scope:** только общая проверка и исправления в соответствующей волне, без широкого рефакторинга.
+
+**Обязательные действия:**
+- выполнить openspec validate --strict для текущего и всех затронутых active changes;
+- запустить tests/run_all.py и применимые stage-specific runners; записать точные команды и результаты;
+- запустить sync_check.py и scripts/build_release.py; проверить содержимое package;
+- проверить фактические CI/release workflow и при необходимости добавить недостающие deterministic tests;
+- выполнить stale-contract search по текущим, неархивным файлам;
+- выполнить privacy/no-PII scan;
+- проверить полный diff, impact-matrix coverage, все новые/изменённые файлы и отсутствие неучтённых dependencies.
+
+**Завершение:** все обязательные проверки PASS; неподдерживаемые внешние проверки явно перечислены как blockers, а change не объявляется завершённым при blocker, который влияет на readiness или корректность процесса.
+
+## Правило закрытия волны
+
+Волна считается завершённой только одновременно при выполнении четырёх условий:
+
+1. Сделан только разрешённый scope.
+2. Все перечисленные целевые тесты выполнены и прошли.
+3. Acceptance criteria текущей карточки проверены; нет незакрытого blocker.
+4. Создан отдельный commit, а отчёт содержит его SHA.
+
+Если любой пункт не выполнен, статус остаётся INCOMPLETE, следующая волна заблокирована.

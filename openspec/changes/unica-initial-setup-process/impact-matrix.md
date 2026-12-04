@@ -61,6 +61,7 @@ Samples pack выполняется один раз в конце production Ste
 | openspec/changes/unica-initial-setup-process/design.md | UPDATE | Фиксирует матрицу как итеративный реестр: инвентаризация → самопроверка → повторный поиск оставшихся файлов → добавление находок → повторная самопроверка. | Decisions и Migration Plan не противоречат протоколу разделов 8–9. |
 | openspec/changes/unica-initial-setup-process/tasks.md | UPDATE | Содержит отдельные задачи построения матрицы, проверки каждой строки, повторного полного обхода и добавления всех новых находок. | Нет задачи «обновить документы» без точных путей и критериев. |
 | openspec/changes/unica-initial-setup-process/impact-matrix.md | ADD | Нормативная построчная карта файлов, целевого поведения и проверки. | Самопроверка разделами 8–9; пути сверены с Git tree. |
+| openspec/changes/unica-initial-setup-process/execution-waves.md | ADD | Обязательный dependency-ordered план реализации W00–W18 с ограничениями размера волны/контекста, точными scope, prerequisites, тестами и критериями завершения. | Сверить все UPDATE/ADD строки матрицы с волнами; ни одна implementation dependency не остаётся без владельца или порядка. |
 | openspec/changes/unica-initial-setup-process/specs/unica-initial-setup/spec.md | UPDATE | Уточняет порядок Stage 11: описание → description gate → полный скан/research → Self-Grill → content megapack → consistency check → §6. Содержит обязательное требование к полноте матрицы. | Сверить с description-gate, research-phase, question packs и process-flow. |
 | openspec/changes/unica-initial-setup-process/specs/preflight-integration/spec.md | UPDATE | Содержит полный A/B inventory для всех зависимостей, same-run handoff, read-only Phase B dispatch, статусы DEFERRED/INCOMPLETE и границы Unica. | Каждая строка deps template назначена фазе; старые проверки не потеряны и не ослаблены. |
 | openspec/specs/preflight-diagnostics/spec.md | UPDATE | Базовый контракт согласован с общей фазовой моделью: общий write guard, Phase A без workspace/index readiness, сохранённая глубина проверок и диагностика. | Сверить check_write, Unica handshake, renderer/COM, proxy и result registry с preflight-integration. |
@@ -464,3 +465,32 @@ Proposal/design/tasks перечисленных соседних changes про
 Машинная проверка последнего дерева: 610 tree entries / 431 blobs; 277 уникальных строк матрицы; все 113 активных OpenSpec-документов представлены; нет дублирующихся путей, пропущенных tracked paths или неверных статусов. Четыре отсутствующих regression tests явно помечены ADD. Матрица закрыта для спецификационной фазы. Runtime, regression tests, user-facing docs, generated mirrors и release/CI проверки остаются незавершёнными deliverables этого же OpenSpec change.
 
 Ограничение проверки: удалённый GitHub-редактор не предоставляет выполнение CLI в рабочем дереве репозитория, поэтому `openspec validate --strict`, `tests/run_all.py`, `sync_check.py` и `scripts/build_release.py` в этой работе НЕ запускались. Их запуск остаётся обязательным перед завершением реализации; результаты не считаются PASS.
+
+
+## 14. Порядок реализации и wave traceability
+
+Файловая полнота определяется этой матрицей; порядок исполнения определяется
+execution-waves.md; tasks.md отражает только фактическое прохождение волн.
+Эти роли не взаимозаменяемы.
+
+Правила трассировки:
+
+1. Каждый UPDATE/ADD runtime-файл должен иметь одну основную волну-владельца.
+   Файл, который закономерно меняется в нескольких волнах (например,
+   preflight.py или tz_common.py), должен быть явно указан в каждой такой
+   карточке с разными ограниченными целями.
+2. UPDATE/ADD test-файлы назначаются волне, поведение которой они проверяют.
+   Focused tests выполняются внутри этой волны; полный набор — в W18.
+3. VERIFY-файлы и тесты проверяются в первой волне, чьё поведение они
+   непосредственно потребляют, либо в W18, если это интеграционная проверка.
+4. GENERATED-файлы создаются только штатным генератором в назначенной волне.
+   Ручные изменения зеркала запрещены.
+5. RETAIN-файлы не включаются в implementation scope; их обоснование остаётся
+   в соответствующей строке матрицы.
+6. Если новая dependency затрагивает ранее завершённую волну, выполнение
+   останавливается. Нельзя просто добавить файл в текущую волну: нужно
+   обновить матрицу, execution-waves.md и tasks.md, пересчитать все
+   downstream prerequisites и только затем продолжить.
+7. Полная реализация остаётся одним OpenSpec change. Wave commits — это
+   малые проверяемые checkpoints внутри одной ветки, а не отдельные
+   отложенные implementation changes.

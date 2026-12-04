@@ -118,15 +118,29 @@ source sets; `unica.search` инициирует индексирование т
 
 ## Migration Plan
 
-Все deliverables выполняются в рамках одной ветки и одного OpenSpec change:
-нормативные спецификации и смежные active deltas → runtime/configuration →
-тесты → agent/user документация → generated mirror. Сначала меняются
-канонические файлы `.zcode/skills/tz-rezultat-hz/`; затем обновляются
-генерируемые `references/deps.yaml` и зеркало `конвейер/`. Датированные
-audit reports и архивные OpenSpec changes не переписываются. Change нельзя
-считать завершённым, пока полный diff не показывает одинаковый актуальный
-процесс в спецификации, runtime, тестах, инструкциях и mirror. Откат —
-revert всего change как единого набора.
+Все deliverables остаются в одной ветке и одном OpenSpec change, но
+реализуются небольшими последовательными волнами из
+`execution-waves.md`. Порядок волны определяется dependency graph, а не
+порядком разделов файлов или списком всех runtime-файлов.
+
+Цепочка: исходный baseline → реестр зависимостей → общий Preflight contract →
+host-level Phase A → Unica Phase A/session handoff → project association →
+read-only Phase B → indexing/task wait → полный Unica readiness → resume →
+Stage 11 gates → Step 3 samples pack → extraction/build handoff → agent
+instructions → question/reference docs → user/maintainer docs → generated
+mirror/install → full validation.
+
+Focused tests пишутся/обновляются и запускаются внутри той волны, которая
+меняет соответствующее поведение. Они не откладываются до отдельной общей
+тестовой фазы. Canonical runtime и docs редактируются до mirror; generated
+`references/deps.yaml` создаётся в волне реестра зависимостей, а
+`конвейер/` и installed skill обновляются только после завершения всех
+canonical changes.
+
+Каждая волна завершается отдельным проверенным commit. Следующая волна
+не начинается при незавершённых тестах или blocker. Новая dependency
+останавливает текущую волну и сначала требует обновить impact matrix и
+execution-waves.md. Полный критерий закрытия — W18.
 
 ## Open Questions
 
