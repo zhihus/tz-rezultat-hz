@@ -47,15 +47,20 @@ assert that step numbers/titles match across the two files.
 ### Requirement: Progress state file (script-only writes)
 
 `прогресс.json` in the work folder MUST be written ONLY by
-scripts/gates (never edited by the agent). Each gate/script MUST append
-a record `{step, verdict, artifacts[], fingerprints}` on success. Fingerprints
-are content digests and Git-state digests only; no file contents, credentials
-or raw local paths are stored.
+scripts/gates (never edited by the agent). Every successful gate that verifies
+a durable on-disk step MUST append a record
+`{step, verdict, artifacts[], fingerprints}`. A live/session-only gate
+(connection, handshake, RAM index, control search) MUST report its verdict in
+the current run but MUST NOT append a durable progress record or claim that
+live readiness persists across sessions. Fingerprints are content digests
+and Git-state digests only; no file contents, credentials or raw local paths
+are stored.
 
 #### Scenario: a gate succeeds
-- **WHEN** a gate/script succeeds
+- **WHEN** a gate that verifies a durable on-disk step succeeds
 - **THEN** it appends a record `{step, verdict, artifacts[]}` to
-  `прогресс.json`
+  `прогресс.json`; a live/session-only gate reports its result without
+  persisting it
 
 #### Scenario: the agent edits the state file by hand
 - **WHEN** the agent attempts to edit `прогресс.json` directly
