@@ -31,9 +31,12 @@
 - Разделить `find_config.py`: регистрация связки конфигурации→проекта в
   `projects.yaml` сохраняется; генерация `v8project.yaml` до `unica.view` запрещена;
   локальное сканирование не доказательство обнаружения; создание `v8project.yaml`
-  — отдельная стадия агента (find_config.py не создаёт и не исправляет его; exit 42
-  у скрипта нет — коды 0 для успеха и ненулевые для ошибки); пути/source sets/
-  форматы — только из фактического результата Unica.
+  — отдельная стадия агента (`find_config.py` не создаёт и не исправляет его).
+  Коды возврата: 0 — ассоциация найдена/зарегистрирована; 1 — нет PyYAML; 2 —
+  некорректный/недоступный входной путь или рабочая папка; 3 — нет однозначной
+  ассоциации, WARN и обязательный выбор проекта пользователем без MCP restart;
+  4 — внутренняя ошибка с диагностикой. Неописанные коды — FAIL/INCOMPLETE.
+  Пути/source sets/форматы — только из фактического результата Unica.
 - Фазовая проверка манифеста зависимостей (единый shipped `references/deps.yaml`,
   генерируемый из шаблона через `gen_deps.py`; per-project экземпляр отменяется):
   фаза A не блокируется отсутствием ещё не созданного файла; фаза B обязана
@@ -95,23 +98,23 @@ changes are also aligned.
 
 ## Impact
 
-- Документация скилла `tz-rezultat-hz` (`SKILL.md`, `references/step-protocol.ru.md`,
-  `references/process.md`, `references/unica-setup.ru.md`, `docs/process-ru.md`,
-  зеркала `конвейер/` и установленного скилла) — порядок, контракты, запреты.
-- Regression-тесты: `test_unica_first_call_order.py`, `test_unica_warmup_verdict.py`,
-  `test_preflight_unica_index.py`, `test_unica_session_check.py`,
-  `test_preflight_restart.py`, `test_find_config_restart.py`,
-  `test_preflight_order.py`, `test_unica_no_false_ready.py`,
-  `test_unica_probe_verdict.py`, `test_preflight_unica_mcp.py`,
-  `test_deps_walk.py`, `test_preflight_deps.py` + новые проверки прогресса/
-  возобновления (поведение, не текстовые маркеры).
-- Скрипты (`find_config.py`, `preflight.py`, `gen_deps.py`, deps template),
-  `.gitignore`/`.gitattributes` — в части контрактов и фаз.
-- Related active changes and their in-place spec deltas are listed under `Related active changes reconciled in-place` above.
+### Downstream implementation impact (outside this change)
 
-**Объём работы: только OpenSpec (specs/proposal/design/tasks + смежные изменения).
-Код, документация скилла и тесты НЕ изменяются в этом change.**
+The resulting normative contracts will later affect:
+- Skill documentation and mirrors: `SKILL.md`, `references/step-protocol.ru.md`,
+  `references/process.md`, `references/unica-setup.ru.md`, `docs/process-ru.md`
+  and `конвейер/`.
+- Runtime scripts/configuration: `find_config.py`, `preflight.py`,
+  `gen_deps.py`, dependency templates, `.gitignore` and `.gitattributes`.
+- Regression coverage: the existing Unica, Preflight, dependency and progress/resume
+  test suites listed in the implementation follow-up.
 
+These are impact targets for a separate implementation change; they are NOT files
+to modify or execute as part of this change.
+
+**Current change boundary: only `openspec/**` (proposals, designs, tasks and
+normative specs, including reconciled active change deltas). Runtime code,
+product documentation, mirrors, tests and test execution are out of scope.**
 - Resume uses versioned SHA-256 fingerprints for the persistent setup files
   and a compact Git-state fingerprint. Legacy progress without a baseline is
   unverified; the baseline advances only after its owning stage succeeds.
