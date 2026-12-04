@@ -192,5 +192,7 @@ TEST FIRST: красный тест → фикс → зелёный; зерка�
 
 - [ ] Align tests and implementation plan with the declaration-only deps schema,
   pre-Phase-A integrity check and two explicit phase invocations.
-- [ ] Remove Preflight exit 42 and test only 0/1; restart actions are diagnostics,
-  not a process exit-code namespace.
+- [ ] Remove Preflight/find_config exit 42 and test Preflight exits 0/1/2:
+  0 = both phases ready; 1 = blocker/invalid order; 2 = Phase A passed, Phase B deferred.
+  Restart actions are diagnostics, not a process exit-code namespace;
+  check_description exit 42 remains a separate description-only contract.
