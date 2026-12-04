@@ -37,8 +37,10 @@ TEST FIRST: красный тест → фикс → зелёный; зерка�
 - [x] PF-03-1 main() собирает все CheckResult в общий список; required FAIL или
   INCOMPLETE → exit 1; иначе (нет required FAIL) → exit 0; exceptions →
   FAIL-строка для этой проверки, отчёт продолжается.
-- [ ] PF-03-2 Exit codes Preflight: only 0 (ready) and 1 (blocker/INCOMPLETE);
-  exit 42 is not used for restarts by Harness or v8project.
+- [ ] PF-03-2 Exit codes Preflight: 0 (both phases ready), 1 (blocker or
+  invalid phase/order), 2 (Phase A passed; Phase B deferred). Exit 42 is not
+  used for Preflight/find_config restarts; description-gate exit 42 remains
+  a separate contract.
 - [x] PF-03-3 Тесты: exit-code matrix (пустой проект, FAIL обязательное,
   SKIP, NOT_APPLICABLE, WARN-only), report-contains-all-checks.
 
