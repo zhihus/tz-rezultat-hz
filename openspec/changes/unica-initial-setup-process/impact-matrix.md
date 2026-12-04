@@ -184,6 +184,19 @@ Proposal/design/tasks перечисленных соседних changes про
 | openspec/changes/mit-license/tasks.md | RETAIN | Completed license delivery is independent of startup behavior. | No process dependency. |
 | openspec/changes/report-skill-install-status/design.md | VERIFY | Universal mirror/install reporting applies after implementation delivery; it does not change runtime ordering. | Final delivery reports sync/install/session state. |
 
+### 3.3 Remaining active OpenSpec documents explicitly reviewed
+
+| openspec/changes/fix-pipeline-live-run-defects/specs/build-spec/spec.md | VERIFY | pii=keep substitution, overrides merge, standalone verify_template and tz_tool render/build flags remain downstream; they must consume the PII/sample state produced before Step 4. | Existing build-spec regressions; no new extraction bypass. |
+| openspec/changes/fix-pipeline-live-run-defects/specs/extract-spec/spec.md | VERIFY | sdt headers/footers, majority merge, nested tables and title code tokenization remain intact; extract is gated until Step3 sample confirmation and PII selection. | Existing extract regressions plus Step3 handoff gate. |
+| openspec/changes/fix-pipeline-live-run-defects/specs/lint-gates/spec.md | VERIFY | G12/G13/G9 lint/map behavior remains downstream and unchanged; new initialization does not invoke lint before Stage10/production Step2. | Existing lint/map/final_gate tests. |
+| openspec/changes/mit-license/specs/public-distribution/spec.md | RETAIN | License text, holder and third-party disclosure are unrelated to Unica initialization or production question timing. | No runtime/process dependency; release/license tests remain unchanged. |
+| openspec/changes/public-repo-scope/proposal.md | VERIFY | Public source scope remains unchanged; this new matrix and updated OpenSpec stay tracked, while private installs/runtime/user samples remain excluded. | Privacy and release-scope tests; no release package includes development matrix. |
+| openspec/changes/public-repo-scope/tasks.md | VERIFY | Existing scope checklist continues to require OpenSpec tracked, user/customer samples excluded and mirrors synchronized; no process ordering change. | test_gitignore_scope, test_no_pii and sync tests. |
+| openspec/changes/report-skill-install-status/specs/dev-workflow/spec.md | VERIFY | Any later skill-file update requires reporting global install sync, single installation and new-session requirement; applies to future implementation delivery, not startup sequence. | Final report contains sync/install/session status. |
+| openspec/changes/run-59-fixes/design.md | UPDATE | Preflight cf/cfe path guard belongs to Phase B after workspace/source-set confirmation; preserve output/CLI and document-code rules except that unresolved code prompt moves to Step3 pack. | Design no longer permits Phase A workspace guard or Step2 code question. |
+| openspec/changes/synthetic-samples/proposal.md | VERIFY | Synthetic demo and empty user sample slot remain distinct from confirmed project sample selection; the Step3 pack must not imply public sample upload. | Sample/privacy policy and golden-slot tests. |
+| openspec/changes/synthetic-samples/tasks.md | VERIFY | Existing synthetic demo/golden slot and optional sample tests remain; project-level sample confirmation is not a repository fixture and does not modify examples. | sample suite, test_no_pii and process Step3 pack tests. |
+
 ## 4. Канонический runtime и конфигурация
 
 | Файл | Статус | Целевое содержание | Проверка |
@@ -335,7 +348,7 @@ Proposal/design/tasks перечисленных соседних changes про
 | tests/test_bootstrap.py | VERIFY | Bootstrap remains independent of Preflight exits. |
 | tests/test_bootstrap_ps1.py | VERIFY | Windows wrapper remains independent of Preflight exits. |
 | tests/test_no_pii.py | VERIFY | Matrix/docs/config contain no customer/personal data; PII policy preserved. |
-| tests/test_description_gate.py | ADD | Missing/placeholder/valid description, --text, exit 42, no restart side effect. |
+
 | tests/test_preflight_phase_handoff.py | ADD | Same-run identity, expiry, corruption, changed context and A→B transition. |
 | tests/test_source_inventory_fingerprint.py | ADD | Tracked/untracked/ignored source add/delete/rename/content change and unverifiable snapshot. |
 | tests/test_samples_pack_handoff.py | ADD | Single Step3 pack, persistence, PII-before-extract, no Step5 duplicate. |
