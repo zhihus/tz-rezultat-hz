@@ -17,14 +17,15 @@ Unica (`check_deps`). При отсутствии записи все дальн
 - **THEN** печатается `[FAIL] рабочая папка` с действием и процесс прекращает тяжёлые проверки
 
 ### Requirement: Дочерние процессы Unica корректно завершаются
-`_check_unica_handshake` и `_check_unica_index` MUST использовать
-`try/finally` вокруг `Popen` и MUST гарантировать `terminate()` +
-`wait()` с `kill()`-fallback при любом исключении, включая
-`BrokenPipeError` при записи в `stdin`. Завершённые процессы не
-оставляются завершёнными без `wait()`.
+`_check_unica_handshake` MUST использовать `try/finally` вокруг `Popen`
+и гарантировать `terminate()` + `wait()` с `kill()`-fallback при любом
+исключении, включая `BrokenPipeError` при записи в `stdin`. Отдельный
+`_check_unica_index` не запускается: Preflight не создаёт дочерний процесс
+для построения/прогрева индекса; индекс подтверждается живым вызовом агента
+в активной MCP-сессии после подготовки workspace.
 
 #### Scenario: BrokenPipe при записи в stdin
-- **WHEN** дочерний процесс Unica завершается до записи запроса и вызов `stdin.write` бросает `BrokenPipeError`
+- **WHEN** дочерний процесс handshake Unica завершается до записи запроса и вызов `stdin.write` бросает `BrokenPipeError`
 - **THEN** исключение обрабатывается, процесс завершается (terminate/kill), preflight печатает `[FAIL]` с диагностикой и не завершается необработанным traceback
 
 #### Scenario: таймаут ожидания ответа
