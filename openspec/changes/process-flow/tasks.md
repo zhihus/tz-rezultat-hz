@@ -95,3 +95,18 @@
   advancing baseline, and no raw contents/credentials persisted.
 - [ ] 7.3 Map each changed artifact to dependent setup stages and ensure
   unchanged artifacts do not trigger discovery/config-generation/Git prep.
+
+## 8. Follow-up reconciliation: initial setup handoff
+
+- [ ] 8.1 Move the samples pack from production Step 5 to the end of Step 3,
+  after sample-set/project confirmation and before Step 4 extract. Persist
+  selected samples, target code, PII mode and template scope as project state.
+- [ ] 8.2 Move only the PII-mode and unresolved target-code questions from
+  Step 2 §2 to the Step 3 samples pack; preserve all other verbatim prompts.
+- [ ] 8.3 Business-ТЗ uses the PII choice (sanitize/keep); technical-ТЗ
+  skips the question and explicitly records the default `sanitize`.
+- [ ] 8.4 Treat codes parsed from sample filenames as reference-sample codes
+  only. They may locate existing reference TZ folders but MUST NOT become
+  the target document code or imply that a target TZ is new.
+- [ ] 8.5 Update question-pack/process contract tests for one Step3 pack,
+  saved-state handoff and no Step5 duplicate.
