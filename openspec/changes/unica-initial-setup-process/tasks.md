@@ -52,9 +52,16 @@ actually executed; this task list only defines their required future changes.
   `synthetic-samples`, `answer-consistency-check`, `question-packs-batching`,
   `description-gate-script`, `integrate-analyst-methodology`,
   `question-necessity-gate`, `self-grill-immediate-question`,
-  `fix-publication-defects`, `run-59-fixes` and the directly related
-  requirements in `fix-run-59-defects`. Follow impact-matrix.md; do not update
+  `fix-publication-defects`, `run-59-fixes` and `fix-run-59-defects`,
+  including its `skill-process` spec. Review proposal/design/tasks listed in
+  impact-matrix.md section 3.1 and preserve checked historical task entries.
+  Follow impact-matrix.md; do not update
   unrelated proposals/designs/tasks merely because they are adjacent.
+
+- [ ] 1.9 Resolve the ownership conflict for the new ТЗ code: move its
+  question from Step 2 §2 megapack into the Step 3 samples pack. Reuse an
+  explicit project-manifest/user code; never infer from sample filenames and
+  never ask again in Step 5.
 
 ## 2. Runtime implementation — canonical source
 

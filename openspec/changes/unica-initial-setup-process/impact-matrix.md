@@ -97,6 +97,64 @@ Samples pack выполняется один раз в конце Step 3, пос
 
 Proposal/design/tasks перечисленных соседних changes просматриваются на устаревшие операционные описания. Менять их только при конкретном конфликте; историческая мотивация и независимые требования сохраняются. Capability specs build-spec, extract-spec и lint-gates внутри fix-pipeline-live-run-defects относятся к обработке документов: оставить неизменными, если не содержат зависимостей от startup order, question timing или Unica readiness.
 
+
+### 3.1 Дополнительно найденные proposal/design/tasks и смежные capability specs
+
+Эти файлы обнаружены при проверке содержимого соседних OpenSpec changes. Выполненные task entries сохраняются как исторический журнал; корректируются нормативные proposal/spec/design и незавершённые tasks либо добавляются явные reconciliation tasks.
+
+| Файл | Статус | Целевое содержание | Проверка |
+|---|---|---|---|
+| openspec/changes/unica-first-call-order/proposal.md | UPDATE | Step 2/ DESCRIPTION GATE/вопросы не допускаются до полного readiness tail. Зафиксировать Phase A → first view → Phase B prep → second view → final B → search → control search → all-page check → metadata read → Stage 11. | Не ставить search после check_description; Step 1 exit совпадает со Stage 10. |
+| openspec/changes/unica-first-call-order/tasks.md | UPDATE | Step 1 exit не считается достигнутым после одного search; требуется контрольный поиск, все страницы check и контрольное чтение метаданных. | Acceptance criteria Step1 exit совпадают с Stage 10. |
+| openspec/changes/unica-live-session-warmup/proposal.md | UPDATE | Удалить фиксированные 7000 ms/900 s и смешение лимитов; ожидание только по текущей host/task schema с тем же taskId. Добавить final Phase B и full readiness tail. | Нет wait SLA, приписанного Unica; bounded local backoff указан отдельно. |
+| openspec/changes/unica-live-session-warmup/tasks.md | UPDATE | Убрать ссылки на 7000 ms/900 s и старый порядок; тесты сохраняют taskId, используют current schema, ждут полный check и metadata read. | Ни одна активная задача не фиксирует старый polling contract. |
+| openspec/changes/process-flow/proposal.md | UPDATE | Samples pack перемещён со Step 5 на конец Step 3 после классификации кандидатов и до Step 4 extract; content questions/description gate — после Stage 10. | Совпадение proposal с process-flow spec и question packs. |
+| openspec/changes/process-flow/tasks.md | UPDATE | Step 3 pack перед Step 4; Step 4 использует сохранённые sample/code/PII/scope; Step 5 не задаёт пакет повторно. | Contract tests enforce Step3-before-Step4 and no Step5 repeat. |
+| openspec/changes/question-packs-batching/proposal.md | UPDATE | Samples pack Step 3 before extraction, not Step 5 before build; content/consistency questions only after full readiness. | Совпадение proposal со spec и process-flow. |
+| openspec/changes/question-packs-batching/tasks.md | UPDATE | Перенести samples pack из Step 5 в Step 3; Step 5 использует сохранённые значения без повторных вопросов. | Contract tests enforce placement and no duplication. |
+| openspec/changes/progress-check-project-lifecycle/proposal.md | UPDATE | Resume включает повторную проверку session-bound Phase A, current workspace view, control search и полный readiness до анализа; live index не сохраняется. | Совпадает с Phase A/B и progress spec. |
+| openspec/changes/progress-check-project-lifecycle/tasks.md | UPDATE | Полный readiness tail и source-inventory invalidation, не только view/control search. | Tests cover new session, stale handoff and untracked source edit. |
+| openspec/changes/description-gate-script/proposal.md | UPDATE | Скрипт запускается только после Stage 10 и сохранения описания; exit 42 — только исправление описания, не restart. | Placement matches Stage 11. |
+| openspec/changes/description-gate-script/tasks.md | VERIFY | Завершённые test-first пункты о том, что скрипта ещё не было, остаются историческим журналом; не переписывать выполненный факт. | Нет активной задачи, требующей ранний gate/restart. |
+| openspec/changes/integrate-analyst-methodology/proposal.md | UPDATE | Deep Research начинается только после Stage 10, description gate и полного скана; Self-Grill следует за research; export fallback разрешён только в последующем обычном Deep Research. | Совпадение с research-phase spec и Stage 11. |
+| openspec/changes/integrate-analyst-methodology/tasks.md | VERIFY | Выполненные пункты остаются историей; live validation не считает один sample unica_search доказательством полной readiness. | Любая живая проверка учитывает полный readiness tail. |
+| openspec/changes/answer-consistency-check/proposal.md | UPDATE | Consistency check после research/content megapack и до §6, но только после Stage 10. | Proposal order matches Stage 11 and question-packs. |
+| openspec/changes/answer-consistency-check/tasks.md | VERIFY | Исторический checklist; менять только при обнаружении действующей инструкции, допускающей вопросы до readiness. | Нет pre-readiness execution instruction. |
+| openspec/changes/self-grill-immediate-question/proposal.md | UPDATE | Grill pool подготавливается исследованием после Stage 10; первый вызов после согласия остаётся немедленным. | Stage10 → research → consent → same-response first question. |
+| openspec/changes/self-grill-immediate-question/tasks.md | VERIFY | Сохранить immediate-first-question, но не допустить переноса Self-Grill до readiness/research. | Нет конфликтующего task order. |
+| openspec/changes/question-necessity-gate/proposal.md | UPDATE | check_questions выполняется после Stage10/research/content pack и до §6; не создаёт вопросов до readiness. | Соответствует question-lint spec. |
+| openspec/changes/question-necessity-gate/tasks.md | UPDATE | Уточнить readiness-first размещение check_questions; сам гейт остаётся до §6. | Contract tests reject pre-Stage10 execution. |
+| openspec/changes/run-59-fixes/proposal.md | UPDATE | Preflight cf/cfe path guard явно относится к Phase B после view/project context; вопрос о коде ТЗ принадлежит Step 3 samples pack, не Step 2. | Proposal and pipeline-scripts spec agree. |
+| openspec/changes/run-59-fixes/tasks.md | UPDATE | Добавить reconciliation для Phase B path guard и единственного места вопроса о коде; completed entries сохранить как историю. | Ни один активный пункт не помещает guard в Phase A или задаёт code twice. |
+| openspec/changes/fix-run-59-defects/specs/skill-process/spec.md | UPDATE | Перенести вопрос о коде нового ТЗ из Step 2 §2 megapack в Step 3 samples pack. Код берётся из manifest/ответа пользователя; не выводится из sample filename и спрашивается один раз. Сохранить Self-Grill round rules и post-readiness-only export fallback. | Нет дублирования code question в Step2 и Step3; extract блокируется при отсутствующем обязательном коде. |
+| openspec/changes/fix-run-59-defects/proposal.md | UPDATE | Уточнить P7: вопрос о коде не добавляется в Step2 §2, а принадлежит Step3 samples pack. | Proposal не назначает владельцем вопроса Step2. |
+| openspec/changes/fix-run-59-defects/tasks.md | UPDATE | Сохранить completed implementation log; добавить reconciliation task для переноса code question в Step3 без дубля. | Текущие acceptance conditions совпадают с матрицей. |
+| openspec/changes/preflight-algorithm-fixes/proposal.md | UPDATE | Включить Phase A exit 2 (Phase B deferred), final read-only Phase B и find_config exits 0/1/2/3/4. | Не подразумевается, что Phase A = overall ready или что существуют только exits 0/1. |
+| openspec/changes/preflight-algorithm-fixes/tasks.md | UPDATE | PF-03-2 согласовать с exits 0/1/2; проверить PF-06/PF-07 against Phase B v8project и association-only find_config. | Unit tests cover exit matrix and prep-vs-dispatch separation. |
+| openspec/changes/fix-pipeline-live-run-defects/proposal.md | VERIFY | Уже описывает Phase A, first view, Phase B и запрет initial export fallback; оставить, если полный check/metadata tail согласован. | Сверить каждое нормативное утверждение с новым алгоритмом. |
+| openspec/changes/fix-pipeline-live-run-defects/tasks.md | UPDATE | Preflight tasks должны требовать final Phase B до search и полный readiness tail, а не останавливаться на Phase A/view/v8project/Git. | Task acceptance reaches Stage 10. |
+| openspec/changes/deps-template/proposal.md | VERIFY | Уже задаёт A/B и DEFERRED semantics; сохранить, если не допускает B dispatch до окончания подготовки workspace. | Сверить с preflight-integration. |
+| openspec/changes/deps-template/tasks.md | UPDATE | Незакрытые задачи включают same-run Phase A reuse, read-only final B после prep и exit 2 при deferred B. | Handoff и final-dispatch tests. |
+| openspec/changes/deps-walk/proposal.md | VERIFY | Декларирует полный dependency registry и A/B dispatch; сохранить при условии, что B не запускается до project prep. | Сверить с final dispatcher decision. |
+| openspec/changes/deps-walk/tasks.md | UPDATE | B dispatch read-only and post-preparation; A rows of phase B are DEFERRED and phase A exits 2. | Tests reject repeated mutation in final dispatcher. |
+| openspec/changes/preflight-restart-check/proposal.md | VERIFY | Уже требует минимальную view revalidation и запрещает unconditional restart. | Нет устаревшего exit42/find_config claim. |
+| openspec/changes/preflight-restart-check/tasks.md | VERIFY | Completed task history сохранить; менять только если unchecked task требует restart при обычном v8project update. | Successful same-session view does not restart. |
+| openspec/changes/fix-publication-defects/proposal.md | RETAIN | Описывает только severity необязательной network probe, не startup sequence. | Обязательные transport failures остаются blocking. |
+| openspec/changes/fix-publication-defects/tasks.md | RETAIN | Завершённый журнал network warning не влияет на порядок стадий. | Нет downgrade required transport failure. |
+| openspec/changes/format-agent-upstream/proposal.md | VERIFY | Pinned upstream acquisition остаётся host-level dependency и проверяется в Phase A. | Format-agent row assigned to Phase A. |
+| openspec/changes/format-agent-upstream/design.md | VERIFY | Pinned file set/hash/fetch algorithm остаётся неизменным; runtime integrity check сохраняет глубину. | Exact-set/hash/idempotency/offline tests. |
+| openspec/changes/format-agent-upstream/specs/runtime-bootstrap/spec.md | VERIFY | Format-agent/bootstrap integrity остаётся обязательной host-level Phase A check. | Нет workspace dependency; проверка полной глубины. |
+| openspec/changes/format-agent-upstream/tasks.md | VERIFY | Completed Bootstrap acquisition log остаётся; phase reassignment выполняется в Preflight change. | Не ослаблять upstream acquisition. |
+| openspec/changes/report-skill-install-status/proposal.md | VERIFY | Универсальное правило отчёта о mirrors/install остаётся применимым к будущей реализации; runtime order не меняет. | Final report confirms sync, installed copy and new-session requirement. |
+| openspec/changes/report-skill-install-status/tasks.md | VERIFY | То же правило относится к поставке изменённого скилла, а не к алгоритму запуска. | Проверить AGENTS mirror requirement and final delivery report. |
+| openspec/changes/sanitize-identifiers/proposal.md | VERIFY | Privacy gate охватывает новую матрицу и все OpenSpec edits; примеры остаются synthetic. | test_no_pii scans tracked OpenSpec. |
+| openspec/changes/sanitize-identifiers/design.md | VERIFY | Matrix/test fixtures/docs не должны содержать customer identifiers или private paths. | PII scan across all tracked files. |
+| openspec/changes/sanitize-identifiers/specs/anonymization/spec.md | VERIFY | Все новые/изменённые tracked OpenSpec файлы подпадают под privacy gate. | Gate includes openspec/. |
+| openspec/changes/sanitize-identifiers/tasks.md | VERIFY | Эта матрица и будущие specs должны участвовать в полном tracked-file scan. | Full tracked-file privacy scan. |
+| openspec/changes/purge-git-history/proposal.md | RETAIN | History hygiene не меняет runtime startup; сохранить независимую политику. | This change performs no history rewrite. |
+| openspec/changes/purge-git-history/specs/public-distribution/spec.md | VERIFY | Сохранить active/archived OpenSpec paths и public history; матрица — обычный tracked OpenSpec file. | Нет rewrite/force-push; OpenSpec retained. |
+| openspec/changes/purge-git-history/tasks.md | RETAIN | Cleanup tasks независимы; текущая работа не переписывает history. | No current task requires force push. |
+
 ## 4. Канонический runtime и конфигурация
 
 | Файл | Статус | Целевое содержание | Проверка |
@@ -108,7 +166,10 @@ Proposal/design/tasks перечисленных соседних changes про
 | .zcode/skills/tz-rezultat-hz/scripts/gen_deps.py | UPDATE | Генерирует stable id/name/phase/required/enabled/platforms в порядке template; invalid/duplicate phase/id не принимаются. | Детерминированная генерация и parity с template. |
 | .zcode/skills/tz-rezultat-hz/references/deps.template.ru.yaml | UPDATE | Все зависимости назначены A/B по входным данным проверки: host dependencies — A; project/workspace/sample/Git/v8project — B. Requiredness/platforms сохраняются. | Построчное сопоставление всех прежних checks с preflight-integration. |
 | .zcode/skills/tz-rezultat-hz/references/deps.yaml | GENERATED | Generated registry отражает template, содержит phase и stable ids; вручную не редактируется. | Regenerate и полное structural equality. |
-| .zcode/skills/tz-rezultat-hz/scripts/check_description.py | ADD | Проверяет описание после Stage 10; поддерживает --work и --text по активному контракту; exit 42 только при отсутствующем/placeholder описании, 0 — valid; не вызывает restart. | CLI/unit tests: absent, placeholder, min length, valid text, encoding, work path. |
+| .zcode/skills/tz-rezultat-hz/scripts/check_description.py | UPDATE | Проверяет описание после Stage 10; поддерживает --work и --text по активному контракту; exit 42 только при отсутствующем/placeholder описании, 0 — valid; не вызывает restart. | CLI/unit tests: absent, placeholder, min length, valid text, encoding, work path. |
+| .zcode/skills/tz-rezultat-hz/scripts/check_questions.py | UPDATE | Проверяет журнал вопросов только после Stage 10/research/content pack и до §6; absence claims требуют depth evidence. Не запускается до готовности Unica. | Question class/source/duplicate/depth tests and process-order test. |
+| .zcode/skills/tz-rezultat-hz/scripts/check_map.py | UPDATE | Запускается только на Step 6 map gate после создания карты; собирает все нарушения в map pack и выполняет один повторный check. Не относится к initial Unica setup. | G17/G9 and map-pack tests; no call before Stage 10. |
+| .zcode/skills/tz-rezultat-hz/scripts/sync_check.py | VERIFY | Проверяет полный состав и содержимое canonical/mirror files, включая новые/удалённые файлы. | Sync tests for missing/extra/changed entries. |
 | .zcode/skills/tz-rezultat-hz/scripts/find_samples.py | UPDATE | Поиск/классификация образцов в Step 3; finding candidates отделён от подтверждения пользователем; подтверждённый набор сохраняется для Step 4. | Filter/classification tests; неподтверждённые образцы не передаются в extract. |
 | .zcode/skills/tz-rezultat-hz/scripts/init_project.py | UPDATE | Сохраняет только подтверждённые sample set, код, PII mode и template scope; не выводит новый код из имён образцов и не теряет уже известные решения. | Layout/new-TZ tests и persistence/no-duplicate tests. |
 | .zcode/skills/tz-rezultat-hz/scripts/tz_tool.py | UPDATE | Передаёт подтверждённый PII mode в extract_spec; progress records соответствуют Step 3/4/5; Step 5 не инициирует samples pack повторно. | CLI args, progress record и no-repeat tests. |
@@ -135,6 +196,7 @@ Proposal/design/tasks перечисленных соседних changes про
 | README.ru.md | VERIFY | Русское описание не обещает начать с вопросов и не считает handshake готовностью Unica. | Смысловой паритет с README.md. |
 | llms.txt | UPDATE | Убирает «goal question first» до setup и ошибочное представление о v8project; кратко фиксирует 11-stage init, readiness gate и Step 3 pack. | Проверка Process outline и всех путей/ссылок. |
 | AGENTS.md | RETAIN | Общие правила разработки/OpenSpec/Git/mirror не задают runtime-порядок Unica. | Ручная проверка отсутствия operational claims. |
+| docs/development-and-publication-policy.md | VERIFY | Public-only publication rules apply to the matrix and all later implementation files; no process rewrite is required. | Privacy/public-scope scan. |
 | docs/development-and-publication-policy.md | RETAIN | Политика публикации не описывает запуск Unica. | Проверка отсутствия старого процесса. |
 | docs/project-boundaries-and-publication.md | RETAIN | Границы публикации не описывают запуск Unica. | Проверка отсутствия старого процесса. |
 | PUBLISHING.md | RETAIN | Release procedure не меняет runtime flow; matrix не включается в release ZIP. | Проверка package source/allowlist. |
@@ -156,6 +218,9 @@ Proposal/design/tasks перечисленных соседних changes про
 | конвейер/tz_tool.py | GENERATED | Зеркало Step boundaries and PII argument flow. | Hash parity + CLI tests. |
 | конвейер/extract_spec.py | GENERATED | Зеркало extractor. | Hash parity + extraction/PII tests. |
 | конвейер/tz_common.py | GENERATED | Зеркало fingerprints/handoff helpers. | Hash parity + helper tests. |
+| конвейер/check_description.py | GENERATED | Mirror of existing canonical description gate; same --work/--text and exit 42 description-only behavior. | sync_check parity. |
+| конвейер/check_questions.py | GENERATED | Mirror of the question journal gate; same phase/timing and diagnostic contract. | sync_check parity + question tests. |
+| конвейер/check_map.py | GENERATED | Mirror of the map gate; same map-pack/recheck contract. | sync_check parity + map tests. |
 | конвейер/user_messages.py | GENERATED | Зеркало user message catalogue. | Hash parity + protocol tests. |
 | tests/run_all.py | UPDATE | Все новые contract tests попадают в regression/full; quick mode не скрывает отсутствие запуска phase/process tests. | Проверить discovery, режимы, статусы и CI invocation. |
 | tests/run_tests.py | VERIFY | Golden DOCX tests остаются sample-dependent и не подменяют startup/process regression tests. | Проверить SKIP/INCOMPLETE и изоляцию sample slot. |
@@ -200,6 +265,13 @@ Proposal/design/tasks перечисленных соседних changes про
 | tests/test_find_config_restart.py | UPDATE | No v8project generation and no exit 42/restart. |
 | tests/test_check_progress.py | UPDATE | Durable state vs live readiness; fingerprints and changed artifacts. |
 | tests/test_progress_hooks.py | UPDATE | Only owning scripts write durable progress; live readiness never persisted. |
+| tests/test_description_gate.py | UPDATE | Existing tests cover missing/placeholder/short/valid; extend --text persistence and assert exit 42 is description-only, never restart. Placement is covered by process contract tests. |
+| tests/test_check_map_g17_depth.py | UPDATE | Preserve adopted/new-object depth distinction; map check remains a later production gate, not initial setup. |
+| tests/test_check_map_g9_new.py | UPDATE | Preserve new-object kind detection and confirm its placement in the map-validation stage. |
+| tests/test_run59_map_fixes.py | UPDATE | Preserve map regressions and verify map-pack/recheck ordering. |
+| tests/test_run59_p3_checkmap.py | UPDATE | Preserve P3 check_map coverage; it is not an Unica startup probe. |
+| tests/test_run59_preflight_guard.py | UPDATE | Verify cf/cfe path guard occurs in Phase B after workspace/project context, not before first view. |
+| tests/test_run59_diff_description.py | VERIFY | Downstream diff-description check remains independent; it cannot bypass initial readiness gates. |
 | tests/test_process_contract.py | UPDATE | Exact startup/production step order; obsolete claims rejected. |
 | tests/test_question_packs_contract.py | UPDATE | §1/content questions after readiness; Step3 samples pack before Step4; no Step5 repeat. |
 | tests/test_init_project_new_tz.py | UPDATE | New code not inferred from sample filename; explicit code persists. |
@@ -251,3 +323,16 @@ Proposal/design/tasks перечисленных соседних changes про
 Содержимое просмотрено у текущих proposal/design/tasks и двух capability specs; preflight.py, find_config.py, check_progress.py, gen_deps.py, init_project.py, find_samples.py, tz_tool.py, extract_spec.py, tz_common.py, user_messages.py; canonical SKILL/references/scripts README; docs/process-ru.md, docs/code-review/preflight-fix-spec.md, README.md, README.ru.md, llms.txt, AGENTS.md; конвейер mirrors; test runner, CI/release workflow, build_release; связанные active OpenSpec specs из раздела 3 и base OpenSpec из раздела 2.
 
 Эта отметка фиксирует фактически просмотренные области, но не заменяет повторный поиск по остальному дереву и не означает, что runtime, tests или документация уже изменены.
+
+## 11. Результаты второго прохода и новые зависимости
+
+Второй проход добавил группы proposal/design/tasks из раздела 3.1, дополнительные базовые спецификации и тесты. В частности:
+
+- check_description.py и tests/test_description_gate.py уже существуют; их статус исправлен на UPDATE, а не ADD.
+- Добавлены check_questions.py, check_map.py, их зеркала и связанные тесты.
+- Добавлена ранее пропущенная fix-run-59-defects/specs/skill-process/spec.md: требование размещало вопрос о коде нового ТЗ в Step 2 §2, что конфликтует с новым Step 3 samples pack.
+- Решение конфликта: незаполненный код ТЗ спрашивается один раз в Step 3 samples pack; уже известный код повторно не спрашивается; код не выводится из имени образца.
+- Проверены active changes format-agent-upstream, report-skill-install-status, sanitize-identifiers и purge-git-history; их требования включены в матрицу как VERIFY/RETAIN.
+- Дополнительно просмотрены base specs compare-spec, document-language, document-output, golden-slot-references-business, miniprofiles, public-distribution, stage2-golden-render-fixes и test-runner-verdict.
+
+Этот раздел не означает закрытие полного обхода. Остаётся машинно сверить все пути матрицы с branch tree и содержательно проверить оставшиеся active OpenSpec documents. Любая новая находка добавляется в таблицы выше и требует повторной самопроверки.

@@ -105,9 +105,11 @@ they are not declared as Modified Capabilities here because they are not yet
 archived base capabilities. The active `public-repo-scope`, `synthetic-samples`, `answer-consistency-check`,
 `question-packs-batching`, `description-gate-script`,
 `integrate-analyst-methodology`, `question-necessity-gate`,
-`self-grill-immediate-question`, `fix-publication-defects` and `run-59-fixes`
-changes are also aligned. The complete path-by-path scope and target behavior
-are recorded in `impact-matrix.md`; this matrix is the acceptance inventory.
+`self-grill-immediate-question`, `fix-publication-defects`, `run-59-fixes`,
+`fix-run-59-defects`, `format-agent-upstream`, `sanitize-identifiers` and
+`report-skill-install-status` changes are reconciled or explicitly retained as
+independent. The complete path-by-path target behavior and verification are
+recorded in `impact-matrix.md`; this matrix is the acceptance inventory.
 
 ## Impact
 

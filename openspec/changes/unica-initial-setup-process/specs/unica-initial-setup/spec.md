@@ -608,3 +608,29 @@ second-pass search produces no new affected files.
   affected file is found
 - **THEN** the matrix may be marked closed for the specification phase;
   runtime implementation and tests remain separate incomplete tasks
+### Requirement: Samples pack owns unresolved document code exactly once
+The mandatory samples pack MUST be completed at the end of production Step 3,
+after candidate samples have been discovered/classified and before Step 4
+runs extract_spec. It MUST capture the confirmed sample selection, document
+code, PII mode and template scope. A document code explicitly present in the
+canonical project manifest or already provided by the user MUST be reused.
+If it is unresolved, the question MUST be asked in this Step 3 pack only; it
+MUST NOT also appear in the Step 2 content megapack or be repeated in Step 5.
+A code MUST NOT be inferred from sample filenames. Step 4 extraction is
+blocked while any required pack value remains unresolved; Step 5 consumes
+the saved values.
+
+#### Scenario: code already supplied
+- **WHEN** the document code is explicitly present in the canonical project
+  manifest or was already provided by the user
+- **THEN** the Step 3 samples pack reuses it and does not ask again
+
+#### Scenario: code is unresolved
+- **WHEN** Step 3 reaches the samples pack and no canonical/user code exists
+- **THEN** the code question is asked in the samples pack before extraction;
+  it is omitted from the Step 2 megapack and not repeated at Step 5
+
+#### Scenario: sample filename contains a plausible code
+- **WHEN** a sample filename contains a code-like string
+- **THEN** that string is not adopted as the new document code; the user or
+  canonical project manifest remains the authority
