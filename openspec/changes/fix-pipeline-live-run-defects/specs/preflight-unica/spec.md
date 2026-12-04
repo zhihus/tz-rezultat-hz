@@ -3,7 +3,7 @@
 ## ADDED Requirements
 
 ### Requirement: Phase A preflight and first live call order
-Preflight MUST проверять только локальную инфраструктуру (Phase A: плагин, версия, рантайм, компоненты, MCP-связь, активная сессия) — без v8project.yaml и без прогрева индекса. Создание/подтверждение v8project.yaml и Git-шаг — после первого живого вызова `unica.view {}`. Первый вызов, инициирующий индексацию (`unica.search`), — только после `v8project.yaml` и Git-шага.
+Preflight Phase A MUST проверять локальную инфраструктуру и транспорт Unica: выбранную регистрацию plugin cache, runtime/artifact integrity, MCP initialize handshake и подключение к текущей клиентской сессии по connection/tool-pool metadata. Phase A MUST NOT требовать реальный `unica.*` workspace-запрос и MUST NOT заявлять workspace/index/repository readiness. После Phase A первым live workspace-вызовом выполняется `unica.view {}`; затем внутри Phase B выполняются project association, подготовка/проверка `v8project.yaml` и Git; первый индексирующий вызов `unica.search` разрешён только после этих действий.
 
 #### Scenario: preflight Phase A не создаёт v8project.yaml
 - **WHEN** рабочая папка без v8project.yaml запускает preflight

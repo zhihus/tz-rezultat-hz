@@ -1,8 +1,7 @@
 # Spec Delta
 
 ## Purpose
-Preflight доказывает подключение живой MCP-сессии Unica к активной сессии
-клиента; прогрев RAM-индекса выполняется первым живым вызовом индексации
+Preflight доказывает регистрацию и транспортное подключение MCP-сервера Unica к активной сессии клиента, но не готовность workspace или индекса; прогрев RAM-индекса выполняется первым живым вызовом индексации
 (`unica.search`, после `unica.view` + создания/подтверждения `v8project.yaml` и
 Git-шага). Готовность индекса НЕ может быть заявлена по результату отдельного
 временного процесса. Ожидание — по фактическому контракту Unica (native MCP
@@ -190,3 +189,28 @@ native MCP Tasks либо `unica.task.get`/`unica.task.result` (≤ 7000 мс,
   indexing/dependencyPending
 - **THEN** index readiness remains UNKNOWN until indexing/waiting and a valid
   current-session control result complete
+
+### Requirement: Phase A proves transport connectivity only
+
+Phase A MAY use local plugin/runtime inspection, MCP protocol `initialize`
+and active-session connection metadata (ZCode log event or equivalent current
+tool-pool evidence). It MUST NOT call `unica.view`, `unica.search`,
+`unica.check` or another workspace-level Unica operation. Initialize proves
+that the binary starts; active-session evidence proves that the client is
+connected. Neither one alone proves workspace, index or repository readiness.
+
+If `ZCODE_SESSION_ID` is unavailable, explicit current-session tool-pool
+evidence that Unica tools are present MAY establish transport readiness. If
+neither session metadata nor tool-pool evidence is available, a required
+Unica dependency is INCOMPLETE, not PASS. The first workspace operation
+remains `unica.view {}` after Phase A passes.
+
+#### Scenario: non-ZCode host exposes tool pool
+
+- **WHEN** the host does not expose `ZCODE_SESSION_ID` but exposes Unica tools in its active tool pool
+- **THEN** Phase A may report TRANSPORT_READY without a workspace call
+
+#### Scenario: no current-session evidence
+
+- **WHEN** neither connection metadata nor tool-pool evidence exists
+- **THEN** required Unica readiness is INCOMPLETE

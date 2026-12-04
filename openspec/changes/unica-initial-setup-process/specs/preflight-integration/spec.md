@@ -22,15 +22,18 @@ Phase A covers host-level prerequisites: Harness applicability, writable
 work folder guard, Python/bootstrap runtime, pinned package probes, settings,
 format-agent integrity, grilling, tz-1c-style and other installed-skill
 integrity, Word COM/LibreOffice renderer availability and trial render,
-PowerShell, WScript, and the Unica plugin/runtime/handshake/active-session
-slice. Each check retains its current implementation and diagnostic depth.
+PowerShell, WScript, and the Unica plugin/runtime/transport slice. The Unica
+slice includes local registration/artifact validation, MCP initialize and
+active-session transport evidence; it MUST NOT call `unica.view`,
+`unica.search`, `unica.check` or another workspace-level tool. A standalone
+handshake does not prove that the active session is connected.
 
 Phase B covers project-scoped prerequisites: project association, canonical
 project manifest, workspace/project layout, sample layout, v8project/source
 set validation, Git root and policy, repository readiness, and any other
 dependency whose inputs require selected project/workspace artifacts.
-Unica `view` provides workspace discovery; it does not replace the other
-Phase B checks.
+Unica `view` provides the workspace-discovery handoff; it does not replace
+the other Phase B checks.
 
 #### Scenario: all Phase A toolchain checks remain active
 
@@ -38,11 +41,50 @@ Phase B checks.
 - **THEN** every applicable Phase A check runs and contributes its structured
   result to the same final verdict, whether or not Unica succeeds
 
+#### Scenario: Unica Phase A passes without a workspace operation
+
+- **WHEN** local plugin/runtime checks, MCP initialize and active-session
+  transport evidence pass before the first `unica.view {}`
+- **THEN** the Unica Phase A row is TRANSPORT_READY; it does not claim workspace
+  or index readiness
+
 #### Scenario: all Phase B project checks run
 
 - **WHEN** workspace discovery and project selection are complete
 - **THEN** every enabled Phase B check runs, including non-Unica project,
   sample, layout and Git checks
+
+### Requirement: Phase B has a preparation stage and a verification dispatch
+
+Phase B orchestration begins immediately after Phase A passes and the first
+live `unica.view {}` returns the workspace root and source-set inventory.
+Its preparation stage runs, in order: (1) project association and project
+selection using `find_config.py`/`projects.yaml`; (2) create or update
+`v8project.yaml` from the actual view; (3) re-run `unica.view {}` to verify
+the changed workspace; (4) Git repository preparation. If project
+association is ambiguous, pause for explicit user selection before later
+preparation steps.
+
+The final `preflight.py --phase B` dispatch runs only after this preparation
+stage. It validates the resulting association, project manifest, project and
+sample layout, v8project/source sets, Git and repository state. It MUST NOT
+repeat mutating setup actions. `find_config.py` runs once during preparation;
+the final dispatch checks the resulting project association read-only.
+Thus the setup operations are inside Phase B orchestration, while the final
+Phase B checker invocation is deliberately after their creation.
+
+#### Scenario: Phase B entry is available before preparation
+
+- **WHEN** Phase A passes and `unica.view {}` returns the selected workspace
+- **THEN** Phase B begins without requiring project association, v8project
+  or Git to be completed already
+
+#### Scenario: final Phase B check runs after preparation
+
+- **WHEN** project association, v8project verification and Git preparation
+  have succeeded
+- **THEN** the final Phase B dispatcher verifies every project-scoped row
+  once, without rerunning find_config or other mutation steps
 
 ### Requirement: Shared safety gates precede expensive checks
 
@@ -90,17 +132,101 @@ session; otherwise it repeats only the minimum required Phase A checks.
   changed
 - **THEN** stable Phase A checks are not repeated
 
+### Requirement: Phase A result handoff between separate processes
+
+When Phase A and Phase B run in different Preflight processes, Phase A MUST
+write an atomic, run-scoped handoff file under the operating-system temporary
+directory, never under `прогресс.json`, the source repository or the project
+workspace. The canonical path is
+`<system-temp>/tz-rezultat-hz/preflight/<run_id>/phase-a.json`.
+
+The handoff schema is `tz-preflight-phase-a/v1` and MUST contain:
+- `run_id`: 128-bit random hex token passed unchanged to both phase invocations;
+- `created_at_utc` and `expires_at_utc` (maximum age: 4 hours);
+- `work_root_sha256`: SHA-256 of normalized real work-root path;
+- `host_fingerprint_sha256`: OS/platform/architecture and Preflight interpreter identity;
+- `deps_sha256`: digest of generated deps file plus its authoring template;
+- `preflight_build_sha256`: digest identifying the Preflight implementation/schema used;
+- `checks`: stable Phase A rows with check id, verdict, requiredness, input fingerprint and reuse/revalidate marker;
+- optional `session_id_sha256` when the host exposes a stable active-session id;
+- `payload_sha256`: SHA-256 over canonical UTF-8 JSON of all preceding fields with sorted keys and compact separators.
+
+The file MUST be written through temp-file + atomic rename in a per-user
+temporary directory with restrictive permissions where supported. It MUST
+contain no raw paths, file contents, credentials, user-facing logs or session
+readiness claim. The checksum detects accidental corruption; it is not
+described as a signature or a defence against a malicious local editor.
+
+`preflight.py --phase B --run-id <run_id>` MUST reject a missing, malformed,
+checksum-invalid, expired, wrong-work-root, wrong-host, wrong-deps or
+wrong-build handoff with exit 1 and an instruction to rerun Phase A. It MAY
+reuse only stable rows whose input fingerprints still match. Session-bound
+rows (including Unica active-session connectivity) MUST be revalidated in
+the current process/session; they MUST NOT be accepted from the file.
+If the host exposes `session_id_sha256`, a mismatch invalidates all
+session-bound results but does not invalidate unrelated stable host checks.
+
+The handoff is single-run and ephemeral: remove it after Phase B reaches a
+terminal result or after expiry. It MUST NOT be copied to `прогресс.json`,
+committed, or reused by a later orchestration. `прогресс.json` continues to
+record only durable on-disk step state and fingerprints.
+
+#### Scenario: separate Phase B process consumes valid handoff
+
+- **WHEN** Phase B receives the matching run id and every handoff identity
+  field and digest is valid and unexpired
+- **THEN** stable unchanged Phase A rows are reused and volatile/session-bound
+  checks are revalidated
+
+#### Scenario: invalid or expired handoff
+
+- **WHEN** Phase B cannot validate the Phase A handoff
+- **THEN** it exits 1, does not infer Phase A success and instructs the agent
+  to run Phase A again
+
+#### Scenario: session identity changed
+
+- **WHEN** Phase B sees a different active session id from the optional
+  session binding
+- **THEN** it reruns session-bound checks but keeps other stable rows
+  reusable when their input fingerprints still match
+
+### Requirement: Shared safety gates precede expensive checks
+
+Argument and local manifest validation MAY run first. The Preflight MUST
+then run `check_write` before any external/network/child-process/COM/renderer
+or MCP probe that depends on the work folder. A failed write guard MUST
+prevent those probes from starting. It MUST NOT prevent independent local
+checks that are safe and do not need the work folder.
+
+#### Scenario: missing work folder
+
+- **WHEN** the work folder is absent or not writable
+- **THEN** the write failure is reported and no dependent external probes
+  are launched
+
+### Requirement: Phase dispatch preserves semantics and status accounting
+
+Phase membership controls only when a check executes; it MUST NOT change
+its implementation, requiredness, platform semantics, severity, remediation
+or output key. All results MUST feed the existing shared result registry,
+formatter, user-message catalog and one final report. A future-phase row is
+`DEFERRED`, not `SKIP`, `PASS` or completed. A required applicable FAIL or
+INCOMPLETE blocks; optional failures remain WARN; platform mismatch is
+`NOT_APPLICABLE` even for a required enabled row; required disabled is FAIL.
+
+#### Scenario: Phase B row in Phase A
+
+- **WHEN** Phase A encounters an enabled required Phase B dependency
+- **THEN** it prints `DEFERRED`, does not dispatch it, and reports that the
+  overall process is pending
+
 ### Requirement: Unica remains a normal dependency within the global flow
 
 Unica-specific setup may impose additional workspace sequencing after Phase A:
-`unica.view {}` → v8project creation/validation → Git setup → index search and
-verification → `unica.check`. This sequence MUST NOT bypass or reorder the
-other Phase A and Phase B dependency checks. DESCRIPTION GATE and analysis
-remain blocked until all required applicable checks across both phases and
-all Unica readiness gates are complete.
-
-#### Scenario: Unica passes but another dependency fails
-
-- **WHEN** Unica is ready but a required renderer, library, application or
-  installed-skill check fails
-- **THEN** the common Preflight verdict remains blocked by that dependency
+`unica.view {}` → Phase B preparation (project association, `v8project.yaml`,
+Git) → final Phase B validation → `unica.search`/control verification →
+`unica.check` through all pages → control metadata read. This sequence MUST
+NOT bypass or reorder the other Phase A and Phase B dependency checks.
+DESCRIPTION GATE and analysis remain blocked until all required applicable
+checks across both phases and all Unica readiness gates are complete

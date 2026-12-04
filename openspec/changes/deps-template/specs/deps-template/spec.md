@@ -63,9 +63,12 @@ source for Preflight. The per-project `<workdir>/deps.yaml` model is retired.
 
 ### Requirement: Phased records
 
-Every template record MUST declare `phase: A` or `phase: B`. Phase A is local
-infrastructure before `unica.view {}`; Phase B is project configuration and
-Git policy after `unica.view {}`, v8project preparation and Git preparation.
+Every template record MUST declare `phase: A` or `phase: B`. Phase A is host-level
+infrastructure before the first workspace-level `unica.view {}`. Phase B is the
+project-scoped workflow which begins after `unica.view {}`; its preparation
+substage performs project association, v8project creation/verification and Git
+preparation, and its final dispatch validates those artifacts and all other
+Phase B dependencies.
 
 #### Scenario: every record has a phase
 - **WHEN** the template is generated
@@ -75,9 +78,12 @@ Git policy after `unica.view {}`, v8project preparation and Git preparation.
 
 Preflight MUST invoke Phase A and Phase B explicitly. Phase A runs A records
 and reports B records as `[DEFERRED]`; they are not dispatched and are never
-counted as PASS or completed. Phase B MUST run after `unica.view {}`,
-v8project creation/validation and Git preparation. Analysis is forbidden
-until Phase B succeeds.
+counted as PASS or completed. Phase B orchestration begins immediately after
+`unica.view {}` and workspace selection. Its preparation stage runs project
+association, creates/verifies `v8project.yaml`, and prepares Git. The final
+`--phase B` dispatch runs only after preparation and validates the artifacts;
+it MUST NOT repeat the preparation actions. Analysis is forbidden until the
+final Phase B dispatch and the later Unica index/check/metadata gates succeed.
 
 #### Scenario: Phase B record in Phase A
 - **WHEN** check_deps runs for Phase A and encounters a B record
@@ -138,3 +144,22 @@ successfully.
 #### Scenario: later phase dependency
 - **WHEN** Phase A encounters a Phase B declaration
 - **THEN** it reports DEFERRED and overall readiness remains pending
+
+### Requirement: Phase B setup actions are internal preparation, not entry conditions
+
+Project association, v8project creation/verification and Git preparation are
+ordered actions within Phase B orchestration. They MUST NOT be preconditions
+for starting Phase B. The `--phase B` dispatcher is the final verification
+substage and starts only after those actions complete. Mutating preparation
+actions execute once; the dispatcher validates their postconditions without
+repeating them.
+
+#### Scenario: Phase B begins after view
+
+- **WHEN** Phase A passes and `unica.view {}` provides an unambiguous workspace
+- **THEN** Phase B preparation starts before project association, v8project and Git are complete
+
+#### Scenario: Phase B validation is invoked
+
+- **WHEN** the preparation actions have completed
+- **THEN** the final Phase B dispatch verifies their artifacts and other B rows exactly once

@@ -278,52 +278,78 @@ are defined by `preflight-integration` and `deps-walk`.
 Phase A runs every applicable host-level check across Harness, Python/bootstrap
 and pinned packages, settings, format-agent, grilling, tz-1c-style and other
 installed skills, Word COM/LibreOffice renderer checks, PowerShell, WScript,
-and the Unica plugin/runtime/handshake/active-session slice. Phase A MUST NOT
+and the Unica plugin/runtime/transport slice. For Unica, Phase A validates
+local plugin/runtime artifacts, MCP initialize and active-session transport
+evidence only; it MUST NOT call a workspace-level `unica.*` operation or
 require project association, user samples, `v8project.yaml`, Git readiness or
-the project index. The shared `check_write` guard precedes every external or
+index readiness. The shared `check_write` guard precedes every external or
 expensive probe that depends on the work folder.
 
-Phase B runs all project-scoped checks after workspace discovery and project
-selection: project association, projects manifest, project/sample layout,
-`v8project.yaml` and source-set validation, Git root/policies/repository
-readiness, and all other dependencies whose checks require project artifacts.
-`unica.view {}` is the Unica workspace-discovery handoff; it MUST NOT replace
-or bypass other Phase B checks. Phase B reuses valid Phase A results from the
-same orchestration and revalidates only shared guards, volatile/session-bound
-checks or checks invalidated by changed inputs. A separate Phase B invocation
-MUST verify same-run Phase A identity and current-session guards.
+Phase B orchestration begins after Phase A passes and the first live
+`unica.view {}` returns `workspaceRoot` and source-set evidence and the
+workspace root is selected. Project association, project selection,
+`v8project.yaml` creation/verification and Git preparation are NOT Phase B
+entry conditions; they are ordered preparation actions INSIDE Phase B:
 
-Phase B dependencies encountered during Phase A are `[DEFERRED]`, not PASS or
-SKIP. Required applicable failures block; optional failures remain WARN;
+1. run `find_config.py` once to associate/select the project and update
+   `projects.yaml`; if association is missing or ambiguous, pause for the
+   user's selection before continuing;
+2. create or update `v8project.yaml` from the actual `unica.view {}` data;
+3. call `unica.view {}` again to verify the current workspace after the
+   configuration change; reconnect only on a real mismatch or link failure;
+4. prepare the Git repository and approved policy files;
+5. invoke `preflight.py --phase B` for the final read/validation dispatch of
+   all Phase B dependency rows (project association/manifest, project and
+   sample layout, v8project/source sets, Git and repository policy).
+
+The final Phase B dispatcher MUST validate artifacts produced by steps 1–4;
+it MUST NOT repeat their mutating preparation actions. `find_config.py` runs
+once during Phase B preparation; final dispatch validates the resulting
+`projects.yaml` association read-only. A failed preparation step blocks the
+final dispatch and analysis.
+
+After Phase B Preflight passes, the Unica readiness tail runs in order:
+`unica.search`/control search, all pages of `unica.check {}`, then the control
+metadata read. These live gates remain required before DESCRIPTION GATE and
+analysis; a green Phase B dispatcher alone is not sufficient.
+
+Phase B reuses valid Phase A results from the same orchestration and
+revalidates only shared guards, volatile/session-bound checks or checks
+invalidated by changed inputs. A separate Phase B process MUST validate the
+run-scoped Phase A handoff contract in `preflight-integration`.
+
+Phase B dependencies encountered during Phase A are `[DEFERRED]`, not PASS
+or SKIP. Required applicable failures block; optional failures remain WARN;
 platform mismatch is `NOT_APPLICABLE` even when the dependency is required
-and enabled; required plus disabled is FAIL. Exit 0 is allowed only after
-all mandatory applicable checks in both phases pass; Phase A with no blocker
-but pending Phase B exits 2; blockers or invalid ordering exit 1.
+and enabled; required plus disabled is FAIL. Phase A with no blocker but
+pending Phase B exits 2; blockers or invalid ordering exit 1. Preflight exit
+0 means both phase dispatches passed, but the Unica index/check/metadata tail
+still gates analysis.
 
-#### Scenario: Phase A before project discovery
+#### Scenario: Phase B starts after workspace view
 
-- **WHEN** the project/workspace has not yet been discovered
-- **THEN** host-level checks run in full and all project-scoped dependencies
-  report `[DEFERRED]` without being treated as passed
+- **WHEN** Phase A passes and `unica.view {}` returns an unambiguous workspace
+- **THEN** Phase B begins even though project association, v8project and Git are not yet prepared
+
+#### Scenario: final Phase B dispatch follows preparation
+
+- **WHEN** project association is selected, v8project is verified and Git preparation is complete
+- **THEN** `preflight.py --phase B` validates all Phase B rows once without repeating the preparation actions
+
+#### Scenario: ambiguous project association
+
+- **WHEN** `find_config.py` cannot resolve a unique project
+- **THEN** Phase B pauses for explicit user selection before v8project or Git mutation
 
 #### Scenario: non-Unica Phase A failure
 
-- **WHEN** Unica passes but a required Python package, installed skill,
-  renderer, application or OS-tool check fails
-- **THEN** Phase A remains blocked and reports that independent failure
-
-#### Scenario: all Phase B checks are executed
-
-- **WHEN** workspace discovery and project selection complete
-- **THEN** all enabled applicable project-scoped checks run; Unica setup does
-  not short-circuit project, sample, layout or Git checks
+- **WHEN** Unica transport passes but a required Python package, skill, renderer, application or OS tool fails
+- **THEN** Phase A remains blocked by that independent failure
 
 #### Scenario: Phase B reuses same-run Phase A results
 
-- **WHEN** Phase B starts in the same orchestration and Phase A inputs are
-  unchanged
-- **THEN** expensive stable Phase A probes are not rerun; only volatile,
-  session-bound or input-invalidated checks are revalidated
+- **WHEN** Phase B starts in the same orchestration and Phase A inputs are unchanged
+- **THEN** expensive stable Phase A probes are not rerun; only volatile, session-bound or input-invalidated checks are revalidated
 
 ### Requirement: Phase-aware deps check
 Манифест зависимостей (`references/deps.yaml`, `references/deps.template.ru.yaml`,

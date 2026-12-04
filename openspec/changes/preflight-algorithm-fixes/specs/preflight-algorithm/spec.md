@@ -88,19 +88,46 @@ overwrite. Partial failure SHALL leave user data intact.
 - THEN the file is NOT moved, the check reports FAIL, and the report asks the
   user to resolve the conflict
 
-### Requirement: Unica MCP checks are honest
+### Requirement: Unica transport readiness is distinct from workspace and index readiness
 
-The system SHALL distinguish three states: not-connected (session cannot
-verify), not-ready (network/proxy/handshake failure), and ready (verified
-through an actual handshake + a real query). Result-UNKNOWN SHALL map to
-INCOMPLETE, never PASS. It SHALL NOT claim readiness solely from plugin
-presence, enabledPlugins presence, or a handshake alone. Distinguish network
-errors from local-install damage.
+The Unica Preflight result MUST distinguish: `NOT_CONNECTED` (no active MCP
+session evidence), `NOT_READY` (plugin/runtime/handshake failure),
+`TRANSPORT_READY` (local plugin/runtime checks and MCP initialize passed, and
+the active client session exposes Unica through a matching connection event
+or current tool-pool evidence), and `INCOMPLETE` (the host cannot verify
+current-session connectivity).
 
-#### Scenario: no live session verification
-- GIVEN a harness that cannot verify the live Unica session (zcode)
-- WHEN the Unica check runs
-- THEN the status is INCOMPLETE with an explicit reason, not PASS
+`TRANSPORT_READY` MUST NOT be labelled simply `ready` and MUST NOT assert
+that a workspace is discovered, the index is warm or the repository is ready.
+Phase A MUST NOT require `unica.view`, `unica.search`, `unica.check` or any
+other real Unica workspace/data query. MCP protocol initialization and
+current-session connection/tool-pool metadata are transport checks, not
+workspace operations. A successful initialize handshake alone proves only
+that the server binary starts; it does not prove that the active client
+session is connected.
+
+Phase A may pass its Unica slice only when transport readiness is verified.
+If current-session evidence is unavailable, a required Unica dependency is
+INCOMPLETE, never PASS. Workspace readiness is established only by a valid
+`unica.view {}` after Phase A; index readiness only by a valid control search;
+repository readiness only by the completed `unica.check {}` pages.
+
+#### Scenario: Phase A passes without a workspace query
+
+- **GIVEN** plugin/runtime checks, MCP initialize and active-session evidence pass
+- **WHEN** Phase A runs before `unica.view {}`
+- **THEN** Unica reports TRANSPORT_READY without calling any `unica.*` workspace operation
+
+#### Scenario: handshake succeeds but active session is not verified
+
+- **GIVEN** initialize succeeds but neither a matching connection event nor current tool-pool evidence exists
+- **WHEN** Phase A evaluates Unica
+- **THEN** the result is INCOMPLETE, not PASS
+
+#### Scenario: workspace readiness is checked later
+
+- **WHEN** Phase A passes and the ordered workspace setup starts
+- **THEN** `unica.view {}`, control search and `unica.check {}` independently establish workspace, index and repository readiness
 
 ### Requirement: v8project.yaml boundaries (Phase B)
 

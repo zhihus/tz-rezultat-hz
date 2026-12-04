@@ -207,3 +207,17 @@ formatEvidence) и согласованность с ожидаемым `v8proje
 #### Scenario: отсутствие отдельного процесса
 - **WHEN** агент пытается прогреть индекс каким-либо способом
 - **THEN** единственный допустимый путь — первый живой вызов `unica.search` в активной сессии
+
+### Requirement: Phase A success does not depend on a workspace query
+
+Phase A success MUST NOT depend on an Unica real data query or on
+`unica.check` returning `ready`. Phase A checks local plugin/runtime integrity,
+MCP initialize and current-session transport evidence only. After this pass,
+`unica.view {}` is the first live workspace operation. Workspace, index and
+repository readiness are established later by `unica.view`, a valid control
+search and the completed `unica.check` pages respectively.
+
+#### Scenario: first workspace operation after Phase A
+
+- **WHEN** Phase A passes its transport checks
+- **THEN** the next live Unica workspace operation is `unica.view {}`; no real query was used to make Phase A pass

@@ -82,12 +82,13 @@ records MUST produce [FAIL].
 ### Requirement: Phased dispatch
 
 Preflight MUST call Phase A and Phase B explicitly. Phase A dispatches only A records; B records are reported as [DEFERRED],
-never PASS or SKIP. Phase B is called after workspace discovery and completion
-of required project-scoped prerequisites (including project association,
-v8project creation/validation and Git preparation where applicable). Phase B
-MUST succeed before analysis. These phase boundaries apply to every dependency,
-not only Unica; each declaration is assigned by the artifacts and runtime
-context its existing check consumes.
+never PASS or SKIP. Phase B orchestration begins after workspace discovery and selection. Project
+association, v8project creation/verification and Git preparation are ordered
+preparation steps inside Phase B; they are not Phase B entry conditions. The
+final `preflight.py --phase B` dispatcher runs after those steps and validates
+their resulting artifacts plus every other Phase B row. Preparation actions
+MUST NOT be repeated by the final dispatcher. These phase boundaries apply to
+every dependency, not only Unica.
 
 #### Scenario: v8project row in Phase A
 - **WHEN** check_deps runs with phase A
@@ -184,3 +185,30 @@ dependency slice.
 - **WHEN** the work folder is missing or cannot be written
 - **THEN** Preflight reports the write blocker and launches no external,
   network, COM, renderer or MCP dependency probe
+
+### Requirement: Phase B orchestration order is explicit
+
+After Phase A passes and the first live `unica.view {}` returns the workspace
+root and source sets, Phase B begins. Its preparation substage MUST run:
+(1) `find_config.py` once and resolve project association/selection;
+(2) create or update `v8project.yaml` from the actual view;
+(3) re-run `unica.view {}` to verify the current workspace;
+(4) prepare Git root and policy files. Only after these preparation steps
+does `preflight.py --phase B` dispatch all Phase B check rows.
+
+The final dispatcher validates the resulting project association and
+`projects.yaml` read-only, validates project/sample layout and v8project
+source sets, and validates Git/repository state. It MUST NOT call
+`find_config.py` again or repeat any mutating preparation action. If
+association is ambiguous, Phase B pauses for explicit user selection.
+
+#### Scenario: Phase B entry
+
+- **WHEN** Phase A passes and a valid workspace view is available
+- **THEN** Phase B starts before project association, v8project and Git are complete
+
+#### Scenario: final dispatcher
+
+- **WHEN** Phase B preparation has completed
+- **THEN** the dispatcher validates every Phase B row once and does not
+  duplicate the preparation actions
