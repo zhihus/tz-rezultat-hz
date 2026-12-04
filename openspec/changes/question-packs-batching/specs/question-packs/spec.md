@@ -109,22 +109,22 @@ MUST produce [ПРЕДУПРЕЖДЕНИЕ] «ответ поверхностн�
 
 ### Requirement: Megapack composition by doc_type
 
-SKILL.md Step 2 п.3 MUST state the megapack composition by document
-type: the document type is chosen FIRST within the megapack; the ПДн
-question (§2 п.2) is asked ONLY for business-ТЗ; for техническое ТЗ
-it is skipped. The verbatim pack text already says the ПДн question
-is NOT asked for tech-ТЗ — enforcement moves to the call-site wording
-+ contract test; the verbatim pack text itself is NOT edited.
+The document type is chosen FIRST in the Step2 content megapack. The
+PII-mode and unresolved target-code questions MUST NOT occur in §2; they
+belong exclusively to the Step3 samples pack. PII is asked only for
+business-ТЗ; for technical-ТЗ no PII question is asked and the documented
+default `sanitize` MUST be persisted before extraction. Only these two
+prompts are relocated; every remaining fixed prompt/option stays verbatim.
 
-#### Scenario: business-ТЗ megapack
-- **WHEN** the document type is business-ТЗ
-- **THEN** the megapack includes the ПДн question (§2 п.2) after the
-  document-type question (type chosen FIRST)
+#### Scenario: business-ТЗ samples pack
+- **WHEN** the selected document type is business-ТЗ
+- **THEN** the Step2 megapack contains no PII question; the PII choice is asked
+  once in Step3 and persisted before extraction
 
-#### Scenario: техническое ТЗ megapack
-- **WHEN** the document type is техническое ТЗ
-- **THEN** the ПДн question is skipped (not asked); the megapack
-  starts with the document-type question
+#### Scenario: technical-ТЗ PII default
+- **WHEN** the selected document type is technical-ТЗ
+- **THEN** no PII question is issued and `sanitize` is explicitly persisted in
+  the Step3 samples-pack state before extraction
 
 ### Requirement: New-object-names exception
 
