@@ -1,5 +1,9 @@
 # Tasks
 
+> Checked entries are historical delivery records. Task 6.2 records the
+> original placement of the target-code prompt in §2; the later
+> unica-initial-setup-process follow-up moves it to the Step3 samples pack.
+
 TEST FIRST: красный тест → фикс → зелёный; зеркала + sync_check на
 каждый коммит; группы = коммиты.
 
