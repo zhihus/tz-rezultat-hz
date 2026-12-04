@@ -1,39 +1,31 @@
 # Proposal: deps-template
 
 ## Why
-Конвейер ТЗ нигде не хранит универсальный перечень зависимостей и не
-проверяет их механически: префлайт проверяет рантайм/Skills/Unica, но не
-понятно, что именно за зависимости считаются обязательными и что делать,
-когда они отсутствуют.
+
+Preflight needs one auditable declaration of each dependency, including its
+phase, requiredness and platform applicability. The existing manifest blurs
+declarations with runtime statuses and observed paths.
 
 ## What Changes
-- Шаблон `references/deps.template.ru.yaml` — универсальный источник
-  авторинга зависимостей конвейера (skills / runtime / unica / rendering /
-  tools), без проектных путей, статусов, комментариев и заполнителей. Каждый
-  record несёт фазу `phase: A | B`: фаза A (локальная инфраструктура — плагин,
-  версия, рантайм, компоненты, MCP-связь, активная сессия) и фаза B (v8project.yaml
-  + Git-политики, после первого живого unica.view).
-- Единый shipped-файл `references/deps.yaml` — генерируется из шаблона через
-  `scripts/gen_deps.py`, коммитится со скиллом, никогда не правится руками.
-  Preflight проверяет РОВНО этот файл (не per-project экземпляр): каждый
-  record имеет severity ∈ {blocker, warning}; путь, если задан, существует;
-  статус согласован с фактом; строки, отсутствующие в шаблоне → [FAIL].
-  Проверка фазовая: Phase A — записи A; записи B в Phase A → явный `[DEFERRED]`
-  (не [PASS], не [SKIP]), не блокер; Phase B — только записи B после unica.view;
-  отложенная проверка никогда не считается выполненной; если Phase B не
-  выполнена — переход к анализу запрещён. Обязательные записи нельзя отключить
-  (`enabled: false` → [FAIL]).
-- Подтверждение актуальности имени/фазы шаблона: every record in shipped file
-  carries phase.
-- SKILL.md: упоминание нового шага проверки зависимостей рядом с check_skills.
-- Архитектура: шаблон (продуктовый файл) — источник авторинга; shipped-файл —
-  сгенерированный артефакт, единственный источник истины для Preflight. Per-project
-  `<workdir>/deps.yaml` отменяется.
+
+- `references/deps.template.ru.yaml` is the sole authoring source.
+- `scripts/gen_deps.py` deterministically generates committed
+  `references/deps.yaml`; Preflight consumes only this shipped file.
+- Each record declares stable `id`, `name`, `phase: A|B`, boolean
+  `required`, optional `platforms` and boolean `enabled` (default true).
+- Runtime status/reason/remediation/observed path come from the dispatched
+  check; manifest fields `status`, `severity` and observed `path` are
+  prohibited.
+- Phase A executes A records; B records are explicitly `[DEFERRED]`.
+  Phase B runs only after `unica.view {}`, v8project preparation and Git.
+- Missing generated file is rebuilt atomically from a valid template before
+  Phase A. An existing mismatched file is a blocker and is not silently
+  overwritten.
+- Required records cannot be disabled. Optional disabled records may be
+  skipped. The per-project `<workdir>/deps.yaml` model is retired.
 
 ## Impact
-- `.zcode/skills/tz-rezultat-hz/references/deps.template.ru.yaml` (новый),
-  `references/deps.yaml` (сгенерированный, коммитимый),
-  `scripts/preflight.py` (новый check_deps + строка вызова в main),
-  `scripts/gen_deps.py` (генератор shipped-файла),
-  `SKILL.md` (одна строка).
-- Механика проверок — тот же плоский отчёт [OK]/[WARN]/[FAIL].
+
+- Dependency template/generated file, generator and Preflight dispatcher;
+- tests for schema, generation, dispatch and Phase A/B;
+- adjacent dependency and initial-setup OpenSpec changes.

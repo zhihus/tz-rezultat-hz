@@ -3,8 +3,8 @@
 ## Decisions
 1. **`прогресс.json` over a `.md` state file.** Progress is machine
    state, not prose: script-only writes, no manual edits, append-only
-   records `{step, verdict, artifacts[]}`. A markdown state file would
-   invite hand edits and would need parsing to be machine-readable. The
+   records `{step, verdict, artifacts[], fingerprints}`. A markdown state file
+   would invite hand edits and would need parsing to be machine-readable. The
    human-readable view is the stdout of `check_progress.py` (Russian,
    "what is done + first unfinished step + missing entry condition"),
    not a separate file — one source of truth, two projections.
@@ -45,24 +45,18 @@
    day): run `check_progress.py` FIRST and continue from the reported
    first unfinished step. The agent never resumes from context memory —
    the state file is the only resume source.
-7. **Persistent artifacts vs live session readiness.** Persistent
-   artifacts — settings.yaml; v8project.yaml; .gitignore; .gitattributes;
-   the Git repo and its necessary Git index state — are checked at resume
-   (and at setup) and determine whether the initial setup must be repeated.
-   Live session readiness — the active MCP connection; the RAM index; the
-   control-search result — is NEVER written to `прогресс.json` and is never
-   persisted as a record. `прогресс.json` records on-disk artifacts only;
-   readiness is a live confirmation by the agent in the current session
-   (one live `unica.view {}` + control search).
-8. **Resume does not repeat setup.** On resume (possibly a new session)
-   the agent runs, in order: `check_progress.py` FIRST; repeat Phase A
-   preflight; verify the current workspace via `unica.view {}`
-   (workspaceRoot/source sets vs the expected v8project.yaml); run the
-   control search. If the persistent artifacts changed since the last
-   session, only the corresponding setup stages are repeated (e.g.
-   re-detection/config-generation/Git prep); if unchanged, no repeated
-   discovery/config-generation/Git prep. The agent continues from the
-   reported first unfinished step, never from memory.
+7. **Persistent artifacts vs live session readiness.** Persistent artifacts
+   — settings.yaml, projects.yaml, v8project.yaml, v8project.local.yaml,
+   .gitignore, .gitattributes, Git root, HEAD, index tree and tracked-worktree
+   status — are checked at setup/resume using versioned fingerprints. File
+   contents are represented only by SHA-256. Live session readiness (MCP,
+   RAM index, control-search result) is NEVER written to `прогресс.json`.
+8. **Resume does not repeat setup.** On resume: `check_progress.py` FIRST;
+   repeat Phase A; verify current workspace via `unica.view {}`; then control
+   search. Changed fingerprints invalidate only dependent stages. Legacy
+   records without fingerprints are unverified. A new baseline is written only
+   after the owning stage succeeds; unchanged fingerprints do not repeat
+   discovery/config-generation/Git prep.
 9. **Description pack follows full initial setup.** The §1 description
    pack, the ТЗ content questions and DESCRIPTION GATE are allowed only
    after full readiness: index confirmation (control search on a
@@ -70,3 +64,10 @@
    green), and a control metadata read (`unica.view {at}`). Before that,
    only necessary operational questions (project root, source locations)
    are allowed.
+
+10. **Fingerprint snapshots are append-only gate outputs.** Successful
+    gates record file presence/SHA-256 for settings.yaml, projects.yaml,
+    v8project.yaml, v8project.local.yaml, .gitignore and .gitattributes, plus
+    Git root identity digest, HEAD, write-tree and tracked-worktree-status
+    digest. No contents, credentials or raw local paths are stored. Missing
+    legacy baselines are unverified; failed gates never advance a baseline.

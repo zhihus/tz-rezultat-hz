@@ -75,3 +75,15 @@ TEST FIRST: красный тест → фикс → зелёный; зерка�
 ## Workflow follow-up
 
 - Archive the change after the project's review requirements are satisfied.
+
+## 11. Fingerprint-based resume and control-symbol selection
+
+- [ ] 11.1 Implement versioned SHA-256 snapshots for settings.yaml, projects.yaml,
+  v8project.yaml, v8project.local.yaml, .gitignore and .gitattributes plus
+  Git root/HEAD/index-tree/tracked-status digests. Store no file contents.
+- [ ] 11.2 Add tests for legacy records without fingerprints, absent optional
+  local profile, changed artifact, Git index/worktree drift and baseline
+  advancement only after successful gates.
+- [ ] 11.3 Control-symbol regression: select actual CONFIGURATION/EXTENSION
+  source sets with readable BSL modules; do not assume the first source set
+  contains BSL code.

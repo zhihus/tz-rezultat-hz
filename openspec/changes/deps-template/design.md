@@ -2,30 +2,36 @@
 
 ## Decisions
 
-1. **Template = flat YAML** (`references/deps.template.ru.yaml`): первый
-   комментарий — английская шапка из двух слов; далее — 5 секций
-   (skills/runtime/unica/rendering/tools) со строками. Смешанный вид строк
-   (строка со двоеточием, как «pinned packages: …») нормализуется при загрузке
-   через `_norm_item` (str → str; dict → «key: value»).
+1. **One declaration schema.** Both template and generated shipped file use
+   stable unique `id`, display `name`, `phase: A|B`, boolean `required`,
+   optional `platforms` and boolean `enabled` (default true).
 
-2. **Shipped file = generated artifact** (`references/deps.yaml`): список
-   записей `{name, severity, status, path, phase, enabled}`. Gen_deps.py читает
-   шаблон и пишет файл; Preflight проверяет РОВНО этот файл (не per-project
-   экземпляр). Архитектурная модель per-project instance отменяется.
+2. **No observed result fields in the manifest.** `status`, `severity` and
+   observed `path` are not declaration fields. A dispatched check returns a
+   structured result containing status, reason, remediation and any observed
+   path. Requiredness determines whether an unsuccessful result blocks.
 
-3. **check_deps в preflight.py рядом с check_skills** — тот же плоский отчёт
-   [OK]/[WARN]/[FAIL], та же дисциплина «_line печатает сразу». Отсутствующий
-   shipped-файл — [FAIL] + ДЕЙСТВИЕ (файл обязателен).
+3. **Single source chain.** The template is the sole authoring source;
+   `scripts/gen_deps.py` deterministically generates the committed
+   `references/deps.yaml`; Preflight consumes only that shipped file. The
+   per-workdir deps.yaml model is retired.
 
-4. **Phased records**: фазы A/B в каждой строке. Phase B в Phase A → `[DEFERRED]`
-   (никогда не PASS/FAIL/SKIP); отложенная проверка никогда не считается done;
-   без Phase B переход к анализу запрещён.
+4. **Integrity before phase dispatch.** Before Phase A, Preflight validates
+   the template and shipped file. If the generated file is missing, it may
+   generate it atomically from a valid template and validate the result.
+   If an existing file drifts, it MUST NOT silently overwrite it; report FAIL.
 
-5. **Архитектура**: шаблон правится только в продуктовой копии скилла и коммитится;
-   shipped-файл генерируется и коммитится; per-project экземпляр не вводится.
+5. **Explicit phase invocation.** Preflight invokes
+   `check_deps(phase="A")` before `unica.view {}`, then
+   `check_deps(phase="B")` after `unica.view {}`, v8project creation and
+   Git preparation. B rows in Phase A are `[DEFERRED]`; deferred never means
+   passed, skipped or completed.
+
+6. **Enablement semantics.** Required + disabled is [FAIL]. Optional + disabled
+   is [SKIP]. Enabled rows dispatch their existing full-depth check.
 
 ## Risks
-- Строка «pinned packages: …» в YAML без кавычек парсится как
-  {pinned packages: …} — нормализуем при загрузке шаблона.
-- Shipped-файл может быть устаревшим относительно шаблона — version-consistency
-  проверяет имена/порядок/фазы по шаблону (в том числе фиктивный мигр).
+
+- Template/generated drift is rejected before dispatch.
+- A missing shipped file can be reconstructed from the trusted template;
+  an existing mismatched file is not overwritten automatically.

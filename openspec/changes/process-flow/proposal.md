@@ -111,3 +111,9 @@ and three question packs formalized as mandatory gates.
 - Mirrors: `конвейер/` flat scripts + `~/.agents/skills/tz-rezultat-hz/`
   full tree; `sync_check` «чисто»; full suite; `openspec validate`;
   commit.
+
+- **Artifact-change detection:** successful gates append SHA-256 fingerprints
+  for persistent setup files and compact Git-state digests (repository-root
+  identity digest, HEAD, index tree and tracked-worktree-status digest).
+  `check_progress.py` detects changed/unverified artifacts without storing file
+  contents or credentials; only dependent setup stages are invalidated.

@@ -39,14 +39,17 @@ The initial description pack (§1), the ТЗ content questions and DESCRIPTION G
 
 ### Requirement: Persistent artifacts are checked at resume and setup
 
-Persistent artifacts MUST be checked at resume (and at setup) and MUST
-determine whether the initial setup must be repeated: settings.yaml;
-v8project.yaml; .gitignore; .gitattributes; the Git repo and its necessary
-Git index state.
+Persistent artifacts MUST be checked at setup and resume: `settings.yaml`,
+`projects.yaml`, `v8project.yaml`, `v8project.local.yaml`, `.gitignore`,
+`.gitattributes`, Git repository root, HEAD, index tree and tracked-worktree
+status. Each successful owning gate appends a versioned fingerprint snapshot
+containing file presence/SHA-256 and Git-state digests only; raw contents,
+credentials and raw local paths MUST NOT be stored.
 
-#### Scenario: resume checks persistent artifacts, not session-only state
+#### Scenario: resume checks persistent artifacts
 - **WHEN** the agent resumes
-- **THEN** it verifies the persistent artifacts (settings.yaml, v8project.yaml, .gitignore, .gitattributes, Git repo + necessary Git index state)
+- **THEN** it compares current fingerprints for settings.yaml, projects.yaml,
+  v8project.yaml, v8project.local.yaml, .gitignore, .gitattributes and Git state
 
 ### Requirement: Live session readiness is never persisted
 
@@ -78,3 +81,50 @@ If any persistent artifact changed since the last session, the agent MUST repeat
 #### Scenario: resume with a session break
 - **WHEN** the live session is broken or the index is not ready after confirmation
 - **THEN** the agent returns to the initial setup, never continues by memory
+
+### Requirement: Fingerprints are content digests, not copies
+
+The fingerprint schema MUST be versioned and MUST record, for each persistent
+file, `state: present|absent` and SHA-256 of exact raw bytes when present.
+It MUST also record SHA-256 of canonical Git root identity, HEAD,
+`git write-tree` index tree, and SHA-256 of tracked-worktree status from
+`git status --porcelain=v1 -z --untracked-files=no`. It MUST NOT enumerate
+untracked files, recursively walk exports or store file contents, credentials
+or raw local paths.
+
+The file identifiers are `settings.yaml`, `projects.yaml`,
+`v8project.yaml`, `v8project.local.yaml`, `.gitignore` and
+`.gitattributes`. Absence of `v8project.local.yaml` is a valid explicit
+state. Missing fingerprint baseline (including legacy records) means
+`unverified`, never `unchanged`.
+
+#### Scenario: legacy progress has no fingerprint
+- **WHEN** a prior progress record lacks the current fingerprint schema
+- **THEN** the owning setup stages are revalidated and a new baseline is
+  recorded only after success
+
+#### Scenario: file contents change
+- **WHEN** SHA-256 of a persistent file differs from its latest successful
+  baseline
+- **THEN** check_progress reports the file as changed; it does not overwrite
+  the previous baseline before the owning gate passes
+
+### Requirement: Changed artifacts invalidate dependent stages only
+
+The agent MUST repeat only stages dependent on a changed artifact:
+settings changes invalidate settings and affected Phase A checks; projects.yaml
+changes invalidate project selection and trigger full discovery only when the
+selected project/workspace changes; v8project.yaml or v8project.local.yaml
+changes invalidate profile/workspace verification and affected Git/search/check
+stages; .gitignore/.gitattributes changes invalidate Git policy and
+`unica.check`; Git HEAD/index/tracked-status changes invalidate Git readiness
+and live workspace/index confirmation.
+
+#### Scenario: Git policy-only change
+- **WHEN** only .gitignore or .gitattributes changed
+- **THEN** Git policy and unica.check are repeated without source rediscovery
+
+#### Scenario: resume has changed source state
+- **WHEN** selected project, v8project source sets, Git HEAD, index tree or
+  tracked source worktree state changed
+- **THEN** workspace and live index are re-confirmed before analysis

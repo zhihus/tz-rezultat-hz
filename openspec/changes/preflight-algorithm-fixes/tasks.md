@@ -37,8 +37,8 @@ TEST FIRST: красный тест → фикс → зелёный; зерка�
 - [x] PF-03-1 main() собирает все CheckResult в общий список; required FAIL или
   INCOMPLETE → exit 1; иначе (нет required FAIL) → exit 0; exceptions →
   FAIL-строка для этой проверки, отчёт продолжается.
-- [x] PF-03-2 exit-коды: 0 — чисто; 1 — required FAIL; 42 — перезапуск (только harness, НЕ find_config);
-  неизвестный код в find_config — диагностика + INCOMPLETE (не 42).
+- [ ] PF-03-2 Exit codes Preflight: only 0 (ready) and 1 (blocker/INCOMPLETE);
+  exit 42 is not used for restarts by Harness or v8project.
 - [x] PF-03-3 Тесты: exit-code matrix (пустой проект, FAIL обязательное,
   SKIP, NOT_APPLICABLE, WARN-only), report-contains-all-checks.
 
@@ -76,8 +76,9 @@ TEST FIRST: красный тест → фикс → зелёный; зерка�
   symlink-out, missing dir, malformed YAML.
 
 ## PF-07: find_config — все выходные коды
-- [x] PF-07-1 Документированная семантика каждого выходного кода; неизвестный
-  код «не успех» → диагностика + INCOMPLETE/FAIL, не молча pass.
+- [ ] PF-07-1 find_config exit codes: 0 success; 1 PyYAML missing; 2 invalid
+  path/workdir; 3 no unambiguous association (WARN + user selection before
+  project-specific work); 4 internal error; unknown → FAIL/INCOMPLETE.
 - [x] PF-07-2 Исключения процесса (старт, таймаут, битый stdout) → общая
   модель результата; не продолжаем при непреодолимом сбое критической
   проверки конфигурации.
@@ -184,3 +185,10 @@ TEST FIRST: красный тест → фикс → зелёный; зерка�
   Верифицировано 2026-12-03: тест_render_isolate 8/8 (включая конкурентные
   рендеры и реальный timeout-ребёнок), тест_preflight_proc_cleanup 30/30,
   полный регресс run_all.py --mode regression: PASS=97/FAIL=0 (184.0s).
+
+## Final contract alignment
+
+- [ ] Align tests and implementation plan with the declaration-only deps schema,
+  pre-Phase-A integrity check and two explicit phase invocations.
+- [ ] Remove Preflight exit 42 and test only 0/1; restart actions are diagnostics,
+  not a process exit-code namespace.

@@ -48,7 +48,9 @@ assert that step numbers/titles match across the two files.
 
 `прогресс.json` in the work folder MUST be written ONLY by
 scripts/gates (never edited by the agent). Each gate/script MUST append
-a record `{step, verdict, artifacts[]}` on success.
+a record `{step, verdict, artifacts[], fingerprints}` on success. Fingerprints
+are content digests and Git-state digests only; no file contents, credentials
+or raw local paths are stored.
 
 #### Scenario: a gate succeeds
 - **WHEN** a gate/script succeeds
@@ -179,15 +181,18 @@ MUST FAIL.
 - **THEN** the cross-check passes
 ### Requirement: Persistent artifacts checked at resume and setup
 
-Persistent artifacts MUST be checked at resume (and at setup) and MUST
-determine whether the initial setup must be repeated: settings.yaml;
-v8project.yaml; .gitignore; .gitattributes; the Git repo and its necessary
-Git index state.
+Persistent artifacts MUST be checked at setup and resume and MUST determine
+whether the corresponding setup stages must be repeated:
+`settings.yaml`, `projects.yaml`, `v8project.yaml`, `v8project.local.yaml`,
+`.gitignore`, `.gitattributes`, Git repository root, HEAD, index tree and
+tracked-worktree status. File contents are represented only by SHA-256
+digests; raw contents and credentials MUST NOT be copied into `прогресс.json`.
 
 #### Scenario: resume checks persistent artifacts
 - **WHEN** the agent resumes (possibly a new session)
-- **THEN** it verifies the persistent artifacts (settings.yaml, v8project.yaml,
-  .gitignore, .gitattributes, Git repo + necessary Git index state)
+- **THEN** it compares stored fingerprints with current fingerprints for
+  settings.yaml, projects.yaml, v8project.yaml, v8project.local.yaml,
+  .gitignore, .gitattributes and Git repository/index state
 
 ### Requirement: Live session readiness is never persisted
 
@@ -232,3 +237,63 @@ If any persistent artifact changed since the last session, the agent MUST repeat
   confirmation
 - **THEN** the agent returns to the initial setup (or to the owning
   phase), never continues by memory
+
+### Requirement: Persistent artifact fingerprint schema
+
+Every successful setup gate that creates or validates persistent setup state
+MUST append a versioned fingerprint snapshot to its progress record. The
+snapshot MUST contain SHA-256 of the exact bytes of `settings.yaml`,
+`projects.yaml`, `v8project.yaml`, `v8project.local.yaml`, `.gitignore`
+and `.gitattributes`; explicit `present` or `absent` state for each file;
+and Git state: SHA-256 of canonical repository-root path, `HEAD` commit,
+`git write-tree` result for the index and SHA-256 of
+`git status --porcelain=v1 -z --untracked-files=no`.
+
+The snapshot MUST include a schema version. File hashes use raw bytes without
+newline normalization. An unmerged or unreadable index is invalid, not
+unchanged.
+
+#### Scenario: successful setup gate
+- **WHEN** a setup gate completes all required checks
+- **THEN** the script appends the current fingerprint snapshot with the gate
+  record; only digests and presence states are stored
+
+#### Scenario: first run or legacy record
+- **WHEN** no fingerprint snapshot exists, including in a legacy progress file
+- **THEN** the state is `unverified`; the owning stage is revalidated and the
+  agent MUST NOT assume that the artifact is unchanged
+
+#### Scenario: optional local profile is absent
+- **WHEN** `v8project.local.yaml` does not exist
+- **THEN** the snapshot records `state: absent` without inventing a hash
+
+#### Scenario: changed artifact
+- **WHEN** a current digest differs from the latest successful baseline
+- **THEN** check_progress reports the changed artifact and invalidates its
+  owning stage; the previous baseline remains until that stage succeeds
+
+### Requirement: Fingerprint-to-stage invalidation
+
+A changed fingerprint MUST invalidate only dependent setup stages:
+- `settings.yaml`: settings and affected Phase A checks; rerun discovery only
+  when workspace/runtime selection changed;
+- `projects.yaml`: project registration/selection; if selected project or
+  workspace root changed, rerun discovery, v8project, Git and downstream checks;
+- `v8project.yaml` or `v8project.local.yaml`: profile/workspace verification
+  through `unica.view {}`, then affected Git, control-search and `unica.check`;
+- `.gitignore` / `.gitattributes`: Git policy and `unica.check`;
+- Git root, HEAD, index-tree or tracked-worktree-status digest: Git readiness
+  and live workspace/index confirmation.
+
+The tracked-worktree status digest MUST exclude untracked-file enumeration so
+fingerprinting does not walk a large export tree; the six explicit files above
+are hashed individually.
+
+#### Scenario: Git policy-only change
+- **WHEN** only `.gitignore` or `.gitattributes` changed
+- **THEN** Git policy and `unica.check` are repeated without source discovery
+
+#### Scenario: source workspace changed
+- **WHEN** selected project, v8project source sets, HEAD, index tree or tracked
+  source worktree state changed
+- **THEN** workspace and live index are re-confirmed before analysis

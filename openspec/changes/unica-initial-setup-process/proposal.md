@@ -108,3 +108,8 @@
 
 **Объём работы: только OpenSpec (specs/proposal/design/tasks + смежные изменения).
 Код, документация скилла и тесты НЕ изменяются в этом change.**
+
+- Resume uses versioned SHA-256 fingerprints for the persistent setup files
+  and a compact Git-state fingerprint. Legacy progress without a baseline is
+  unverified; the baseline advances only after its owning stage succeeds.
+  File contents and credentials are never stored in progress.

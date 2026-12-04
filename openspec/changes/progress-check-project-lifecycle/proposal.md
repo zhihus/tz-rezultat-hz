@@ -16,3 +16,8 @@ The progress checker treats every pattern in a step's artifact list as an altern
 ## Out of scope
 
 No new preflight checks, no Unica implementation changes, no rendering or dependency changes, and no new persistent session state.
+
+- Add a script-owned, versioned fingerprint baseline to successful progress
+  records: SHA-256 of persistent setup file bytes and compact Git-state digests.
+  No contents or credentials are stored. Legacy records without fingerprints
+  trigger revalidation rather than an assumption of unchanged state.
