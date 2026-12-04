@@ -288,6 +288,7 @@ exit 1 при наличии warnings ИЛИ errors — ненулевой exit 
 1. **W00 фиксирует baseline.** `openspec validate --strict unica-initial-setup-process`
    для текущего change и `--strict <item-name>` для затронутых active changes
    (по impact-matrix.md). Полный список issues записывается с severity;
+   результат обоих валидаций фиксируется в `openspec/changes/unica-initial-setup-process/validation-baseline.json` (см. блок «Артефакт baseline валидации»);
    ожидаемо только WARNING-уровень (все warnings — требования >500 символов;
    историческая запись 2026-12-04: 21 WARNING, 0 ERROR; ИЗМЕРЕНО 2026-12-04 (аудит W00): 23 WARNING, 0 ERROR, exit 1).
    W00 ОБЯЗАН зафиксировать полный фактический список issues (с severity и именами требований),
@@ -311,6 +312,22 @@ exit 1 при наличии warnings ИЛИ errors — ненулевой exit 
    WARNING, не покрытый W00 baseline, — blocker; baseline-совпадающий WARNING —
    известное явное отклонение. W19 закрывается только при отсутствии новых
    warnings и errors относительно W00.
+
+### Артефакт baseline валидации (нормативно)
+
+Единственное место хранения baseline — `openspec/changes/unica-initial-setup-process/validation-baseline.json` (в репозитории, один файл на весь change; не runtime-артефакт, не читается Preflight или runtime-скриптами). Файл создаётся и коммитится в W00; W19 использует именно этот файл как эталон для сравнения.
+
+Структура (JSON):
+
+- `format`: `tz-validation-baseline/v1` (версия формата);
+- `date`: дата записи в ISO 8601 (YYYY-MM-DD);
+- `branch` и `head`: ветка и HEAD на момент записи (evidence ветки/HEAD);
+- `openspecVersion`: версия OpenSpec CLI на момент записи (`openspec --version`);
+- `checks`: массив блоков по каждому проверенному change — `{ change, command, exit_code, warnings, errors, issues[] }`;
+- `issues[]`: порядок совпадает с фактическим выводом `openspec validate --strict <item-name>` — `{ severity ("WARNING"|"ERROR"), file, requirement, message }`;
+- `issues_summary`: `{ total, warnings, errors }` по каждому change.
+
+Правило сравнения в W19: WARNING, идентичные по `(change, file, requirement, message)` зафиксированному baseline, — известное явное отклонение (не чистая валидация). Любая новая WARNING (по составу или изменённой формулировке) и ЛЮБОЙ ERROR — blocker завершения.
 
 Валидация не является единственным артефактом успешности: она дополняется
 тестовым набором, sync_check и build_release в W19.
