@@ -77,10 +77,11 @@ script-verifiable property, not a prose one.
 - **Question packs as mandatory gates** — three packs, all BEFORE any
   creation: (1) content pack — before the §6 gate, all ledger
   questions issued consecutively, «вопросов больше нет» precedes
-  «Могу ли я начинать?»; (2) samples pack — Step 5 before the first
-  template build: samples choice, doc code, PII mode (sanitize/keep —
-  asked BEFORE extract_spec), template scope (full ТЗ vs single
-  element); (3) map pack — if check_map finds problems, ALL questions
+  «Могу ли я начинать?»; (2) samples pack — once at the end of production Step 3, after sample-set
+  and project confirmation and before Step 4 extract: selected samples,
+  target document code, PII mode and template scope; only PII/code prompts
+  move from §2 to this pack. Business-ТЗ asks sanitize/keep; technical-ТЗ
+  records `sanitize` without a question. (3) map pack — if check_map finds problems, ALL questions
   from ALL violations issued in one batch, then one re-run. Self-Grill
   rounds stay as-is (dialog rounds are exempt). After each answered
   pack the agent must restate each answer in its own words grounded in
