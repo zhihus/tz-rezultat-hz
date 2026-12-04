@@ -54,3 +54,20 @@ Preflight MUST сообщать о недоступности прямого HTT
   успешен
 - **THEN** статус выводится как предупреждение «не блокер», preflight не
   останавливается.
+
+### Requirement: Unica is one Phase A dependency slice, not the phase dispatcher
+
+The Unica-specific checks in this capability define only the Unica slice of
+the common Preflight registry: plugin registration/version, runtime,
+handshake and active-session connectivity. They MUST NOT define the global
+ordering of dependency checks, bypass the work-folder writability guard, or
+suppress checks for other applications, libraries, renderers and skills.
+The shared phase dispatcher and dependency manifest own global order and
+Phase A/Phase B membership.
+
+#### Scenario: Unica is ready but another required component is not
+
+- **WHEN** the Unica plugin/session checks pass but a required Python package,
+  installed skill, renderer or OS tool check fails
+- **THEN** Preflight remains blocked by that independent check and displays
+  both check results in the common report

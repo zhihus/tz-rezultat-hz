@@ -122,3 +122,19 @@ TCP-проба (urllib не поддерживает socks).
 #### Scenario: папка не существует
 - **WHEN** `work` не существует
 - **THEN** `check_write` печатает `[FAIL]` и возвращает `False`
+
+### Requirement: Shared Preflight safety order applies to every dependency
+
+The `check_write` guard MUST run before any external or expensive dependency
+probe: network calls, child-process runtime probes, COM automation, renderer
+trial renders and MCP handshakes. This rule applies to all dependency rows,
+not only Unica. Lightweight argument validation and local manifest-integrity
+validation may run before it; a missing/unwritable work folder prevents
+work-folder-dependent probes from starting. All non-work-folder diagnostics
+that are safe to run remain eligible under the existing error-handling rules.
+
+#### Scenario: work-folder write failure
+
+- **WHEN** the work folder does not exist or is not writable
+- **THEN** Preflight emits the write blocker and does not launch dependent
+  Python/package, renderer, network, COM, OS-tool or MCP probes

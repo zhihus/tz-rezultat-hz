@@ -329,3 +329,47 @@ and warnings MUST remain visible.
 #### Scenario: child informational message exits zero
 - **WHEN** a child script emits [USER_MESSAGE] and exits zero
 - **THEN** the parent forwards that message exactly once
+
+### Requirement: Phase A and Phase B are global Preflight phases
+
+The phase dispatcher MUST cover all registered applications, libraries,
+skills, renderers and operating-system tools. Phase A contains checks that
+depend only on the host, installed toolchain, work folder and active service
+connections. Phase B contains checks that require a selected project,
+discovered workspace, project files or Git state. Unica is one Phase A
+dependency and one workspace-discovery provider; its workflow MUST NOT replace
+or short-circuit checks for Python packages, format-agent, grilling,
+tz-1c-style, other installed skills, renderers, Word COM, LibreOffice,
+PowerShell, WScript or any other declared dependency.
+
+Phase B MUST NOT indiscriminately rerun every expensive Phase A probe. It
+MUST revalidate only shared guards and time-sensitive/session-bound checks
+whose validity may have expired (including required active MCP connections),
+plus checks invalidated by changed inputs/fingerprints. Stable Phase A results
+from the same invocation remain part of the combined verdict. A separate
+Phase B invocation MUST either receive a verifiable Phase A result for the
+same run/session or repeat only the minimum required Phase A checks; it MUST
+NOT trust a stale result from a previous session.
+
+#### Scenario: Phase A runs without Unica
+
+- **GIVEN** a supported workflow where Unica is not declared required
+- **WHEN** Phase A runs
+- **THEN** all applicable host/runtime/library/skill/renderer/OS-tool checks
+  still run; absence of Unica does not skip the rest of Preflight
+
+#### Scenario: Phase B is run after successful Phase A
+
+- **GIVEN** Phase A succeeded in the same preflight run
+- **WHEN** Phase B starts after workspace setup
+- **THEN** it runs all project-scoped rows and revalidates only applicable
+  session-sensitive or invalidated Phase A checks, not every heavy Phase A
+  probe by default
+
+#### Scenario: Phase B is invoked separately
+
+- **GIVEN** Phase B is invoked in a new process or session without a verifiable
+  same-run Phase A result
+- **WHEN** its prerequisites are evaluated
+- **THEN** it verifies the Phase A result identity and current session guards;
+  stale prior-session checks are not accepted

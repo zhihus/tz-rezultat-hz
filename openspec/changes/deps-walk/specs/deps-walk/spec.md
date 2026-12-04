@@ -2,9 +2,11 @@
 
 ## Purpose
 
-Preflight dispatches existing dependency checks from the single generated
-`references/deps.yaml` in record order. Phase B records are deferred in Phase A
-and run only after workspace discovery, v8project preparation and Git setup.
+Preflight dispatches every existing dependency check from the single generated
+`references/deps.yaml`, preserving declaration order within each phase. Phase A
+covers host/environment prerequisites across all applications, libraries and
+skills; Phase B covers project/workspace-dependent checks after discovery,
+v8project preparation and Git setup.
 
 ## ADDED Requirements
 
@@ -34,10 +36,13 @@ runtime `status`, `severity` or observed `path`.
 
 ### Requirement: File order is dispatch order
 
-`check_deps(phase)` MUST process records in file order within the selected
-phase. The Unica plugin/runtime checks precede other checks according to the
-declared record order. Optional disabled rows print [SKIP] and only suppress
-their own optional check; required disabled rows are [FAIL].
+`check_deps(phase)` MUST process records in declaration order within the
+selected phase. The manifest MUST NOT impose a global priority that places
+Unica ahead of unrelated applications, libraries, skills or renderer checks.
+The global Preflight safety gate (`check_write`) MUST pass before any
+external, network, COM or MCP dependency dispatch. Optional disabled rows
+print [SKIP] and suppress only their own optional check; required disabled
+rows are [FAIL].
 
 #### Scenario: disabled optional row
 - **WHEN** a non-required row has `enabled: false`
@@ -49,14 +54,16 @@ their own optional check; required disabled rows are [FAIL].
 
 ### Requirement: Per-row slices keep current depth
 
-Each enabled row MUST dispatch to the corresponding existing check, not a
-new shallow verdict: grilling/tz-1c-style → per-skill check;
-tz-rezultat-hz → self-check; bootstrap → Python runtime; pinned packages →
-their exact import probe; Unica MCP plugin → plugin link + handshake without
-index warm-up; Unica runtime → runtime executable; v8project.yaml and Git
-policy → Phase B checks; Word COM, LibreOffice, PowerShell and WScript →
-their existing checks. Each dispatcher returns a structured check result;
-status/reason/observed path are runtime output, not declaration fields.
+Each enabled row MUST dispatch to its corresponding existing check, not a
+new shallow verdict, and MUST preserve the full semantic depth and remediation
+of that check. This includes the Harness check; Python/bootstrap runtime and
+pinned package import probes; format-agent integrity; grilling and tz-1c-style
+per-skill integrity; tz-rezultat-hz self-check; installed-skill/layout checks;
+settings; Word COM and LibreOffice renderer trial/aggregate; PowerShell and
+WScript; Unica plugin/runtime/handshake/session checks; project association and
+project layout/sample checks; v8project and Git policy. Each dispatcher returns
+a structured check result; status/reason/observed path are runtime output, not
+declaration fields.
 
 #### Scenario: pinned packages disabled
 - **WHEN** only an optional package check is disabled
@@ -74,14 +81,18 @@ records MUST produce [FAIL].
 
 ### Requirement: Phased dispatch
 
-Preflight MUST call Phase A and Phase B explicitly. Phase A dispatches only A
-records; B records are reported as [DEFERRED], never PASS or SKIP. Phase B is
-called after the first live `unica.view {}`, v8project creation/validation and
-Git preparation. Phase B MUST succeed before analysis.
+Preflight MUST call Phase A and Phase B explicitly. Phase A dispatches only A records; B records are reported as [DEFERRED],
+never PASS or SKIP. Phase B is called after workspace discovery and completion
+of required project-scoped prerequisites (including project association,
+v8project creation/validation and Git preparation where applicable). Phase B
+MUST succeed before analysis. These phase boundaries apply to every dependency,
+not only Unica; each declaration is assigned by the artifacts and runtime
+context its existing check consumes.
 
 #### Scenario: v8project row in Phase A
 - **WHEN** check_deps runs with phase A
-- **THEN** the v8project/Git rows report [DEFERRED] and are not dispatched
+- **THEN** every Phase B row (for example project association, v8project, Git,
+  sample layout and project layout) reports [DEFERRED] and is not dispatched
 
 #### Scenario: Phase B never runs
 - **WHEN** Phase A succeeded but Phase B did not complete
@@ -131,3 +142,45 @@ are WARN.
 A Phase B row encountered during Phase A MUST be reported as DEFERRED. It MUST
 NOT be dispatched, counted as PASS/SKIP/completed, or permit overall readiness.
 It does not block the Phase A transition when Phase A checks pass.
+
+### Requirement: Phase assignment is based on check inputs, not product identity
+
+Every dependency MUST be assigned to Phase A or Phase B according to whether
+its existing check can be completed without selected-project/workspace
+artifacts. Phase A includes host-level prerequisites for all supported
+applications, libraries and skills (runtime interpreters, pinned packages,
+skill/component integrity, settings, renderer availability and OS tools, plus
+the Unica plugin/runtime/session slice). Phase B includes checks whose input
+requires a discovered or selected project (project association, project
+manifest and layout, user-sample layout, v8project and repository/Git policy).
+A non-Unica dependency MUST NOT be deferred merely because it belongs to
+another product; an Unica check MUST NOT be moved to Phase B merely to simplify
+the dispatcher if its inputs are available in Phase A.
+
+#### Scenario: host-level skill integrity
+
+- **WHEN** Phase A runs and format-agent/grilling/other installed-skill
+  declarations are enabled
+- **THEN** their existing integrity checks run at full depth in Phase A
+
+#### Scenario: project-scoped sample validation
+
+- **WHEN** Phase A runs before a project is selected
+- **THEN** sample/project rows are DEFERRED and run in Phase B after project
+  context is established
+
+### Requirement: Shared safety gates precede dependency dispatch
+
+The top-level Preflight MUST validate its arguments and check work-folder
+writability before launching any external dependency probe, network request,
+COM automation, renderer trial or MCP/Unica handshake. A failed or missing
+work folder MUST stop those probes, but MUST NOT suppress unrelated local
+diagnostics that are safe to run and do not require the work folder. This
+gate is shared by Phase A and Phase B and does not reorder checks inside a
+dependency slice.
+
+#### Scenario: work folder is not writable
+
+- **WHEN** the work folder is missing or cannot be written
+- **THEN** Preflight reports the write blocker and launches no external,
+  network, COM, renderer or MCP dependency probe
