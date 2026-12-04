@@ -39,14 +39,40 @@ draft.md.
 - **WHEN** модель кладёт список пометок отдельным блоком в draft.md
 - **THEN** это нарушение (F2/F9 линта/гейта)
 
-### Requirement: КОД нового ТЗ — штатный вопрос
-Инициализация MUST: не печатать «НОВОЕ ТЗ» по кодам из имён образцов;
-вопрос про КОД нового ТЗ MUST быть в мегапакете §2 (новый пункт п.4,
-если КОД не определён манифестом/пользователем).
+### Requirement: Target document code is owned by the Step 3 samples pack
+The unresolved target document code MUST be requested in the production
+Step 3 samples pack, not in the Step 2 §2 content megapack. A code already
+present in the canonical project manifest or explicitly provided by the user
+MUST be reused. Codes parsed from sample filenames identify reference
+samples only; they MUST NOT be adopted as the target document code or imply
+that the target TZ is new. `init_project.py` may report that a reference
+sample code already exists under the project's `тз/` library, but MUST NOT
+emit «НОВОЕ ТЗ» for a code derived from a sample filename. After the target
+code is known, Step 3 checks its library path to distinguish an existing TZ
+from a genuinely new target; any unresolved new/existing classification is
+an organizational Step 3 question. The Step 3 pack also owns the PII mode:
+business-ТЗ asks sanitize/keep, technical-ТЗ skips the question and persists
+the default `sanitize`. Step 5 MUST reuse saved state.
 
-#### Scenario: коды образцов в init_project
-- **WHEN** init_project разбирает образцы
-- **THEN** строки «НОВОЕ ТЗ <код образца>» не печатаются
+#### Scenario: target code already known
+- **WHEN** the target document code exists in the canonical project manifest
+  or an explicit user answer
+- **THEN** Step 3 reuses it and does not ask again
+
+#### Scenario: target code unresolved
+- **WHEN** the Step 3 samples pack has no target code
+- **THEN** the code is asked once in Step 3, not in Step 2, before project
+  initialization is finalized and before Step 4 extraction
+
+#### Scenario: sample filename contains a reference code
+- **WHEN** init_project parses a code from a sample filename
+- **THEN** it treats it only as a reference-sample identifier and never as
+  the target document code or evidence of a new target TZ
+
+#### Scenario: business versus technical PII
+- **WHEN** the selected doc_type is business-ТЗ or technical-ТЗ
+- **THEN** business-ТЗ asks and records sanitize/keep in Step 3; technical-ТЗ
+  issues no PII question and records `sanitize` before extraction
 
 ### Requirement: Юника-фолбэк в обычном режиме не блокирует Deep Research
 
