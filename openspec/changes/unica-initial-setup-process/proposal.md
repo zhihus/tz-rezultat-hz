@@ -19,11 +19,14 @@
   подтверждение сессии после изменения конфигурации → первый вызов индексации
   `unica.search` → ожидание и контроль индекса → `unica.check {}` (все страницы) →
   контрольное чтение метаданных → DESCRIPTION GATE / вопросы / анализ.
-- Двухфазный Preflight: Phase A — локальная инфраструктура/плагин/runtime/
-  компоненты/MCP-связь/активная сессия (без `v8project.yaml`); Phase B — проверка
-  созданной конфигурации и Git-политик после `unica.view`. Отложенная проверка
-  Phase B — явный статус, обязательна на своей фазе; обязательные проверки не
-  маскируются `enabled: false`/SKIP/фиктивный PASS.
+- Общий двухфазный Preflight для ВСЕГО набора зависимостей, а не только Unica:
+  Phase A — проверки хоста, приложений, библиотек, навыков, рантаймов, renderer,
+  системных инструментов и подключений; Phase B — проектные проверки после
+  обнаружения и выбора workspace (project association, layouts/samples,
+  v8project, Git и иные зависимости, требующие артефактов проекта). Каждая
+  существующая проверка сохраняет глубину, обязательность и диагностику.
+  `check_write` предшествует всем внешним/тяжёлым probes; `[DEFERRED]` — отдельный
+  статус, не PASS/SKIP; `enabled: false` не маскирует обязательную зависимость.
 - Разделить `find_config.py`: регистрация связки конфигурации→проекта в
   `projects.yaml` сохраняется; генерация `v8project.yaml` до `unica.view` запрещена;
   локальное сканирование не доказательство обнаружения; создание `v8project.yaml`
@@ -35,10 +38,12 @@
   фаза A не блокируется отсутствием ещё не созданного файла; фаза B обязана
   проверить наличие и корректность; статус отложенной записи — явный `[DEFERRED]`;
   обязательная запись нельзя отключить (`enabled: false` → FAIL).
-- Согласовать смежные изменения: `unica-first-call-order`,
-  `unica-live-session-warmup`, `preflight-restart-check`,
-  `fix-pipeline-live-run-defects`, `preflight-algorithm-fixes`, `deps-template`,
-  `deps-walk`, `process-flow`, `progress-check-project-lifecycle`.
+- Согласовать в их собственных активных change-файлах следующие нормативные
+  контракты: `unica-first-call-order`, `unica-live-session-warmup`,
+  `preflight-restart-check`, `fix-pipeline-live-run-defects`,
+  `preflight-algorithm-fixes`, `deps-template`, `deps-walk`, `process-flow`,
+  `progress-check-project-lifecycle`, `public-repo-scope`, `synthetic-samples`,
+  `answer-consistency-check`, `question-packs-batching`.
 - Контракты ожидания: native MCP Tasks / `unica.task.*` (≤ 7000 мс, тот же taskId),
   `dependencyPending`/`indexing` — локальная ограниченная политика backoff с
   конечным лимитом попыток/времени (интервал НЕ приписывается Unica; конкретные
@@ -69,23 +74,25 @@
   подготовки и проверки Unica с двухфазным Preflight, ожиданием по
   контракту Unica, критериями готовности и блокирующим завершением.
 
-### Modified Capabilities
+### New Capabilities
 
-- `unica-first-call-order`: порядок первого живого вызова (`unica.view` — первая
-  операция, `unica.search` — первый вызов индексации ПОСЛЕ `v8project.yaml` и Git
-  -шага); ожидание по локальной политике backoff/MCP Tasks; условие завершения Step 1.
-- `unica-live-session`: снятие требования «первый вызов `unica.search` сразу
-  после Preflight»; снятие 7 с/900 с; согласование view→config→Git→search.
-- `preflight-unica`: двухфазный Preflight (Phase A без `v8project.yaml`, Phase B
-  с проверкой конфигурации и Git-политик); снятие find_config-до-Unica-check,
-  warm-up в preflight и fallback на прямое сканирование.
-- `unica-plugin-link`: перезапуск ТОЛЬКО при реальном обновлении плагина или
-  изменении `v8project.yaml`; полный перезапуск Harness не безусловен; после
-  реального обновления — свежая задача/сессия.
-- `process-flow`: постоянные артефакты ≠ готовность RAM-индекса; готовность
-  индекса не записывается в `прогресс.json`; resume в новой сессии — check_progress
-  затем подтверждение сессии и индекса.
-- `preflight-algorithm`: обязательный `v8project.yaml` согласован с фазами (Phase B); контракт find_config (без exit 42 — создание v8project.yaml — стадия агента).
+- `unica-initial-setup`: 11-стадийный двухрежимный процесс первоначальной
+  подготовки и проверки Unica с контрактом ожидания, критериями готовности
+  и блокирующим завершением.
+- `preflight-integration`: общий контракт двухфазного Preflight для всех
+  приложений, библиотек, навыков, рендереров и системных инструментов.
+
+### Related active changes reconciled in-place
+
+Изменения `unica-first-call-order`, `unica-live-session-warmup`,
+`preflight-restart-check`, `fix-pipeline-live-run-defects`,
+`preflight-algorithm-fixes`, `deps-template`, `deps-walk`, `process-flow`
+и `progress-check-project-lifecycle` остаются самостоятельными активными
+OpenSpec changes. Их нормативные файлы уточняются в соответствующих каталогах
+этих changes; они НЕ заявляются как `Modified Capabilities` нового change,
+поскольку ещё не являются архивированными базовыми capability specs.
+Дополнительно согласованы действующие изменения публичного состава,
+синтетических образцов, языковой политики и question packs.
 
 ## Impact
 
@@ -122,14 +129,20 @@ enumerating untracked export files.
 
 This change preserves every existing Preflight check and its full-depth
 semantics; it changes only phase ownership and invocation order. Phase A
-retains all local prerequisites and Unica connectivity checks. Phase B
-retains project association, v8project, Git and repository checks. Phase B
-reruns Phase A in the current session. The report retains the shared result
-registry, _line(), emit_user_message(), existing message catalogue and final
-report behavior. Distinct blockers are never suppressed by deduplication.
+covers all host-level checks across applications, libraries, installed skills,
+runtime packages, renderers and OS tools, including the Unica connectivity
+slice. Phase B covers every selected-project/workspace check, including project
+association, project and sample layout, v8project, Git and repository checks.
+Unica discovery is only the handoff into workspace-aware checks. `check_write`
+precedes external/expensive probes for every dependency. Phase B reuses valid
+Phase A results from the same orchestration and revalidates only volatile,
+session-bound or input-invalidated checks; it does not rerun all expensive Phase
+A probes by default. The report retains the shared result registry, `_line()`,
+`emit_user_message()`, existing message catalogue and final report behavior.
+Distinct blockers are never suppressed by deduplication.
 
 Dependency applicability is evaluated independently of requiredness:
 an enabled required row on another platform is NOT_APPLICABLE and non-blocking;
 required+disabled is FAIL; optional+disabled is SKIP. DEFERRED is an explicit
-not-yet-run status, never success. Phase A returns 2 (Phase B pending), Phase
-B returns 0 only after all applicable mandatory checks pass; 1 means blocker.
+not-yet-run status, never success. Phase A returns 2 (Phase B pending), Phase B returns 0 only after all
+applicable mandatory checks pass; 1 means blocker or invalid phase/order.

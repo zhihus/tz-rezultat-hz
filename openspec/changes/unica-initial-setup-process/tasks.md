@@ -21,10 +21,10 @@ TEST FIRST: красный тест → фикс → зелёный; зерка�
 
 ## 3. Двухфазный Preflight
 
-- [ ] 3.1 Phase A: плагин/версия/runtime/компоненты/MCP-связь/активная сессия (без v8project.yaml и без Git).
-- [ ] 3.2 Phase B: проверка созданного v8project.yaml и Git-политик после unica.view.
+- [ ] 3.1 Phase A: весь host-level набор — Harness, Python/bootstrap и pinned packages, settings, format-agent, grilling, tz-1c-style и прочие навыки, Word COM/LibreOffice trial render, PowerShell, WScript, Unica plugin/runtime/MCP handshake/session; без v8project/project layout/samples/Git.
+- [ ] 3.2 Phase B: project association, projects manifest, project/sample layout, v8project/source sets, Git root/policies/repositoryReady и любые другие project-scoped зависимости; после `unica.view` и выбора workspace.
 - [ ] 3.3 Отложенная Phase B — явный статус, исполняется на своей фазе; обязательные записи не маскируются enabled:false/SKIP/фиктивный PASS.
-- [ ] 3.4 Проверить, что существующие не-Unica проверки Preflight не меняются по смыслу.
+- [ ] 3.4 Составить инвентаризацию всех существующих проверок и назначить каждой ровно одну фазу или shared-guard; не менять их обязательность, полноту, remediation и формат сообщений.
 - [ ] 3.5 test_preflight_order.py / test_preflight_unica_mcp.py / test_preflight_unica_index.py — зелёные.
 
 ## 4. Фазовая проверка deps
@@ -93,13 +93,18 @@ TEST FIRST: красный тест → фикс → зелёный; зерка�
   files must not be enumerated.
 ## 12. Preflight compatibility and output regression
 
-- [ ] 12.1 Inventory every existing check and map it to Phase A or B without
-  deleting, weakening, duplicating or reducing its semantic depth.
-- [ ] 12.2 Preserve Harness, write access, runtime/pinned packages, renderer
-  aggregate, settings, format-agent, projects, samples, skills/layout and
-  Unica plugin/runtime/handshake/session checks.
-- [ ] 12.3 Add explicit --phase A / --phase B orchestration; Phase B reruns
-  Phase A in the current session; exit 0 only after complete A+B success,
+- [ ] 12.1 Inventory every existing check and map it exactly once to Phase A,
+  Phase B or an explicit shared guard; no check may be deleted, weakened,
+  duplicated, made optional or reduced in semantic depth.
+- [ ] 12.2 Preserve full-depth checks for Harness; write access; Python/bootstrap;
+  every pinned package/library; settings; format-agent; grilling; tz-1c-style;
+  every other installed skill; Word COM and LibreOffice trial/aggregate;
+  PowerShell; WScript; Unica plugin/runtime/cache/handshake/session; project
+  registry/association; project and sample layout; v8project; Git and repository.
+- [ ] 12.3 Add explicit --phase A / --phase B orchestration; reuse valid Phase A
+  results in the same run; Phase B revalidates only shared guards, volatile/
+  session-bound checks and invalidated inputs, not every expensive Phase A
+  probe; separate Phase B runs must verify Phase A result identity. Exit 0 only after complete A+B success,
   exit 1 for blockers/order errors, exit 2 for Phase A passed / Phase B pending.
 - [ ] 12.4 Add platform matrix tests: required+enabled+wrong platform =
   NOT_APPLICABLE (non-blocking); required+disabled = FAIL; optional+disabled
