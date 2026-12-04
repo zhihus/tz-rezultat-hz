@@ -22,7 +22,10 @@ absence-claim depth check to the existing question gate.
     before the first template build; (3) map pack — all questions
     from all check_map violations in one batch, then one re-run.
     One-at-a-time interleaving with other work is FORBIDDEN.
-    Self-Grill rounds (§2 п.0) are EXEMPT (dialog rounds by design).
+    Self-Grill rounds (§2 п.0) are EXEMPT (dialog rounds by design). A second
+    narrow exception permits one-fact-at-a-time clarification questions only
+    after content megapack + supplementary research (Step 2 п.3а) and before §6,
+    only for concrete contradictions; work stops until the user answers.
   - RESTATE-THE-ANSWER — after each answered pack the agent MUST
     restate every answer in its own words grounded in configuration
     terms (CLAMBER answer-in-context); if it cannot restate

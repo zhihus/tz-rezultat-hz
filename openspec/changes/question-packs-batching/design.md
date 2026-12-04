@@ -10,9 +10,9 @@ Enforcement is:
 - **SKILL.md wording** — the only file the model reads in full at start;
   Steps 2/5/6 carry the pack rule, the restate rule, the megapack
   composition, and the new-object-names exception.
-- **Contract tests** — assert the SKILL.md wording is present (three
-  fixed points, no interleaving, Self-Grill exempt; «вопросов больше
-  нет» precedes «Могу ли я начинать?»; ПДн business-only).
+- **Contract tests** — assert the SKILL.md wording is present (three fixed points, no interleaving, Self-Grill exempt, bounded
+  answer-consistency clarification exception; «вопросов больше нет»
+  precedes «Могу ли я начинать?»; ПДн business-only).
 - **Existing machinery** — `check_questions.py` (question gate before
   the §6 gate) and `final_gate` already fire at the right points; the
   pack rule rides on them.
@@ -56,6 +56,16 @@ asked for tech-ТЗ. Editing it would touch the immutable verbatim source
 and risk drift. The call-site wording (the model reads SKILL.md in
 full) + a contract test is sufficient and keeps the verbatim text
 untouched.
+
+### D5: Answer-consistency questions are a narrow exception, not a fourth pack
+
+After the content megapack and required supplementary research (Step 2 п.3а),
+but before §6, the consistency check MAY issue one question per unresolved
+contradictory fact. It MUST stop work until the user answers. This exception
+is limited to contradictions between recorded answers, the task description,
+configuration evidence or research; it does not permit unrelated questions,
+routine discovery or arbitrary interleaving. Self-Grill remains its separate
+dialogue exception. The verbatim question-pack source file is unchanged.
 
 ## Non-goals
 - No new gate script (D1).

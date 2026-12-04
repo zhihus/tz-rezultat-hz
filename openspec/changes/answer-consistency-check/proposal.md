@@ -22,4 +22,6 @@
 - Контрактный тест (TEST FIRST).
 
 ## Impact
-- SKILL.md: +1 пункт Шага 2; question-packs не трогаем (verbatim).
+- SKILL.md: +1 пункт Шага 2. Verbatim source `references/question-packs.ru.md`
+  remains unchanged; `question-packs-batching` normative spec is updated to
+  define the narrow answer-consistency clarification exception.
