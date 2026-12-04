@@ -82,4 +82,4 @@
 - [x] 6.2 `scripts/sync_check.py` → «чисто»; full test suite green;
   `openspec validate process-flow --strict` passes; commit
   (`<type>(<scope>): <subject>` per commit-rules.md).
-- [ ] Add index-readiness non-persistence requirement + resume-ordering tests (check_progress first, then session+index; no repeated setup on unchanged artifacts).
+- [ ] Align readiness/resume with the persistent-vs-live split and the description-gate rule (check_progress first -> Phase A -> unica.view workspace check -> control search; session readiness never persisted; unchanged artifacts = no repeated setup; description pack only after full readiness).

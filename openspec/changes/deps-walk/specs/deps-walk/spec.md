@@ -3,7 +3,8 @@
 ## Purpose
 Preflight walks the ready dependency file (shipped with the skill) in file
 order; enabled rows run their slice of the existing checks, disabled rows
-print [SKIP] and are skipped — only that fragment.
+print [SKIP] and are skipped — only that fragment; deferred Phase B rows
+print [DEFERRED] and never count as done.
 
 ## ADDED Requirements
 
@@ -66,11 +67,11 @@ Each row in the working file MUST carry `phase: A` or `phase: B`. Phase A is the
 - **THEN** every row carries `phase: A` or `phase: B`
 
 ### Requirement: Phased check without blocking warm-up
-Phase A runs without a blocking index warm-up and must not require v8project.yaml existence. Phase B rows MUST be evaluated only after the first live `unica.view` call; in Phase A they print `[SKIP] — deferred` and never block. Phase B verifies v8project.yaml presence and correctness.
+Phase A runs without a blocking index warm-up and must not require v8project.yaml existence. Phase B rows MUST be evaluated only after the first live `unica.view` call; in Phase A they print `[DEFERRED] — deferred` and never block. A deferred check never counts as done: if Phase B is not executed, entry into analysis is forbidden. Phase B verifies v8project.yaml presence and correctness.
 
 #### Scenario: v8project.yaml row in Phase A
 - **WHEN** check_deps runs in Phase A
-- **THEN** the v8project.yaml row prints `[SKIP] — deferred` (not PASS, not FAIL)
+- **THEN** the v8project.yaml row prints `[DEFERRED] — deferred` (not PASS, not FAIL)
 
 #### Scenario: warm-up is absent
 - **WHEN** the unica MCP plugin row runs

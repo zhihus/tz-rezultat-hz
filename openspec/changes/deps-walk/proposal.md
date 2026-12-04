@@ -23,7 +23,7 @@
   unica plugin → plugin link + handshake, БЕЗ блокирующего warm-up;
   unica runtime → наличие unica.exe; v8project.yaml → существование в work folder
   в Phase B; word COM / libreoffice / powershell / wscript → свои шаги).
-  Phase B строки в Phase A — [SKIP]-deferred, без блокировки.
+  Phase B строки в Phase A — явный `[DEFERRED]`, без блокировки; отложенная проверка никогда не считается выполненной (без Phase B переход к анализу запрещён).
 - check_skills разбит на per-skill шаги; check_runtime разбит на
   python-runtime и pinned-packages; добавлены новые шаги powershell и wscript.
 - Старый workdir-экземпляр `<workdir>/deps.yaml` убираем — префлайт работает

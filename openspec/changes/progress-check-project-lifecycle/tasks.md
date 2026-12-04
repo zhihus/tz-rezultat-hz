@@ -8,4 +8,4 @@
 - [ ] Run focused tests and full regression suite in the local project runtime.
 - [ ] Run openspec validate progress-check-project-lifecycle --strict and scripts/sync_check.py after syncing the local installed skill.
 - [ ] Archive the OpenSpec change after local validation.
-- [ ] Add index-readiness non-persistence + resume-ordering requirement (check_progress first, then session+index; no repeated setup on unchanged artifacts).
+- [ ] Align readiness/resume with the persistent-vs-live split: persistent artifacts (settings.yaml; v8project.yaml; .gitignore; .gitattributes; Git repo + index state) checked at resume; live session readiness (MCP connection; RAM index; control-search result) never persisted; resume order check_progress -> Phase A -> unica.view -> control search; unchanged artifacts = no repeated discovery/config-generation/Git prep; description pack + content questions + DESCRIPTION GATE only after full readiness (index confirmation + unica.check green + control metadata read).

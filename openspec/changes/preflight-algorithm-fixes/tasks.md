@@ -37,7 +37,7 @@ TEST FIRST: красный тест → фикс → зелёный; зерка�
 - [x] PF-03-1 main() собирает все CheckResult в общий список; required FAIL или
   INCOMPLETE → exit 1; иначе (нет required FAIL) → exit 0; exceptions →
   FAIL-строка для этой проверки, отчёт продолжается.
-- [x] PF-03-2 exit-коды: 0 — чисто; 1 — required FAIL; 42 — перезапуск;
+- [x] PF-03-2 exit-коды: 0 — чисто; 1 — required FAIL; 42 — перезапуск (только harness, НЕ find_config);
   неизвестный код в find_config — диагностика + INCOMPLETE (не 42).
 - [x] PF-03-3 Тесты: exit-code matrix (пустой проект, FAIL обязательное,
   SKIP, NOT_APPLICABLE, WARN-only), report-contains-all-checks.
@@ -82,7 +82,7 @@ TEST FIRST: красный тест → фикс → зелёный; зерка�
   модель результата; не продолжаем при непреодолимом сбое критической
   проверки конфигурации.
 - [x] PF-07-3 Тесты: по каждому коду + unknown.
-- [ ] PF-07-4 exit 42 — не безусловный рестарт: минимальная реакция per preflight-restart-check; find_config — Phase B; тест на exit 42 без раннего рестарта
+- [ ] PF-07-4 Изменение v8project.yaml стадией агента (не find_config) — не безусловный рестарт: минимальная реакция per preflight-restart-check; find_config — Phase B; тест на изменение конфигурации без раннего рестарта
 
 ## PF-08: grilling — единое местоположение (Bootstrap ↔ Preflight)
 - [x] PF-08-1 Единый источник истины: `<runtime>/<ver>/grilling` (из манифеста

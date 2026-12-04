@@ -100,6 +100,21 @@ unfinished step, never from memory.
 - **THEN** it MUST run `check_progress.py` FIRST and continue from the
   reported first unfinished step, never from memory
 
+### Requirement: Description pack follows full initial setup
+
+The initial description pack (§1), the ТЗ content questions and DESCRIPTION
+GATE MUST be allowed only after full initial readiness: (a) index
+confirmation (control search on a known-existing object), (b) a full
+successful `unica.check {}` (all pages green), (c) a control metadata read
+(`unica.view {at}`). Before that point only necessary operational questions
+(project root, source locations) are allowed.
+
+#### Scenario: description questions before readiness
+- **WHEN** the initial setup is not yet complete (no index confirmation /
+  no green `unica.check` / no control metadata read)
+- **THEN** the only allowed questions are operational ones (project root,
+  source locations); no §1/content/DESCRIPTION GATE question may be asked
+
 ### Requirement: Content pack gate
 
 The content pack MUST be a mandatory gate BEFORE any creation: before
@@ -162,13 +177,25 @@ MUST FAIL.
 #### Scenario: all claimed-done steps have records
 - **WHEN** every claimed-done step has a matching progress record
 - **THEN** the cross-check passes
-### Requirement: Index readiness is not a progress record
+### Requirement: Persistent artifacts checked at resume and setup
 
-RAM-index readiness (Unica session + control search result) MUST NOT be
-written to `прогресс.json` as a persistent result. Persistent records
-(settings.yaml, manifest, references, etc.) describe the on-disk process
-state only; index readiness is a live-session confirmation made by the
-agent. `прогресс.json` MUST NOT claim index readiness as a done step.
+Persistent artifacts MUST be checked at resume (and at setup) and MUST
+determine whether the initial setup must be repeated: settings.yaml;
+v8project.yaml; .gitignore; .gitattributes; the Git repo and its necessary
+Git index state.
+
+#### Scenario: resume checks persistent artifacts
+- **WHEN** the agent resumes (possibly a new session)
+- **THEN** it verifies the persistent artifacts (settings.yaml, v8project.yaml,
+  .gitignore, .gitattributes, Git repo + necessary Git index state)
+
+### Requirement: Live session readiness is never persisted
+
+Live session readiness MUST NOT be written to `прогресс.json` or persisted
+as a record: the active MCP connection; the RAM index; the control-search
+result. `прогресс.json` records on-disk process state only; readiness is a
+live confirmation by the agent in the current session (one `unica.view {}`
++ control search), never read back from `прогресс.json`.
 
 #### Scenario: index readiness is checked
 - **WHEN** the agent confirms the Unica index (control search on a
@@ -176,22 +203,29 @@ agent. `прогресс.json` MUST NOT claim index readiness as a done step.
 - **THEN** no persistent progress record is written for it; the readiness
   is reported live in the session, not persisted
 
-### Requirement: Resume in a new session confirms session and index
+### Requirement: Resume follows the ordered check set
 
-On resume in a NEW session (possibly next day) the agent MUST run
-`check_progress.py` FIRST, then confirm the live Unica session (one live
-`unica.view {}`) and the index readiness (control search on a
-known-existing object) BEFORE continuing from the reported first
-unfinished step. If all persistent artifacts and the process state are
-unchanged since the last session, the agent MUST NOT repeat the initial
-setup (no re-detection, no re-Git, no re-creation of v8project.yaml).
+On resume in a NEW session (possibly next day) the agent MUST follow, in
+order: (1) `check_progress.py` FIRST; (2) repeat Phase A preflight; (3)
+verify the current workspace via `unica.view {}` (workspaceRoot, source
+sets, expected v8project.yaml vs actual); (4) run the control search
+(on a known-existing object). Only then does it continue from the reported
+first unfinished step.
 
 #### Scenario: resume with unchanged artifacts
-- **WHEN** `check_progress.py` reports the next step and the artifacts
-  are unchanged since the last session
-- **THEN** the agent confirms the live session + index (one
-  `unica.view {}` + control search) and continues without repeating
-  the initial setup
+- **WHEN** `check_progress.py` reports the next step and the persistent
+  artifacts are unchanged since the last session
+- **THEN** the agent follows the order (check_progress → Phase A →
+  unica.view → control search) and continues without repeating the
+  initial setup
+
+### Requirement: Resume repeats only changed setup stages
+If any persistent artifact changed since the last session, the agent MUST repeat only the corresponding setup stages, then re-confirm workspace + index. If all persistent artifacts are unchanged, no discovery/config-generation/Git prep is repeated. A broken live session or unready index returns the agent to the initial setup (or the owning phase), never continues by memory.
+
+#### Scenario: resume with changed persistent artifacts
+- **WHEN** any persistent artifact changed since the last session
+- **THEN** the agent repeats only the corresponding setup stages, then
+  re-confirms workspace + index
 
 #### Scenario: resume with a real session break
 - **WHEN** the live session is broken or the index is not ready after

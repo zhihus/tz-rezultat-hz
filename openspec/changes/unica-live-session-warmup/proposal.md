@@ -37,12 +37,12 @@ ZCode — отдельный процесс `unica.exe` (запущенный и
   фактическому контракту Unica (native MCP Tasks; иначе
   `unica.task.get`/`unica.task.result` ≤ 7000 мс, тот же taskId после разрыва,
   `unica.task.cancel`). `dependencyPending`/`indexing` — повтор того же
-  запроса по локальной политике backoff. `work.status=working` + `retryAfterMs` —
+  запроса по локальной ограниченной политике backoff с конечным лимитом; при исчерпании — стоп с причиной пользователю. `work.status=working` + `retryAfterMs` —
   отдельный серверный механизм, следовать `retryAfterMs`. `provider_absent` →
   передача шага пользователю. Никаких фиксированных интервалов (7 с) и
   бюджетов (900 с). Однозначное условие готовности: валидный результат
-  контрольного поиска по заведомо существующему объекту (role `symbol`)
-  из `unica.view`. Таймаут → СТОП; fallback на выгрузку/прямое сканирование
+  контрольного поиска по заведомо существующему BSL-символу
+  (из фактического `unica.view {}` + `unica.view {at}`, role `symbol`). Таймаут → СТОП; fallback на выгрузку/прямое сканирование
   запрещён.
 - Документация (SKILL.md, step-protocol.ru.md, unica-setup.ru.md, process.md)
   приведена к единому порядку: Phase A → `unica.view` → `v8project.yaml` →

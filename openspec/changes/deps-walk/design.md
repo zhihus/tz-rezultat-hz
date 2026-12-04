@@ -22,7 +22,7 @@
    - unica MCP plugin → `_check_unica_plugin_link` + `_check_unica_handshake`
      (БЕЗ прогрева: прогрев — первый живой unica.search в сессии, агент);
    - unica runtime → наличие unica.exe (легкая проверка, без handshake);
-   - v8project.yaml → `_check_unica_v8project` (Phase B; в Phase A — deferred);
+   - v8project.yaml → `_check_unica_v8project` (Phase B; в Phase A — явный `[DEFERRED]`, никогда [SKIP], никогда PASS);
    - word COM → check_word_com; libreoffice → check_libreoffice;
    - powershell / wscript → новые лёгкие шаги.
 

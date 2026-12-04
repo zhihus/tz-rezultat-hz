@@ -45,14 +45,28 @@
    day): run `check_progress.py` FIRST and continue from the reported
    first unfinished step. The agent never resumes from context memory —
    the state file is the only resume source.
-7. **Index readiness is live, not persistent.** `прогресс.json` records
-   on-disk artifacts only; the Unica index readiness is confirmed live by
-   the agent in each session (one live `unica.view {}` + control search)
-   and is never written to `прогресс.json` as a persistent record.
-   Persistent artifacts and RAM-index readiness are different kinds of
-   truth — the first survives restarts, the second does not.
+7. **Persistent artifacts vs live session readiness.** Persistent
+   artifacts — settings.yaml; v8project.yaml; .gitignore; .gitattributes;
+   the Git repo and its necessary Git index state — are checked at resume
+   (and at setup) and determine whether the initial setup must be repeated.
+   Live session readiness — the active MCP connection; the RAM index; the
+   control-search result — is NEVER written to `прогресс.json` and is never
+   persisted as a record. `прогресс.json` records on-disk artifacts only;
+   readiness is a live confirmation by the agent in the current session
+   (one live `unica.view {}` + control search).
 8. **Resume does not repeat setup.** On resume (possibly a new session)
-   the agent runs `check_progress.py` FIRST, then confirms the live
-   session + index, then continues from the reported first unfinished
-   step. Initial setup (detection, v8project.yaml, Git) is repeated only
-   when the artifacts or the session are actually lost.
+   the agent runs, in order: `check_progress.py` FIRST; repeat Phase A
+   preflight; verify the current workspace via `unica.view {}`
+   (workspaceRoot/source sets vs the expected v8project.yaml); run the
+   control search. If the persistent artifacts changed since the last
+   session, only the corresponding setup stages are repeated (e.g.
+   re-detection/config-generation/Git prep); if unchanged, no repeated
+   discovery/config-generation/Git prep. The agent continues from the
+   reported first unfinished step, never from memory.
+9. **Description pack follows full initial setup.** The §1 description
+   pack, the ТЗ content questions and DESCRIPTION GATE are allowed only
+   after full readiness: index confirmation (control search on a
+   known-existing object), a full successful `unica.check {}` (all pages
+   green), and a control metadata read (`unica.view {at}`). Before that,
+   only necessary operational questions (project root, source locations)
+   are allowed.

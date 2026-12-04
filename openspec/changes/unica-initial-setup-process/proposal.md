@@ -26,22 +26,27 @@
   маскируются `enabled: false`/SKIP/фиктивный PASS.
 - Разделить `find_config.py`: регистрация связки конфигурации→проекта в
   `projects.yaml` сохраняется; генерация `v8project.yaml` до `unica.view` запрещена;
-  локальное сканирование не доказательство обнаружения; exit 42 не безусловный;
-  пути/source sets/форматы — только из фактического результата Unica.
-- Фазовая проверка манифеста зависимостей (`deps.yaml`, template, `gen_deps.py`):
+  локальное сканирование не доказательство обнаружения; создание `v8project.yaml`
+  — отдельная стадия агента (find_config.py не создаёт и не исправляет его; exit 42
+  у скрипта нет — коды 0 для успеха и ненулевые для ошибки); пути/source sets/
+  форматы — только из фактического результата Unica.
+- Фазовая проверка манифеста зависимостей (единый shipped `references/deps.yaml`,
+  генерируемый из шаблона через `gen_deps.py`; per-project экземпляр отменяется):
   фаза A не блокируется отсутствием ещё не созданного файла; фаза B обязана
-  проверить наличие и корректность; отложенная проверка — явный статус.
+  проверить наличие и корректность; статус отложенной записи — явный `[DEFERRED]`;
+  обязательная запись нельзя отключить (`enabled: false` → FAIL).
 - Согласовать смежные изменения: `unica-first-call-order`,
   `unica-live-session-warmup`, `preflight-restart-check`,
   `fix-pipeline-live-run-defects`, `preflight-algorithm-fixes`, `deps-template`,
   `deps-walk`, `process-flow`, `progress-check-project-lifecycle`.
 - Контракты ожидания: native MCP Tasks / `unica.task.*` (≤ 7000 мс, тот же taskId),
-  `dependencyPending`/`indexing` — локальная политика backoff (интервал НЕ
-  приписывается Unica), доставка движка `work.status=working` + `retryAfterMs` —
-  отдельный серверный механизм, `provider_absent` → передача пользователю.
-  Никакого 900 с/7 с.
-- Критерии готовности: контрольный объект из результата `unica.view`, поиск
-  role `symbol`; пустой результат ≠ готовность; `unica.check` — все страницы до
+  `dependencyPending`/`indexing` — локальная ограниченная политика backoff с
+  конечным лимитом попыток/времени (интервал НЕ приписывается Unica; конкретные
+  числа — implementation parameters); при исчерпании — блокировка с причиной в
+  пользу пользователя; доставка движка `work.status=working` + `retryAfterMs` —
+  отдельный серверный механизм; `provider_absent` → передача пользователю.
+  Никакого 900 с/7 с. Никакого бесконечного повтора.
+- Критерии готовности: контрольный BSL-символ, полученный из фактического `unica.view {}` + `unica.view {at}` (поиск `corpus: text` + `role: symbol`); пустой результат ≠ готовность; `unica.check` — все страницы до
   `page.stoppedBy: complete`; отличие `ready` vs `repositoryReady`; `ok:true`
   при `status: failed`/`NotRun`/незавершённом Task ≠ успех. Для Git — явное
   требование к `repositoryReady`.
@@ -51,11 +56,8 @@
   пути внутри workspace, без `..`/внешних абсолютных путей/обхода через
   symlink/reparse point (realpath внутри workspace).
 - Версии и обновление плагина: без закрепления 0.13.0/0.17.0; фактически установленная
-  стабильная версия + runtime manifest; после реального обновления — свежая
-  задача ZCode и однократная проверка словаря операций через `unica.run {}`.
-- Resume: `check_progress.py` первым; сессия и RAM-индекс подтверждаются текущим
-  вызовом; постоянные артефакты ≠ готовность RAM-индекса; готовность индекса не
-  записывается в `прогресс.json` как постоянный результат.
+  стабильная версия + runtime manifest; после РЕАЛЬНОГО обновления — свежая задача ZCode и однократная `unica.run {}` (словарь операций, НЕ обнаружение workspace, НЕ индексация); первый рабочий вызов — `unica.view {}`.
+- Resume: check_progress.py первым; подтверждение Phase A; проверка текущего рабочего пространства через `unica.view {}`; контрольный поиск (готовность RAM-индекса). Постоянные артефакты (settings.yaml, `v8project.yaml`, `.gitignore`/`.gitattributes`, Git-репозиторий и индекс) — проверяемый стейт; временная активность (MCP-связь, RAM-индекс, контрольный поиск) — НЕ постоянный стейт; готовность индекса НЕ записывается в `прогресс.json` как постоянный результат.
 
 **BREAKING**: нет.
 
@@ -71,8 +73,7 @@
 
 - `unica-first-call-order`: порядок первого живого вызова (`unica.view` — первая
   операция, `unica.search` — первый вызов индексации ПОСЛЕ `v8project.yaml` и Git
-  -шага); ожидание по локальной политике backoff/MCP Tasks; условие завершения
-  Step 1; перезапуск после `find_config` (полная повторная подготовка).
+  -шага); ожидание по локальной политике backoff/MCP Tasks; условие завершения Step 1.
 - `unica-live-session`: снятие требования «первый вызов `unica.search` сразу
   после Preflight»; снятие 7 с/900 с; согласование view→config→Git→search.
 - `preflight-unica`: двухфазный Preflight (Phase A без `v8project.yaml`, Phase B
@@ -84,8 +85,7 @@
 - `process-flow`: постоянные артефакты ≠ готовность RAM-индекса; готовность
   индекса не записывается в `прогресс.json`; resume в новой сессии — check_progress
   затем подтверждение сессии и индекса.
-- `preflight-algorithm`: обязательный `v8project.yaml` согласован с фазами
-  (Phase B); контракт find_config и exit codes.
+- `preflight-algorithm`: обязательный `v8project.yaml` согласован с фазами (Phase B); контракт find_config (без exit 42 — создание v8project.yaml — стадия агента).
 
 ## Impact
 

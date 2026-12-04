@@ -56,8 +56,24 @@ script-verifiable property, not a prose one.
   user stop signal the agent finishes the current atomic action, runs
   `check_progress.py`, reports current step/next step to the user, and
   waits; on resume (possibly a NEW session, next day) the agent MUST
-  run `check_progress.py` FIRST and continue from the reported first
-  unfinished step, never from memory.
+  run `check_progress.py` FIRST, then repeat Phase A preflight, verify
+  the current workspace via `unica.view {}`, and run the control search;
+  if the persistent artifacts changed since the last session, only the
+  corresponding setup stages are repeated; otherwise no repeated
+  discovery/config-generation/Git prep. Never from memory.
+- **Persistent artifacts vs live session readiness.** Persistent
+  artifacts (settings.yaml; v8project.yaml; .gitignore; .gitattributes;
+  the Git repo and its necessary Git index state) are checked at resume
+  and at setup and determine whether the initial setup must be repeated.
+  Live session readiness (active MCP connection; RAM index; control-search
+  result) is NEVER written to `прогресс.json`.
+- **Description pack follows full initial setup.** The §1 description
+  pack, the ТЗ content questions and DESCRIPTION GATE are allowed only
+  after full readiness: index confirmation (control search on a
+  known-existing object), a full successful `unica.check {}` (all pages
+  green), and a control metadata read (`unica.view {at}`). Before that,
+  only necessary operational questions (project root, source locations)
+  are allowed.
 - **Question packs as mandatory gates** — three packs, all BEFORE any
   creation: (1) content pack — before the §6 gate, all ledger
   questions issued consecutively, «вопросов больше нет» precedes

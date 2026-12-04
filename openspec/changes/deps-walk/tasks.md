@@ -13,4 +13,4 @@
   «чисто».
 - [x] 1.8 Полный прогон tests/run_all.py; один коммит.
 - [ ] 1.9 Phase A/B split: каждая строка несёт `phase: A|B`; unica plugin-строка — link+handshake БЕЗ blocking warm-up; v8project.yaml-строка — Phase B; enabled:false обязательных строк → [FAIL]. Тесты.
-- [ ] 1.10 Согласование с unica-initial-setup-process: Phase B deps-проверка после unica.view; тест на deferred-B в Phase A.
+- [ ] 1.10 Согласование с unica-initial-setup-process: Phase B deps-проверка после unica.view; тест на явный `[DEFERRED]` B-строки в Phase A (никогда [SKIP]/[PASS]; отложенная проверка не считается done).
