@@ -22,7 +22,10 @@ absence-claim depth check to the existing question gate.
     before the first template build; (3) map pack — all questions
     from all check_map violations in one batch, then one re-run.
     One-at-a-time interleaving with other work is FORBIDDEN.
-    Self-Grill rounds (§2 п.0) are EXEMPT (dialog rounds by design). A second
+    Self-Grill rounds (§2 п.0) are EXEMPT from fixed-pack timing, but each tool
+    invocation is exactly one round; one round may contain several related
+    questions with separate answer fields. A later round is a new invocation
+    after the current round's answers have been received and processed. A second
     narrow exception permits one-fact-at-a-time clarification questions only
     after content megapack + supplementary research (Step 2 п.3а) and before §6,
     only for concrete contradictions; work stops until the user answers.
@@ -49,7 +52,7 @@ absence-claim depth check to the existing question gate.
   «ответ поверхностный — дожать исследование» (non-blocking, printed
   in the summary). Red tests first.
 - Contract tests (TEST FIRST): pack-rule wording present in SKILL.md
-  (three fixed points, no interleaving, Self-Grill exempt, bounded
+  (three fixed points, no interleaving, Self-Grill exempt from fixed-pack timing, one invocation per round with multiple related questions allowed, bounded
   answer-consistency clarification exception after Step 2 п.3а and before
   §6); ПДн business-only; «вопросов больше нет» precedes «Могу ли я
   начинать?» in the content-pack order.

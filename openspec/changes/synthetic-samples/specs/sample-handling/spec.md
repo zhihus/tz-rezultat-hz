@@ -25,7 +25,7 @@ failures MUST still be reported.
 The element tests MUST read user-provided samples from
 `references/business/`, the canonical empty sample slot defined by
 `golden-slot-references-business`. The tests MUST NOT read user samples from
-`references/business/`. The synthetic demo set under
+`references/business-tz/`, the retired user-sample path. The synthetic demo set under
 `examples/business-tz/` is a separate fixture and MUST NOT be treated as the
 user-provided golden slot.
 

@@ -10,8 +10,7 @@ Enforcement is:
 - **SKILL.md wording** — the only file the model reads in full at start;
   Steps 2/5/6 carry the pack rule, the restate rule, the megapack
   composition, and the new-object-names exception.
-- **Contract tests** — assert the SKILL.md wording is present (three fixed points, no interleaving, Self-Grill exempt, bounded
-  answer-consistency clarification exception; «вопросов больше нет»
+- **Contract tests** — assert the SKILL.md wording is present (three fixed points, no interleaving, Self-Grill exempt from fixed-pack timing, one tool invocation = one Self-Grill round, multiple questions per round allowed, bounded answer-consistency clarification exception; «вопросов больше нет»
   precedes «Могу ли я начинать?»; ПДн business-only).
 - **Existing machinery** — `check_questions.py` (question gate before
   the §6 gate) and `final_gate` already fire at the right points; the
@@ -64,8 +63,7 @@ but before §6, the consistency check MAY issue one question per unresolved
 contradictory fact. It MUST stop work until the user answers. This exception
 is limited to contradictions between recorded answers, the task description,
 configuration evidence or research; it does not permit unrelated questions,
-routine discovery or arbitrary interleaving. Self-Grill remains its separate
-dialogue exception. The verbatim question-pack source file is unchanged.
+routine discovery or arbitrary interleaving. Self-Grill remains its separate dialogue exception, with one invocation per round and multiple related questions permitted inside that round. The verbatim question-pack source file is unchanged.
 
 ## Non-goals
 - No new gate script (D1).
@@ -77,7 +75,7 @@ dialogue exception. The verbatim question-pack source file is unchanged.
 - `openspec validate question-packs-batching --strict` passes.
 - Red tests first for the depth check (absence claim without cfe/caller
   mention → WARNING line; with mention → clean).
-- Contract tests assert SKILL.md wording (packs rule, restate,
+- Contract tests assert SKILL.md wording (packs rule, Self-Grill one-invocation/one-round semantics with multiple questions permitted per round, restate,
   megapack-by-type, new-object-names, «вопросов больше нет» before
   «Могу ли я начинать?»).
 - `scripts/sync_check.py` prints «чисто» after mirroring.
