@@ -2,94 +2,89 @@
 
 ## ADDED Requirements
 
-### Requirement: Development source tree has an explicit tracked scope
+### Requirement: The public source tree has an explicit tracked scope
 
-The development source repository MUST track the product source and the
-materials required to maintain it: the `tz-rezultat-hz` skill
-(`.zcode/skills/tz-rezultat-hz/`), its flat mirror `конвейер/`, product
-`tests/` (excluding generated results and local data), product docs,
-public reference templates, development context files `README.md`,
-`llms.txt`, `AGENTS.md`, `commit-rules.md`, and `openspec/` as the
-normative specification and change history. Customer data, personal data,
-secrets, local runtime and workstation artifacts MUST NOT be tracked.
-This source-tree scope does not change the separate allowlist for the
-published export in `openspec/specs/public-distribution/spec.md`.
+The canonical public source repository MUST track the product source and the
+non-sensitive materials required to develop, maintain and review it. This
+includes the product skill (\`.zcode/skills/tz-rezultat-hz/\`), its flat
+mirror (\`конвейер/\`), product tests and docs, public reference templates,
+maintainer context files, and \`openspec/\` as the normative specification
+and change history.
+
+Customer data, personal data, secrets, local runtime and workstation
+artifacts MUST NOT be tracked. There is no separate GitHub export repository
+or product-only allowlist for the source tree. A user-facing release package
+may be a curated subset generated from a reviewed source commit.
 
 #### Scenario: a source-only specification file is added
 
-- **WHEN** a normative OpenSpec file is created in the development source tree
-- **THEN** it remains trackable in the source repository and is not treated as
-  an exportable runtime artifact
+- **WHEN** a normative OpenSpec file is created in the source repository
+- **THEN** it remains tracked and publicly reviewable on GitHub
 
 ### Requirement: Local and generated paths are ignored
 
-The development repository `.gitignore` MUST exclude local/generated paths:
-`/archive/`, `/dev-runs/`, `/tests/results/`, `/презентации/`,
-`/temp/`, `~$*`, `*.pptx` and setup-generated runtime paths. It MUST
-NOT ignore `/openspec/`, `/references/` or `/конвейер/`: these are source
-specifications, public templates and product mirror files. User-provided
-sample files in `references/business/` MUST remain untracked and MUST NOT
-be included in the public export. Export rules remain separately enforced.
+The repository \`.gitignore\` MUST exclude local/generated paths, including
+the approved temporary, run-result, presentation-source and setup-generated
+runtime paths. It MUST NOT ignore \`/openspec/\`, \`/references/\` or
+\`/конвейер/\`: these are maintained source material. Real customer samples
+and user-provided private data MUST remain untracked and MUST NOT be included
+in a release package.
 
 #### Scenario: a local artifact is created
 
-- **WHEN** a local/generated path is created in the development repository
-- **THEN** `git status` does not offer it for commit, while a new OpenSpec
+- **WHEN** a local/generated path is created in the repository
+- **THEN** \`git status\` does not offer it for commit, while a new OpenSpec
   file remains trackable
 
 ### Requirement: Zero-install runtime is setup-generated, not committed
 
-The portable runtime (`portable/python/` and
-`.zcode/skills/tz-rezultat-hz/portable/python/`) MUST NOT be committed;
-it MUST be reproducible by `setup_portable.bat|sh`, which downloads
-python-build-standalone and installs `конвейер/requirements.txt`. No
-binary larger than 50 MB MUST be tracked.
+The portable runtime (\`portable/python/\` and
+\`.zcode/skills/tz-rezultat-hz/portable/python/\`) MUST NOT be committed;
+it MUST be reproducible by the supported setup scripts, which download the
+pinned runtime and install the declared Python requirements. No binary larger
+than 50 MB MUST be tracked.
 
 #### Scenario: a clone without the runtime
 
-- **WHEN** the repository is cloned and `setup_portable` is run
+- **WHEN** the repository is cloned and setup is run
 - **THEN** the runtime is recreated and the pipeline runs
 
 #### Scenario: a large binary would be committed
 
 - **WHEN** a tracked file exceeds 50 MB
-- **THEN** the publication-scope check fails
+- **THEN** the repository-scope check fails
 
-### Requirement: Third-party components under non-free licenses are not redistributed
+### Requirement: Third-party components under non-redistributable licenses are not vendored
 
-The repository MUST NOT redistribute components whose licenses forbid
-it: `bundle/format-agent-skill` (PolyForm Noncommercial 1.0.0),
-`bundle/grilling` (third-party), and any AGPL runtime (PyMuPDF). Such
-components MUST be documented as external prerequisites instead.
+The repository MUST NOT redistribute components whose licenses forbid it.
+Such components MUST be documented as external prerequisites instead.
 
 #### Scenario: a non-redistributable component is present
 
-- **WHEN** a vendored component under a non-free license is tracked
-- **THEN** the publication-scope check fails and the component MUST be
-  untracked and documented as a prerequisite
+- **WHEN** a vendored component under a non-redistributable license is tracked
+- **THEN** the repository-scope check fails and the component MUST be
+  untracked and documented as an external prerequisite
 
 ### Requirement: Project identity carries no customer identifiers
 
-The project MUST be identified as `tz-rezultat-hz`. `AGENTS.md`,
-`llms.txt`, and `README.md` MUST NOT reference the customer project
-name, the customer-specific file-name pattern, or private/local
-paths (`archive/`, `temp/`, `dev-runs/`). Public technical references
-to `openspec/` are allowed in the development source repository.
+Public project context files MUST identify the product as \`tz-rezultat-hz\`
+and MUST NOT contain customer names, customer-specific document codes,
+personal contact details or private/local machine paths. Technical references
+to \`openspec/\` are allowed and expected.
 
-#### Scenario: a context file references the customer project
+#### Scenario: a context file references customer material
 
-- **WHEN** a context file contains the customer project name or a
-  non-published directory
-- **THEN** the publication-scope check fails
+- **WHEN** a public context file contains a real customer identifier or
+  private/local path
+- **THEN** the privacy check fails and the content MUST be sanitized
 
-### Requirement: Mirror discipline holds for the published tree
+### Requirement: Mirror discipline holds for the product tree
 
-`scripts/sync_check.py` MUST ignore the setup-generated runtime so that
-a clone without `portable/python` still reports «чисто» for both
-mirrors (`конвейер/`, `~/.agents/skills/tz-rezultat-hz`).
+\`scripts/sync_check.py\` MUST ignore the setup-generated runtime and compare
+the supported product mirrors. This mirror check does not exclude
+\`openspec/\` from Git tracking or privacy checks.
 
 #### Scenario: a clone without the runtime is checked
 
-- **WHEN** `sync_check.py` runs in a clone that has no
-  `portable/python`
-- **THEN** it MUST print «чисто» (the runtime is ignored)
+- **WHEN** \`sync_check.py\` runs in a clone that has no portable runtime
+- **THEN** it reports the product mirrors as synchronized

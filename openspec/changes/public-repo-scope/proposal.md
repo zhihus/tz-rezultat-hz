@@ -2,93 +2,64 @@
 
 ## Why
 
-The repository is not publishable as-is. An audit (2026-11-24) found:
+The repository must be safe for public, online development. The review found
+content that does not belong in a public source repository:
 
-- **Confidential data in the tree**: 8 real customer ТЗ DOCX under
-  `references/business-tz/` and `references/tech-tz/`, plus a talk
-  deck and talk-prep notes — none of which belong in a public repo.
-- **A 250 MB runtime committed to git**: a full portable CPython tree
-  (4291 files, `.exe`/`.dll`/`.pdb`) under
-  `.zcode/skills/tz-rezultat-hz/portable/python/`. The project's own
-  `portable/README.md:43` states this folder "в git не коммитится" and
-  is restored by `setup_portable.bat|sh`, which downloads
-  python-build-standalone and runs `pip install -r конвейер/requirements.txt`.
-  The committed copy is therefore a defect, not a design choice.
-- **License-incompatible vendored components**: `bundle/format-agent-skill`
-  is under **PolyForm Noncommercial 1.0.0** and `bundle/grilling` is a
-  third-party skill; neither can be redistributed under the project's
-  intended MIT license.
-- **Sibling, non-product skills** committed under `.zcode/skills/`
-  (`format-agent-skill`, `docx-template`, `openspec-*`,
-  `perfectly-replicate-writing-skills-ru`, top-level `tz-1c-style`) and
-  `.zcode/commands/opsx/` — they are dependencies of the author's
-  workstation, not of this project.
-- **Generated junk**: `tests/results/run-*.md` (63 files), tracked
-  `temp/*` files, the accidental duplicate `конвейer` (Latin "e",
-  byte-identical to `конвейер/init_project.py`), and a stray Word lock
-  file `презентации/~$final9.pptx` (`.gitignore` only covers
-  `~$*.docx`).
+- Real customer ТЗ documents and related working materials.
+- A large setup-generated Python runtime committed to Git.
+- Third-party components whose licenses do not permit redistribution.
+- Sibling skills and workstation commands unrelated to this product.
+- Generated test output, temporary files, duplicate files and application
+  lock files.
 
-Goal: define an explicit, enforced **development-source scope** — the source
-repository tracks the product skill, its flat mirror `конвейер/`, product
-tests/docs, development context files and the normative `openspec/` history.
-This source-tree scope is distinct from the curated public-export allowlist;
-export-only rules remain governed by the base `public-distribution` spec.
+The solution is not to hide development work or maintain a second GitHub
+repository. The canonical repository \`zhihus/tz-rezultat-hz\` is public and
+must contain the product source plus the non-sensitive materials needed to
+develop, review and maintain it, including the normative \`openspec/\` history.
+Personal/customer data and local artifacts are excluded by content and
+path-based controls.
+
+A user-facing release package may be narrower than the source repository,
+but it is a generated distribution artifact, not a separate source repository.
 
 ## What Changes
 
-- **Publication scope is declared and enforced**: non-product paths are
-  removed from the index (files are moved, never deleted — `AGENTS.md`)
-  and added to `.gitignore`.
-- **Untracked from the index** (moved out of the repo where they carry
-  data): `portable/python/` (skill), `archive/`, `dev-runs/`, tracked
-  `temp/*`, `tests/results/`, `презентации/`, `подготовка ко встрече.md`,
-  `references/business-tz/` + `references/tech-tz/` (moved to an
-  external folder), `конвейer`, sibling skills under `.zcode/skills/`,
-  `.zcode/commands/opsx/`, and `bundle/format-agent-skill` +
-  `bundle/grilling`.
-- **`.gitignore`** gains `/archive/`, `/dev-runs/`,
-  `/tests/results/`, `/презентации/`, `~$*`, `*.pptx`. `references/`
-  is NOT ignored: the real samples are removed, but the path stays
-  tracked because change `synthetic-samples` repopulates it with
-  synthetic samples; real-data leakage is prevented by a content gate
-  (change `sanitize-identifiers`).
-- **`.gitattributes`** (new): `* text=auto`, LF for scripts, `binary`
-  for `*.docx`/`*.pptx`.
-- **Identity rename**: project references `dev-репозиторий` →
-  `tz-rezultat-hz` in `AGENTS.md`, `llms.txt`, `README.md`; drop
-  mentions of private/local paths `archive/`, `temp/`, `dev-runs/`, the two
-  installs, and the customer-specific file-name pattern. Public references
-  to the normative source directory `openspec/` are permitted.
-- **`docs/` pruned** to product documentation only; project-specific
-  sample studies are moved out.
-- **`sync_check.py` ignores the setup-generated runtime** so a clone
-  without `portable/python` passes.
+- Define the tracked scope of the single public source repository.
+- Keep the product skill, its flat mirror, product tests and documentation,
+  public templates, maintainer instructions and \`openspec/\` tracked.
+- Remove or untrack real customer documents, local runtime copies, temporary
+  and generated files, unrelated workstation components and dependencies
+  that cannot be redistributed under the project license.
+- Keep \`.gitignore\` focused on local/generated artifacts. It MUST NOT ignore
+  \`/openspec/\`, \`/references/\` or \`/конвейер/\`.
+- Keep \`.gitattributes\` rules for text normalization and binary document
+  formats.
+- Remove customer identifiers and private/local paths from public context
+  files. Technical references to \`openspec/\` are allowed and expected.
+- Keep only product documentation and non-sensitive public examples.
+- Keep the runtime setup-generated and reproducible rather than committed.
 
-Sequencing note: `openspec/` remains tracked in the development source
-repository so active and archived specifications remain auditable. It is
-excluded from the separate public-export tree by the base
-`public-distribution` allowlist; it is NOT removed from the source index by
-`purge-git-history`.
+The content of \`openspec/\` is public. It is not excluded from GitHub by a
+release-package allowlist. A user-facing release package may omit it without
+changing source-repository visibility.
 
 ## Capabilities
 
-### New: public-distribution
+### Modified: public-distribution
 
-An explicit publication scope for the repository: only product paths
-are tracked; non-product paths are untracked and ignored; the
-zero-install runtime is setup-generated rather than committed;
-third-party components under non-free licenses are not redistributed;
-the project identity carries no customer or personal identifiers.
+The canonical public repository tracks product and maintainer material,
+including OpenSpec. Customer/personal data, secrets, local runtime and
+workstation artifacts remain prohibited. A release package may contain a
+smaller product-only subset derived from a reviewed source commit.
 
 ## Impact
 
-- `.gitignore`, `.gitattributes` (new), `AGENTS.md`, `llms.txt`,
-  `README.md`, `docs/`.
-- `.zcode/skills/` (siblings removed), `.zcode/skills/tz-rezultat-hz/bundle/`
-  (third-party bundles removed), `.zcode/commands/` (removed).
-- `.zcode/skills/tz-rezultat-hz/scripts/sync_check.py` (IGNORE gains
-  the runtime folder) — a skill-file change, so both mirrors
-  (`конвейер/`, `~/.agents/skills/tz-rezultat-hz`) are updated in the
-  same commit and `sync_check` must print «чисто».
-- Index only: working-tree files are moved, not deleted.
+- \`.gitignore\`, \`.gitattributes\`, \`AGENTS.md\`, \`llms.txt\`, \`README.md\`
+  and product documentation.
+- Product skill files, mirrors, tests and dependency bundles.
+- OpenSpec base policy and active change artifacts describing repository
+  scope, privacy and history cleanup.
+
+Only non-sensitive project material is retained in public GitHub. Actual
+customer documents, identifiers, local settings and private working files
+remain outside the repository.

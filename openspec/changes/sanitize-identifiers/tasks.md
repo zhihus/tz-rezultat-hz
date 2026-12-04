@@ -2,39 +2,37 @@
 
 ## 1. Gate first (TEST FIRST)
 
-- [ ] 1.1 `tests/test_no_pii.py`: scan `git ls-files` text files for the
-  forbidden identifiers and check `dc:creator`/`cp:lastModifiedBy` of
-  every tracked DOCX; PASS/FAIL verdict, non-zero exit on failure.
-- [ ] 1.2 Register it in `tests/run_all.py`; confirm it is RED on the
-  current tree (customer name present).
+- [ ] 1.1 \`tests/test_no_pii.py\`: scan every tracked file from
+  \`git ls-files\`, including all \`openspec/\` files, for forbidden
+  customer/personal identifiers and private local paths.
+- [ ] 1.2 Inspect creator/last-modified-by and other relevant metadata in
+  every tracked DOCX; exit non-zero on a forbidden identifier.
+- [ ] 1.3 Register the gate in \`tests/run_all.py\`; prove it detects a
+  synthetic forbidden token and passes on a clean public tree.
 
 ## 2. Sanitize the product
 
-- [ ] 2.1 `.zcode/skills/tz-rezultat-hz/SKILL.md`: customer-specific
-  example → generic wording.
-- [ ] 2.2 `bundle/tz-1c-style/SKILL.md`, `style-card.md`: customer name
-  → «Ромашка»; drop the list of real sample file names; codes →
-  generic.
-- [ ] 2.3 `scripts/README.md`: example file names → generic codes.
-- [ ] 2.4 `scripts/extract_spec.py`: comment referencing the customer's
-  samples → generic.
-- [ ] 2.5 `scripts/preflight.py`: drop the local dev-folder name from a
-  comment.
+- [ ] 2.1 Replace customer-specific examples in the skill with generic
+  synthetic wording.
+- [ ] 2.2 Remove customer provenance and real sample filenames from the
+  bundled style layer; use generic fixture codes.
+- [ ] 2.3 Replace identifying sample filenames and document codes in
+  product documentation.
+- [ ] 2.4 Remove customer-specific comments and local workspace references
+  from scripts.
+- [ ] 2.5 Keep the canonical product mirrors synchronized.
 
-## 3. Sanitize the tests
+## 3. Sanitize tests and specifications
 
-- [ ] 3.1 `test_samples_layout.py`, `test_find_samples_type.py`,
-  `test_init_project_layout.py`, `test_check_projects.py`,
-  `test_keep_code_token.py`, `test_title_code_token.py`,
-  `test_build_keep_bold.py`, `test_check_progress.py`,
-  `run_stage2_tests.py`: customer name → «Ромашка», customer codes →
-  generic (distinct where needed).
+- [ ] 3.1 Replace customer identifiers in tests with distinct synthetic
+  fixture values.
+- [ ] 3.2 Scan OpenSpec proposals, designs, task lists, base specifications
+  and archived changes; sanitize any identifying or confidential content.
 
-## 4. Mirrors, verify, commit
+## 4. Verify and commit
 
-- [ ] 4.1 Mirror every skill-file change to `конвейер/` and
-  `~/.agents/skills/tz-rezultat-hz/`; `sync_check.py` → «чисто».
-- [ ] 4.2 `tests/test_no_pii.py` → PASS; `git grep` for the tokens →
-  empty; full suite at baseline.
-- [ ] 4.3 `openspec validate sanitize-identifiers --strict`; commit per
-  `commit-rules.md`.
+- [ ] 4.1 Run \`tests/test_no_pii.py\`; verify OpenSpec is included in the scan.
+- [ ] 4.2 Scan tracked DOCX metadata and confirm the full suite remains at
+  its established baseline.
+- [ ] 4.3 Run \`openspec validate sanitize-identifiers --strict\` and commit
+  under the repository commit rules.

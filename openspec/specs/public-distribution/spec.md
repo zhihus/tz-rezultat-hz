@@ -1,127 +1,157 @@
 # public-distribution Specification
 
 ## Purpose
-Определить дисциплину распространения продукта: исходный репозиторий
-разработки и отдельный курируемый публичный экспорт, разрешённый и
-запрещённый состав экспорта, проверки перед публикацией, документированная
-процедура и её обязательная ссылка из инструкций, а также защита
-источников презентации через `.gitignore`.
+
+Определить правила публичного исходного репозитория, состав публичных материалов,
+защиту от публикации персональных и клиентских данных, проверки Git-истории
+и подготовку пользовательских release-пакетов.
 
 ## Requirements
 
-### Requirement: Presentation screenshot sources are ignored
+### Requirement: Canonical source repository and OpenSpec are public
 
-The presentation's source screenshots MUST NOT be committable: the
-root-anchored pattern `/скриншоты-презентации/` MUST be present in
-`.gitignore`. The pattern MUST be anchored to the repository root so a
-same-named folder inside the skill (e.g. under `references/`) is not
-hidden by it. The folder itself MUST stay on disk — ignoring is not
-deleting or moving.
+The GitHub repository \`zhihus/tz-rezultat-hz\` MUST be the single canonical
+public source repository for the project. Its pushed branches, tags, commits,
+pull requests, files and history are public. \`develop\` is the active
+development/integration branch; \`main\` is the release baseline.
 
-#### Scenario: a screenshot source would be committed
+The repository MUST retain and publish \`openspec/\`, including base
+specifications, active changes and archived changes. OpenSpec is normative
+project documentation, not private data or a local runtime artifact.
+Agents MUST NOT move it to a private repository, omit it from public source
+branches, or remove it from Git history merely because it describes
+development work.
 
-- **WHEN** `git check-ignore` is asked about
-  `скриншоты-презентации/Скриншот1.jpg`
-- **THEN** the path is ignored and `git status` does not list the
-  folder as untracked
+A separate GitHub development/export repository is NOT required. A
+user-facing release package MAY be a curated subset of the source repository,
+but that package boundary MUST NOT be confused with GitHub repository
+visibility.
 
-#### Scenario: a same-named folder deeper in the tree
+#### Scenario: a new OpenSpec change is created
 
-- **WHEN** a folder named `скриншоты-презентации` exists inside the
-  skill (not at the repository root)
-- **THEN** it is NOT ignored — the pattern is root-anchored
+- **WHEN** an agent creates or updates an OpenSpec proposal, design, task list
+  or specification
+- **THEN** the files remain tracked in \`openspec/\` and may be pushed to the
+  canonical public repository under the normal branch workflow
 
-### Requirement: Публикация только через экспорт-репозиторий
+#### Scenario: a release package omits development material
 
-Публикация MUST выполняться исключительно из отдельного курируемого
-экспорт-репозитория `tz-rezultat-hz-export` (GitHub
-`zhihus/tz-rezultat-hz`, ветка `main`, remote `origin`), который имеет
-собственную историю. Прямой push из dev-репозитория `dev-репозиторий`
-MUST быть запрещён; коммиты dev-репозитория MUST NOT переноситься в
-публичную историю; переписывание публичной истории и force push MUST быть
-запрещены (допускается только fast-forward).
+- **WHEN** a user-facing ZIP or other release package is assembled
+- **THEN** it MAY omit \`openspec/\` and maintainer-only files, while the same
+  files remain available in the public GitHub source repository
 
-#### Scenario: попытка прямого push из dev
-- **WHEN** агент собирается публиковать изменения
-- **THEN** он работает в экспорт-репозитории; push из dev-репозитория не выполняется
+### Requirement: Public repository contains no personal, customer or confidential data
 
-#### Scenario: публичная история
-- **WHEN** публикуется новый коммит
-- **THEN** он добавляется поверх `origin/main` (fast-forward), история не переписывается
+No tracked file, OpenSpec artifact, release package or publicly reachable
+Git object MUST contain personal data, customer-identifying information,
+customer documents or examples, confidential business material, credentials,
+secrets, tokens, private keys, private contact details, or local machine data.
 
-### Requirement: Разрешённый состав публичного экспорта
+Examples MUST be synthetic and MUST NOT preserve identifying combinations
+from real source material. Local absolute paths, private workspace names and
+personal names or private e-mail addresses MUST NOT be published. Commit
+author/committer metadata MUST NOT expose a real legal name or private e-mail;
+use a non-personal project identity or a non-identifying GitHub noreply
+address.
 
-Экспорт MUST содержать только продуктовый состав:
-`.zcode/skills/tz-rezultat-hz/` (включая `bundle/tz-1c-style/`),
-`LICENSE`, `README.md`, `README.ru.md`, `THIRD-PARTY.md`,
-`docs/process-ru.md`, публичный смоук-тест `tests/test_bootstrap.py`,
-`.gitignore`, `.gitattributes`.
+This requirement applies equally to \`openspec/\`: a specification is public
+project material, not an exemption from the privacy rule.
 
-#### Scenario: сверка состава
-- **WHEN** сверяется `git ls-files` экспорт-репозитория
-- **THEN** он совпадает с разрешённым составом
+#### Scenario: a specification contains customer information
 
-### Requirement: Запрещённый состав публичного экспорта
+- **WHEN** an OpenSpec file contains a real customer name, document identifier,
+  personal contact detail or confidential process description
+- **THEN** the material is replaced with a non-identifying synthetic example
+  before the change is pushed
 
-Экспорт MUST NOT содержать: персональные данные и рабочие документы;
-локальный runtime и `portable/`; временные файлы и staging; секреты и
-локальные пути; `конвейер/`; внутренние dev-тесты (кроме публичного
-`tests/test_bootstrap.py`) и `openspec/`; `AGENTS.md`, `llms.txt`,
-`commit-rules.md`, `.llmignore`; посторонние компоненты; чужие закрытые
-исходники.
+#### Scenario: a public ref contains personal data in history
 
-#### Scenario: обнаружен запрещённый путь
-- **WHEN** в `git ls-files` экспорта присутствует путь из запрещённого
-  набора
-- **THEN** публикация останавливается до удаления пути из экспорта
+- **WHEN** a scan finds personal or customer data in a commit reachable from
+  any public branch or tag
+- **THEN** publication is blocked and the exposed history is handled under
+  the approved history-cleanup procedure
 
-### Requirement: Проверки перед публикацией
+### Requirement: Public source repository tracks maintained project materials
 
-Перед публикацией MUST выполняться: сверка состава (`git ls-files`),
-проверка на ПДн/секреты существующим гейтом, проверка тестов подсистемы,
-проверка отсутствия посторонних изменений (`git status`) и совпадения
-локального экспорта с актуальным `origin/main`.
+The public source repository MAY contain all files required to develop,
+maintain, review, test, build, document and release the product, including
+product source, tests, documentation, CI configuration, agent instructions,
+public templates, dependency metadata and \`openspec/\`.
 
-#### Scenario: обнаружены посторонние изменения
-- **WHEN** в экспорт-репозитории есть незапланированные изменения или
-  ПДн/секреты
-- **THEN** публикация останавливается до устранения
+The repository MUST NOT use a narrow product-only allowlist that excludes
+normative development specifications or maintainer documentation from GitHub.
+Every tracked file remains subject to the privacy, licensing and local-artifact
+requirements in this specification.
 
-### Requirement: Процедура публикации документирована
+#### Scenario: a maintainer document is added
 
-Процедура MUST быть закреплена в постоянном документе `PUBLISHING.md` в
-корне dev-репозитория (в публичный экспорт не входит). Документ MUST
-позволять будущему агенту определить правильный репозиторий и порядок
-действий: разделение dev/public, единственный каталог публикации,
-разрешённый и запрещённый состав, порядок переноса, правила публичной
-истории, проверки, работа с `origin/main`, запрет прямого push из dev,
-действия при расхождении историй, проверка результата после публикации.
+- **WHEN** a maintainer adds a non-sensitive document needed to develop or
+  verify the product
+- **THEN** it MAY be tracked in the public source repository
 
-#### Scenario: незнакомый агент читает документ
-- **WHEN** агент планирует публикацию, прочитав `PUBLISHING.md`
-- **THEN** он однозначно определяет экспорт-репозиторий и запрет push из dev
+### Requirement: Local, generated and unrelated artifacts are excluded
 
-### Requirement: Инструкции ссылаются на процедуру публикации
+The repository MUST NOT track local runtime copies, temporary files,
+staging directories, generated test results, local databases, backups,
+machine-specific configuration, customer working material or unrelated
+workstation files.
 
-`AGENTS.md` и `llms.txt` MUST содержать обязательное указание прочитать
-`PUBLISHING.md` перед любыми действиями по публикации, экспорту,
-синхронизации с GitHub или изменению публичной копии скилла, а также MUST
-закреплять ограничения: dev-репозиторий не публикуется напрямую; публичная
-копия — `tz-rezultat-hz-export`; GitHub `zhihus/tz-rezultat-hz`,
-ветка `main`; публикация — только через утверждённую процедуру экспорта.
+The root \`.gitignore\` MUST ignore the approved local/generated paths and
+MUST NOT ignore \`/openspec/\`. Ignore patterns MUST be root-anchored when
+needed so they do not hide legitimate product files in nested directories.
 
-#### Scenario: агент планирует публикацию
+#### Scenario: a local artifact is created
 
-- **WHEN** агент собирается публиковать, экспортировать или синхронизировать
-  с GitHub
-- **THEN** он находит в `AGENTS.md` и `llms.txt` указание сначала прочитать
-  `PUBLISHING.md` и ограничения публикации
+- **WHEN** a developer creates a local runtime, temporary report or
+  machine-specific file in an ignored location
+- **THEN** it does not appear as a candidate for commit, while OpenSpec files
+  remain trackable
 
-### Requirement: Навигационные файлы остаются dev-only
+### Requirement: Release packages are derived from the public source repository
 
-`AGENTS.md` и `llms.txt` MUST NOT входить в публичный экспорт.
+A user-facing release package MUST be built from a reviewed commit or tag
+of the canonical source repository. It MAY contain only the files required
+to install, use and verify the product; it MAY omit \`openspec/\`, agent
+instructions, internal tests and other maintainer-only material.
 
-#### Scenario: сверка состава экспорта
+A release package is a distribution artifact, not a second Git repository.
+It MUST NOT require a separate GitHub repository, independent source history
+or manual mirroring of development commits.
 
-- **WHEN** проверяется `git ls-files` экспорт-репозитория
-- **THEN** `AGENTS.md` и `llms.txt` в нём отсутствуют
+#### Scenario: a release is prepared
+
+- **WHEN** a release package is built
+- **THEN** its source commit is identifiable and the package is checked for
+  personal/customer data, secrets, licensing and required product files
+
+### Requirement: Checks run before publishing a public ref
+
+Before pushing a branch, tag or pull request update, the complete change MUST
+be reviewed for personal/customer data, secrets, local artifacts and
+unrelated files. The privacy gate MUST scan all tracked files, including
+\`openspec/\`, and metadata of tracked documents where applicable.
+
+The public history MUST be scanned across all published refs when preparing
+the repository for public use and whenever a history rewrite or suspected
+leak occurs. Release checks MUST also validate the user-facing package.
+
+#### Scenario: a privacy finding is detected
+
+- **WHEN** a check detects personal data, customer material, a secret or an
+  unintended local artifact
+- **THEN** the affected push or release is blocked until the finding is
+  removed and the checks pass
+
+### Requirement: Publication and release procedure is documented
+
+The root \`PUBLISHING.md\` MUST describe the canonical public source repository,
+the public visibility of pushed branches and history, the branch workflow,
+the privacy checks, and the optional creation of a user-facing release
+package. It MUST state that development-only means excluded from a release
+package where appropriate, not private or excluded from GitHub.
+
+#### Scenario: an agent prepares a push or release
+
+- **WHEN** an agent reads \`PUBLISHING.md\`
+- **THEN** it can distinguish public GitHub source publication from the
+  narrower contents of a user-facing release package
