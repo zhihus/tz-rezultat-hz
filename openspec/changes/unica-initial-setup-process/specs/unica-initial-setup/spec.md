@@ -342,8 +342,9 @@ still gates analysis.
 
 #### Scenario: ambiguous project association
 
-- **WHEN** `find_config.py` cannot resolve a unique project
-- **THEN** Phase B pauses for explicit user selection before v8project or Git mutation
+- **WHEN** `find_config.py` returns exit 3 because it cannot resolve a unique project
+- **THEN** Preflight reports WARN and Phase B pauses for explicit user selection
+  before `v8project.yaml` or Git mutation; no MCP restart is triggered
 
 #### Scenario: non-Unica Phase A failure
 
