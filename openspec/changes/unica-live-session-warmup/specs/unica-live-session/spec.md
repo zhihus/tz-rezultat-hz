@@ -13,41 +13,55 @@ Tasks / `unica.task.*`), не фиксированными интервалам�
 
 Preflight MUST read the canonical Unica plugin-package version from
 `pluginVersion` in the selected plugin cache entry's `runtime-manifest.json`.
-The manifest schema MUST expose `schemaVersion`, `pluginVersion` and an
-`artifacts` map. Each `artifacts.<id>` record MUST expose `version` and
-`targets`; each target MUST expose `asset.sha256` and `files[]`, with every
-file entry containing `path` and `sha256`.
+The packaged manifest schema MUST be `schemaVersion: 2` and MUST expose
+`pluginVersion` and an `artifacts` map. Each `artifacts.<id>` record MUST
+expose `version`, `role` and `targets`; each target MUST expose `targetTriple`,
+`asset` (including `sha256`) and `files[]`, with every file entry containing
+`path` and `sha256`. The manifest may also include `development`, `source` and
+`release` package provenance; these fields do not override `pluginVersion`.
 
-`pluginVersion` is the package version. `artifacts.<id>.version` is the
-version of an individual runtime artifact and MUST NOT be confused with the
-package version. The selected cache directory's version component MUST equal
-`pluginVersion`; if a package descriptor also contains a version, it MUST
-agree. Any mismatch is FAIL.
+`pluginVersion` is the Unica plugin-package release version. The package
+builder derives it from the native host plugin manifests (Codex, Claude Code
+and ZCode), which MUST agree, and copies that value into the packaged
+`runtime-manifest.json`. The selected installed host manifest's `version` and
+the selected cache directory version MUST equal `pluginVersion`; disagreement
+is FAIL. `artifacts.<id>.version` is the version of an individual runtime
+artifact (core or engine) and MUST NOT be confused with the package version.
+Runtime artifact metadata is grouped as `artifacts.<id>.targets.<target>`;
+each target carries the asset metadata and declared files/hashes.
 
 `plugins.enabledPlugins["unica@unica"]` proves enabled state only. The
-`mcp.servers.unica.command` plus arguments is an execution pointer, NOT a
-version authority. Its resolved launcher/binary MUST be bound to a declared
-artifact for the current platform; for a direct binary command, the resolved
-file MUST match the declared artifact file path and SHA-256. If the command
-path embeds a version, compare it to that artifact's `version`, not to
-`pluginVersion` unless those identities are explicitly the same in the
-manifest. The version string MUST NOT be guessed by searching arbitrary
-`command` fields.
+`mcp.servers.unica.command`, arguments and `cwd` describe how the host starts
+the selected package; they are NOT a version authority. For the official
+packaged launch chain, Preflight MUST validate that the configured command
+matches the package's declared `.mcp.json` server entry and follows its
+approved launcher chain: the Git alias `unica-bootstrap` → `bootstrap/launch.sh`
+→ platform bootstrap binary → the `unica` core artifact declared in
+`runtime-manifest.json`. The launcher/bootstrap files are package files and
+are validated as part of the selected installed package; they are not
+misrepresented as `artifacts.<id>.files` entries. For a direct-binary debug or
+host-specific command, the resolved file MUST match the selected package's
+host entrypoint or a declared artifact/target file and its SHA-256. If a
+command path happens to embed an artifact version, compare it only with that
+artifact's `version`, never with `pluginVersion`. The version string MUST NOT
+be guessed by searching arbitrary `command` fields.
 
-Preflight MUST resolve the active plugin cache entry from the enabled plugin
-registration and the declared command/manifest relationship. It MUST NOT
-select the highest-semver directory merely because it sorts last when
-multiple cache versions exist. If the active entry is ambiguous, or the
-command cannot be bound to a declared artifact, report FAIL/INCOMPLETE.
+Preflight MUST resolve the active plugin cache entry from the enabled host
+plugin registration, the host manifest's package identity and its package
+root/data location, then validate the command against that package's own MCP
+launch declaration. It MUST NOT select the highest-semver directory merely
+because it sorts last when multiple cache versions exist. If the active entry
+is ambiguous, or the command/launcher cannot be bound to the declared package
+launch chain, report FAIL/INCOMPLETE.
 
 #### Scenario: package and cache metadata agree
 
-- **WHEN** `runtime-manifest.json.pluginVersion`, the selected cache directory and any package descriptor version agree
+- **WHEN** `runtime-manifest.json.pluginVersion`, the selected host manifest `version` and the selected cache directory version agree
 - **THEN** `pluginVersion` is the effective installed package version
 
 #### Scenario: command resolves to a declared runtime artifact
 
-- **WHEN** the configured command resolves to a declared artifact/target file and its SHA-256 matches
+- **WHEN** the configured command matches the package `.mcp.json` launch declaration and the complete launcher/bootstrap/runtime chain resolves to the declared current-platform files
 - **THEN** the command is accepted without using its path as the package-version source
 
 #### Scenario: command or manifest contradicts package version

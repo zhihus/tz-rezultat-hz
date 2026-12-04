@@ -154,8 +154,16 @@ The handoff schema is `tz-preflight-phase-a/v1` and MUST contain:
 The file MUST be written through temp-file + atomic rename in a per-user
 temporary directory with restrictive permissions where supported. It MUST
 contain no raw paths, file contents, credentials, user-facing logs or session
-readiness claim. The checksum detects accidental corruption; it is not
-described as a signature or a defence against a malicious local editor.
+readiness claim. After the file is committed, Phase A MUST emit exactly one
+machine-readable stdout line:
+`[PHASE_A_HANDOFF] run_id=<32-lowercase-hex> expires_at_utc=<RFC3339-UTC>`.
+The orchestrator captures that token and passes the same value to the separate
+Phase B process as `--run-id`; the canonical sidecar path is derived from it.
+The token is held only in the current orchestration context, never in
+`прогресс.json`. If the token or sidecar cannot be emitted/created, Phase A
+MUST fail closed rather than exit 2 with an unusable handoff. The checksum
+detects accidental corruption; it is not described as a signature or a
+defence against a malicious local editor.
 
 `preflight.py --phase B --run-id <run_id>` MUST reject a missing, malformed,
 checksum-invalid, expired, wrong-work-root, wrong-host, wrong-deps or
@@ -200,3 +208,13 @@ Git) → final Phase B validation → `unica.search`/control verification →
 NOT bypass or reorder the other Phase A and Phase B dependency checks.
 DESCRIPTION GATE and analysis remain blocked until all required applicable
 checks across both phases and all Unica readiness gates are complete
+
+#### Scenario: run id is transferred to a separate process
+
+- **WHEN** Phase A completes with exit 2 and has atomically written the sidecar
+- **THEN** it emits one `[PHASE_A_HANDOFF]` line containing the run_id and expiry; the orchestrator passes that run_id unchanged to `preflight.py --phase B --run-id`
+
+#### Scenario: sidecar or token cannot be produced
+
+- **WHEN** Phase A cannot atomically write the handoff or emit its machine-readable token
+- **THEN** it exits 1 and MUST NOT report Phase B as safely resumable
