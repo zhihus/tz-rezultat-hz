@@ -62,7 +62,7 @@
   symlink/reparse point (realpath внутри workspace).
 - Версии и обновление плагина: без закрепления 0.13.0/0.17.0; фактически установленная
   стабильная версия + runtime manifest; после РЕАЛЬНОГО обновления — свежая задача ZCode и однократная `unica.run {}` (словарь операций, НЕ обнаружение workspace, НЕ индексация); первый рабочий вызов — `unica.view {}`.
-- Resume: check_progress.py первым; подтверждение Phase A; проверка текущего рабочего пространства через `unica.view {}`; контрольный поиск (готовность RAM-индекса). Постоянные артефакты (settings.yaml, `v8project.yaml`, `.gitignore`/`.gitattributes`, Git-репозиторий и индекс) — проверяемый стейт; временная активность (MCP-связь, RAM-индекс, контрольный поиск) — НЕ постоянный стейт; готовность индекса НЕ записывается в `прогресс.json` как постоянный результат.
+- Resume: `check_progress.py` первым; затем подтверждение Phase A, проверка workspace через `unica.view {}` и контрольный поиск. Новая MCP-сессия НЕ наследует готовность RAM-индекса: если серверный индекс ещё тёплый, контрольный поиск подтверждает его; если индекс отсутствует или вернул `dependencyPending`/`indexing`, применяется обычный ограниченный async/task wait contract. Постоянные артефакты (settings.yaml, `v8project.yaml`, `.gitignore`/`.gitattributes`, Git-репозиторий и индекс) — проверяемый стейт; временная активность (MCP-связь, RAM-индекс, контрольный поиск) — НЕ постоянный стейт; готовность индекса НЕ записывается в `прогресс.json` как постоянный результат.
 
 **BREAKING**: нет.
 
@@ -70,29 +70,22 @@
 
 ### New Capabilities
 
-- `unica-initial-setup`: 11-стадийный двухрежимный процесс первоначальной
-  подготовки и проверки Unica с двухфазным Preflight, ожиданием по
-  контракту Unica, критериями готовности и блокирующим завершением.
-
-### New Capabilities
-
-- `unica-initial-setup`: 11-стадийный двухрежимный процесс первоначальной
-  подготовки и проверки Unica с контрактом ожидания, критериями готовности
-  и блокирующим завершением.
-- `preflight-integration`: общий контракт двухфазного Preflight для всех
-  приложений, библиотек, навыков, рендереров и системных инструментов.
+- `unica-initial-setup`: 11-stage, two-mode initial setup and verification of
+  Unica, including the wait contract, readiness criteria and blocking gates.
+- `preflight-integration`: a common two-phase Preflight contract for all
+  applications, libraries, skills, renderers and operating-system tools.
 
 ### Related active changes reconciled in-place
 
-Изменения `unica-first-call-order`, `unica-live-session-warmup`,
+The changes `unica-first-call-order`, `unica-live-session-warmup`,
 `preflight-restart-check`, `fix-pipeline-live-run-defects`,
 `preflight-algorithm-fixes`, `deps-template`, `deps-walk`, `process-flow`
-и `progress-check-project-lifecycle` остаются самостоятельными активными
-OpenSpec changes. Их нормативные файлы уточняются в соответствующих каталогах
-этих changes; они НЕ заявляются как `Modified Capabilities` нового change,
-поскольку ещё не являются архивированными базовыми capability specs.
-Дополнительно согласованы действующие изменения публичного состава,
-синтетических образцов, языковой политики и question packs.
+and `progress-check-project-lifecycle` remain independent active OpenSpec
+changes. Their normative files are updated in their own change directories;
+they are not declared as Modified Capabilities here because they are not yet
+archived base capabilities. The active `public-repo-scope`,
+`synthetic-samples`, `answer-consistency-check` and `question-packs-batching`
+changes are also aligned.
 
 ## Impact
 
@@ -108,10 +101,7 @@ OpenSpec changes. Их нормативные файлы уточняются в
   возобновления (поведение, не текстовые маркеры).
 - Скрипты (`find_config.py`, `preflight.py`, `gen_deps.py`, deps template),
   `.gitignore`/`.gitattributes` — в части контрактов и фаз.
-- Смежные in-flight изменения: `unica-first-call-order`,
-  `unica-live-session-warmup`, `preflight-restart-check`,
-  `fix-pipeline-live-run-defects`, `preflight-algorithm-fixes`, `deps-template`,
-  `deps-walk`, `process-flow`, `progress-check-project-lifecycle`.
+- Related active changes and their in-place spec deltas are listed under `Related active changes reconciled in-place` above.
 
 **Объём работы: только OpenSpec (specs/proposal/design/tasks + смежные изменения).
 Код, документация скилла и тесты НЕ изменяются в этом change.**

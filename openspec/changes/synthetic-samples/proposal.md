@@ -17,8 +17,7 @@ samples are supplied. It should not hard-require a specific sample set.
 
 Decision (owner, 2026-11-24): make the suite resilient — SKIP (exit 0)
 when no samples are present — and ship a small **synthetic** demo sample
-set for the README quick start. A user who drops their own samples into
-`references/business-tz/` gets the full golden checks.
+set for the README quick start. A user who drops their own samples into `references/business/` gets the full golden checks. The old `references/business-tz/` path is retired as the user-sample slot.
 
 ## What Changes
 
@@ -26,7 +25,7 @@ set for the README quick start. A user who drops their own samples into
   `tests/test_double_run.py` MUST print a SKIP verdict and exit 0 when
   the samples folder contains no DOCX, instead of failing.
 - **Sample slot**: the element tests read a user-provided folder,
-  default `references/business-tz/` (kept as a documented slot; empty by
+  default `references/business/` (kept as a documented slot; empty by
   default). This keeps the golden checks available to anyone who has
   samples, without committing anyone's data.
 - **Synthetic demo set**: a small, client-free demo under `examples/`

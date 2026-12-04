@@ -33,21 +33,13 @@
    Процесс живёт на стороне агента/сессии и требует решений пользователя
    (перезапуск, подтверждение путей).
 
-2. **11 стадий, два режима (первоначальная подготовка / обычный запуск).**
-   Обычный запуск не повторяет обнаружение/настройку, если артефакты не
-   изменились; новая MCP-сессия всегда перепроверяет Phase A и готовность
-   RAM-индекса.
+2. **11 стадий, два режима (первоначальная подготовка / обычный запуск).** Обычный запуск не повторяет обнаружение/настройку, если артефакты не изменились; новая MCP-сессия повторяет live Phase A/session checks и контрольный поиск. Индекс считается неподтверждённым до результата поиска; при холодном индексе применяется тот же ограниченный async wait contract.
 
 3. **Первый живой вызов — `unica.view {}`; индекс инициируется `unica.search`.**
    `unica.view` — обзор структуры (НЕ механизм прогрева). `unica.search` —
    только после создания/подтверждения `v8project.yaml` и Git-шага.
 
-4. **Двухфазный Preflight.** Phase A — локальная инфраструктура (плагин, версия,
-   runtime, компоненты, MCP-связь, активная сессия) без `v8project.yaml`;
-   Phase B — конфигурация и Git-политики. Handshake ≠ готовность. Отложенная
-   проверка Phase B — явный статус, исполняется на своей фазе. Обязательная
-   запись не может быть отключена через `enabled: false` (FAIL).
-
+4. **Глобальный двухфазный Preflight для всего инструментария.** Phase A содержит проверки host-level зависимостей — Harness, work-folder guard, Python/bootstrap и pinned packages, settings, format-agent, grilling, tz-1c-style и другие навыки, Word COM/LibreOffice, PowerShell, WScript, а также инфраструктурный slice Unica. Phase B содержит проверки, требующие выбранный проект/workspace: project association, projects manifest, project/sample layout, v8project/source sets, Git/repository и другие project-scoped зависимости. Принадлежность фазе определяется входными артефактами проверки, а не названием приложения. Все существующие проверки сохраняют глубину, обязательность, platform applicability, диагностику и remediation. `check_write` предшествует внешним/дорогим probes; `[DEFERRED]` — отдельный статус, не PASS/SKIP. Phase B использует валидные результаты Phase A того же запуска и повторяет только общие guards, session-bound/volatile или проверки с изменившимися входами; отдельный процесс Phase B обязан проверить идентичность результата Phase A.
 5. **`find_config.py` — только регистрация конфигурации→проекта.** `find_config.py` НЕ создаёт и НЕ исправляет `v8project.yaml` (это стадия агента по фактическим данным `unica.view`). Локальное сканирование не считается обнаружением. Exit 42 удалён из контракта: скрипт либо регистрирует/находит (exit 0), либо ошибается (ненулевой код с диагностикой); создание `v8project.yaml` не привязан на exit-коды скрипта. Пути/source sets/форматы — из `unica.view`.
 
 6. **Фазовая проверка deps.** Записи маркируются фазой (A/B). Phase A не
@@ -119,30 +111,33 @@ not source discovery. Source/project changes repeat dependent workspace,
 search and check stages.
 ## Preflight compatibility contract (normative)
 
-The two-phase design MUST extend the existing Preflight checks, not replace or
-weaken them. Every existing check remains required at its current semantic
-depth; only its phase and invocation point may change. In particular, retain
-Harness detection, work-folder writability, Python/runtime and pinned-package
-checks, renderer selection/aggregate verdict, settings, format-agent, project
-layout, sample layout, skill presence/layout, Unica plugin/cache/runtime
-integrity, handshake and active-session checks. Keep the existing check
-implementations and dispatch slices; do not duplicate or approximate them.
+The global two-phase design MUST extend the complete existing Preflight
+inventory across applications, libraries, skills, renderers and OS tools; it
+MUST NOT replace or weaken any check. Every check is assigned exactly once
+to Phase A, Phase B or an explicit shared guard, preserving its implementation,
+semantic depth, requiredness, applicability, remediation and diagnostic keys.
 
-Phase A order: Harness and work-folder prerequisites; dependency manifest
-integrity; platform/runtime and pinned packages; existing local component,
-settings, format-agent, project/sample/skill/layout checks; renderer aggregate
-verdict; Unica plugin/runtime/cache, handshake and active-session checks.
-No Phase A check may require v8project.yaml, Git readiness, find_config or an
-index. A failure in an existing mandatory check blocks before workspace
-mutation or Unica discovery.
+Phase A covers host-level prerequisites: Harness and work-folder guards;
+deps manifest integrity; Python/bootstrap and pinned packages; settings;
+format-agent, grilling, tz-1c-style and other installed-skill integrity; Word
+COM/LibreOffice renderer trial and aggregate verdict; PowerShell/WScript; and
+Unica plugin/runtime/cache, handshake and active-session checks. No Phase A
+check may require `v8project.yaml`, Git readiness, project association or an
+index. The `check_write` guard MUST pass before external/network/child-process/
+COM/renderer/MCP probes that depend on the work folder. A Phase A failure in
+any required applicable check blocks before workspace mutation.
 
-Phase B starts only after the agent has completed unica.view {}, prepared
-v8project.yaml and Git. It reruns the complete Phase A gate in the current
-session, then executes the existing Phase B checks: project association via
-find_config, v8project validation, Git policy/readiness, Phase B dependency
-records and full Unica repository checks. No check is deleted, silently
-downgraded, or treated as passed merely because it moved to another phase.
-A required Phase B check remains mandatory.
+Phase B starts after workspace discovery and project selection, including
+`unica.view {}` for the Unica workflow. It executes all project-scoped checks:
+project association via `find_config`, projects manifest validation,
+project/sample layout, `v8project` and source-set validation, Git policy and
+repository readiness, and every other enabled Phase B dependency. Unica
+workspace setup is not the phase dispatcher and MUST NOT skip unrelated Phase B
+checks. Within the same orchestration Phase B reuses successful Phase A results
+and revalidates only shared guards, volatile/session-bound checks and checks
+invalidated by changed inputs; a separate Phase B process MUST verify same-run
+Phase A identity and current-session guards. No check may be treated as passed
+merely because it moved to a later phase.
 
 ### Result and platform semantics
 

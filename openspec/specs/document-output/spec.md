@@ -1,10 +1,7 @@
 # document-output Specification
 
 ## Purpose
-Define the output discipline for generated documents: Russian is the
-proofing/editing language of every produced artifact (presentation, DOCX,
-PDF, spreadsheet), and every edit produces a new version file rather than
-changing the current one in place.
+Define the output discipline for generated documents: proofing/editing language follows the language selected in ТЗ metadata (`spec.meta.language`) for every produced artifact (presentation, DOCX, PDF, spreadsheet), and every edit produces a new version file rather than changing the current one in place.
 
 ## Requirements
 
