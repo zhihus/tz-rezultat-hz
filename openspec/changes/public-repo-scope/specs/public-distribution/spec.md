@@ -2,35 +2,40 @@
 
 ## ADDED Requirements
 
-### Requirement: Published tree contains only product paths
+### Requirement: Development source tree has an explicit tracked scope
 
-The repository MUST track only product paths: the `tz-rezultat-hz`
-skill (`.zcode/skills/tz-rezultat-hz/`), its flat mirror `конвейер/`,
-`tests/`, product documentation, and the context files `README.md`,
-`llms.txt`, `AGENTS.md`, `commit-rules.md`. Non-product paths MUST NOT
-be tracked.
+The development source repository MUST track the product source and the
+materials required to maintain it: the `tz-rezultat-hz` skill
+(`.zcode/skills/tz-rezultat-hz/`), its flat mirror `конвейер/`, product
+`tests/` (excluding generated results and local data), product docs,
+public reference templates, development context files `README.md`,
+`llms.txt`, `AGENTS.md`, `commit-rules.md`, and `openspec/` as the
+normative specification and change history. Customer data, personal data,
+secrets, local runtime and workstation artifacts MUST NOT be tracked.
+This source-tree scope does not change the separate allowlist for the
+published export in `openspec/specs/public-distribution/spec.md`.
 
-#### Scenario: a non-product path is tracked
+#### Scenario: a source-only specification file is added
 
-- **WHEN** `git ls-files` lists a path outside the product set (e.g.
-  `archive/`, `dev-runs/`, `references/`, `tests/results/`,
-  `презентации/`, `конвейer`)
-- **THEN** the publication-scope check fails and the path MUST be
-  untracked
+- **WHEN** a normative OpenSpec file is created in the development source tree
+- **THEN** it remains trackable in the source repository and is not treated as
+  an exportable runtime artifact
 
-### Requirement: Non-product paths are ignored
+### Requirement: Local and generated paths are ignored
 
-`.gitignore` MUST list every non-product path so it cannot be re-added
-by accident: `/openspec/`, `/archive/`, `/dev-runs/`,
-`/tests/results/`, `/презентации/`, `~$*`, `*.pptx`. Patterns MUST be
-anchored to the repository root so the skill's own `references/`
-folder is not affected. `references/` MUST stay tracked (synthetic
-samples live there).
+The development repository `.gitignore` MUST exclude local/generated paths:
+`/archive/`, `/dev-runs/`, `/tests/results/`, `/презентации/`,
+`/temp/`, `~$*`, `*.pptx` and setup-generated runtime paths. It MUST
+NOT ignore `/openspec/`, `/references/` or `/конвейер/`: these are source
+specifications, public templates and product mirror files. User-provided
+sample files in `references/business/` MUST remain untracked and MUST NOT
+be included in the public export. Export rules remain separately enforced.
 
-#### Scenario: a non-product file is created again
+#### Scenario: a local artifact is created
 
-- **WHEN** a non-product file is created in the working tree
-- **THEN** `git status` MUST NOT report it as untracked-to-commit
+- **WHEN** a local/generated path is created in the development repository
+- **THEN** `git status` does not offer it for commit, while a new OpenSpec
+  file remains trackable
 
 ### Requirement: Zero-install runtime is setup-generated, not committed
 
@@ -67,8 +72,9 @@ components MUST be documented as external prerequisites instead.
 
 The project MUST be identified as `tz-rezultat-hz`. `AGENTS.md`,
 `llms.txt`, and `README.md` MUST NOT reference the customer project
-name, the customer-specific file-name pattern, or non-published
-directories (`archive/`, `temp/`, `dev-runs/`, `openspec/`).
+name, the customer-specific file-name pattern, or private/local
+paths (`archive/`, `temp/`, `dev-runs/`). Public technical references
+to `openspec/` are allowed in the development source repository.
 
 #### Scenario: a context file references the customer project
 

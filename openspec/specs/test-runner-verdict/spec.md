@@ -1,7 +1,7 @@
 # test-runner-verdict Specification
 
 ## Purpose
-TBD - created by archiving change test-runner-verdict-parsing. Update Purpose after archive.
+Define how the aggregate test runner interprets suite verdicts, including FAIL precedence, treatment of skipped or incomplete suites, and conditions under which PASS is valid.
 
 ## Requirements
 

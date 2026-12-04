@@ -29,11 +29,11 @@ The repository is not publishable as-is. An audit (2026-11-24) found:
   file `презентации/~$final9.pptx` (`.gitignore` only covers
   `~$*.docx`).
 
-Goal: define an explicit, enforced **publication scope** — the repo
-ships only the product (the `tz-rezultat-hz` skill, its flat mirror
-`конвейер/`, `tests/`, product documentation, and the context files
-`README.md` / `llms.txt` / `AGENTS.md` / `commit-rules.md`), and every
-non-product path is untracked and ignored.
+Goal: define an explicit, enforced **development-source scope** — the source
+repository tracks the product skill, its flat mirror `конвейер/`, product
+tests/docs, development context files and the normative `openspec/` history.
+This source-tree scope is distinct from the curated public-export allowlist;
+export-only rules remain governed by the base `public-distribution` spec.
 
 ## What Changes
 
@@ -47,7 +47,7 @@ non-product path is untracked and ignored.
   external folder), `конвейer`, sibling skills under `.zcode/skills/`,
   `.zcode/commands/opsx/`, and `bundle/format-agent-skill` +
   `bundle/grilling`.
-- **`.gitignore`** gains `/openspec/`, `/archive/`, `/dev-runs/`,
+- **`.gitignore`** gains `/archive/`, `/dev-runs/`,
   `/tests/results/`, `/презентации/`, `~$*`, `*.pptx`. `references/`
   is NOT ignored: the real samples are removed, but the path stays
   tracked because change `synthetic-samples` repopulates it with
@@ -64,10 +64,11 @@ non-product path is untracked and ignored.
 - **`sync_check.py` ignores the setup-generated runtime** so a clone
   without `portable/python` passes.
 
-Sequencing note: `openspec/` stays tracked until the last phase, so the
-OpenSpec artifacts of this and the following changes remain auditable;
-it is untracked together with the history purge (change
-`purge-git-history`).
+Sequencing note: `openspec/` remains tracked in the development source
+repository so active and archived specifications remain auditable. It is
+excluded from the separate public-export tree by the base
+`public-distribution` allowlist; it is NOT removed from the source index by
+`purge-git-history`.
 
 ## Capabilities
 
