@@ -322,7 +322,7 @@ Proposal/design/tasks перечисленных соседних changes про
 |---|---|---|
 | tests/test_preflight_main.py | UPDATE | Entry point, phase args, aggregate verdict, exits 0/1/2. |
 | tests/test_preflight_order.py | UPDATE | check_write → Phase A → view → Phase B prep → final read-only B → search; no workspace probe in A. |
-| tests/test_preflight_deps.py | UPDATE | Full dependency inventory, phase mapping, DEFERRED/SKIP/NOT_APPLICABLE/required disabled. Owner: W02 (phase mapping) — compat test сам по себе покрыт W01-строкой ADD ниже. |
+| tests/test_preflight_deps.py | UPDATE | Full dependency inventory, phase mapping, DEFERRED/SKIP/NOT_APPLICABLE/required disabled. Owner изменения: W02; существующий compat load_template проверен в W01 без изменения файла. |
 | tests/test_preflight_unica.py | UPDATE | Unica Phase A transport only; no index/workspace readiness claim. |
 | tests/test_preflight_restart.py | UPDATE | No restart on v8project; reconnect only on proven mismatch/link failure. | Owner W02 (preflight orchestration contract); re-run in W19 full suite. |
 | tests/test_preflight_unica_index.py | UPDATE | Search only after final B; known control symbol; no false ready. |
