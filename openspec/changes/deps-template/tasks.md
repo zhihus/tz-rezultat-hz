@@ -5,7 +5,7 @@
 - [x] 1.3 Document dependency checks.
 - [x] 1.4 Add initial check_deps tests.
 - [x] 1.5 Sync mirrors and commit the initial implementation.
-- [ ] 1.6 Define stable id/name/phase/required/platforms/enabled fields in the
+- [x] 1.6 Define stable id/name/phase/required/platforms/enabled fields in the
   template and generated file; remove static status/severity/observed path.
 - [ ] 1.7 Add schema/type/order/drift tests and verify runtime CheckResult
   supplies status/reason/remediation/observed path.

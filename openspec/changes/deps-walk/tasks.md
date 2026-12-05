@@ -5,7 +5,7 @@
 - [x] 1.3 Initial generator and dispatcher test-first work.
 - [x] 1.4 Initial per-row check dispatch.
 - [x] 1.5 Initial SKILL and mirror alignment.
-- [ ] 1.6 Define the single declaration schema: id/name/phase/required/
+- [x] 1.6 Define the single declaration schema: id/name/phase/required/
   platforms/enabled; remove static status/severity/observed path fields.
 - [ ] 1.7 Implement explicit check_deps(phase="A") and check_deps(phase="B");
   deferred B rows never count as PASS or completed.
