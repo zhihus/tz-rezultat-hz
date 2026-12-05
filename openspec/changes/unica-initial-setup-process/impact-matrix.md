@@ -322,7 +322,7 @@ Proposal/design/tasks перечисленных соседних changes про
 |---|---|---|
 | tests/test_preflight_main.py | UPDATE | Entry point, phase args, aggregate verdict, exits 0/1/2. |
 | tests/test_preflight_order.py | UPDATE | check_write → Phase A → view → Phase B prep → final read-only B → search; no workspace probe in A. |
-| tests/test_preflight_deps.py | UPDATE | Full dependency inventory, phase mapping, DEFERRED/SKIP/NOT_APPLICABLE/required disabled. |
+| tests/test_preflight_deps.py | UPDATE | Full dependency inventory, phase mapping, DEFERRED/SKIP/NOT_APPLICABLE/required disabled. Owner: W02 (phase mapping) — compat test сам по себе покрыт W01-строкой ADD ниже. |
 | tests/test_preflight_unica.py | UPDATE | Unica Phase A transport only; no index/workspace readiness claim. |
 | tests/test_preflight_restart.py | UPDATE | No restart on v8project; reconnect only on proven mismatch/link failure. | Owner W02 (preflight orchestration contract); re-run in W19 full suite. |
 | tests/test_preflight_unica_index.py | UPDATE | Search only after final B; known control symbol; no false ready. |
@@ -332,7 +332,10 @@ Proposal/design/tasks перечисленных соседних changes про
 | tests/test_preflight_harness.py | UPDATE | ZCode-only evidence; no inference from missing session ID; non-ZCode explicitly NOT supported in this change — missing ZCode evidence yields INCOMPLETE; absence of non-ZCode support does not block W19. |
 | tests/test_preflight_skills.py | VERIFY | Skill-integrity checks remain full-depth Phase A checks. |
 | tests/test_preflight_extras.py | VERIFY | Optional/OS checks remain correctly classified. |
-| tests/test_preflight_gen_py.py | VERIFY | Dependency generation/runtime probes remain covered. |
+| tests/test_preflight_gen_py.py | VERIFY | Word COM gen_py cache repair (NOT dependency-registry generation); без W01-изменений. Owner: —. Статус: PASS (6/6). |
+| tests/test_gen_deps.py | ADD (W01) | Generator/registry: determinism, unique ids, exact phases A|B, order, required-missing rejection, id/name string-type rejection, drift/parity generated↔template, invalid generated file. Owner: W01. Статус: PASS (29/29). |
+| tests/test_deps_walk.py | ADD (W01) | Name-based dispatch: declaration order, disabled → SKIP without dispatch. Phase A/B invocation — W02. Owner: W01. Статус: PASS (3/3). |
+| tests/test_preflight_deps.py | ADD (W01) | Compat load_template: enabled-rows dispatch, file order, disabled row skip, unknown row fail. Owner: W01. Статус: PASS (17/17). |
 | tests/test_preflight_format_agent.py | VERIFY | format-agent integrity remains Phase A. |
 | tests/test_preflight_grilling.py | VERIFY | grilling remains Phase A with requiredness preserved. |
 | tests/test_preflight_libreoffice.py | VERIFY | Renderer probe remains Phase A with optionality preserved. |
@@ -374,7 +377,7 @@ Proposal/design/tasks перечисленных соседних changes про
 | tests/test_init_project_layout.py | UPDATE | Confirmed sample set and pack state persist. |
 | tests/test_find_samples_type.py | UPDATE | Candidate classification is not user confirmation. |
 | tests/test_samples_layout.py | UPDATE | Sample layout/confirmation validated in Phase B/Step3. |
-| tests/test_runtime_dependencies.py | VERIFY | Pinned imports and runtime probes preserved in Phase A. |
+| tests/test_runtime_dependencies.py | VERIFY | Pinned imports and runtime probes preserved in Phase A. Owner: W04. W01-не изменён. Статус: 3 предсуществующих FAIL (не W01). |
 | tests/test_user_message_protocol.py | UPDATE | Phase, selection, description and blockers map to correct user messages. |
 | tests/test_sync_check.py | UPDATE | Each changed canonical file has matching mirror. |
 | tests/test_sync_single_install.py | VERIFY | One installed skill copy and mirror discipline preserved. |

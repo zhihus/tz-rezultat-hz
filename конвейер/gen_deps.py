@@ -52,19 +52,23 @@ def load_template_full(template_path=None):
             if unknown:
                 raise ValueError("запись секции %r: неизвестные ключи %s"
                                  % (section, ", ".join(unknown)))
-            rid = str(it.get("id") or "").strip()
-            if not rid:
-                raise ValueError("запись секции %r без id" % section)
+            rid = it.get("id")
+            if not isinstance(rid, str) or not rid.strip():
+                raise ValueError("запись секции %r: id должен быть непустой строкой" % section)
+            rid = rid.strip()
             if rid in seen_ids:
                 raise ValueError("дублирующийся id: %r" % rid)
-            name = str(it.get("name") or "").strip()
-            if not name:
-                raise ValueError("запись %r: без имени" % rid)
-            phase = str(it.get("phase") or "").strip().upper()
-            if phase not in _VALID_PHASES:
-                raise ValueError("запись %r: фазa должна быть A или B, получено %r"
+            name = it.get("name")
+            if not isinstance(name, str) or not name.strip():
+                raise ValueError("запись %r: name должен быть непустой строкой" % rid)
+            name = name.strip()
+            phase = it.get("phase")
+            if not isinstance(phase, str) or phase not in _VALID_PHASES:
+                raise ValueError("запись %r: phase должен быть точно A или B, получено %r"
                                  % (rid, it.get("phase")))
-            req = it.get("required", True)
+            if "required" not in it:
+                raise ValueError("запись %r: обязательное поле required отсутствует" % rid)
+            req = it["required"]
             if not isinstance(req, bool):
                 raise ValueError("запись %r: required должен быть boolean" % rid)
             enabled = it.get("enabled", True)
@@ -131,18 +135,22 @@ def load_generated(path):
             if unknown:
                 raise ValueError("запись секции %r: неизвестные ключи %s"
                                  % (section, ", ".join(unknown)))
-            rid = str(it.get("id") or "").strip()
-            if not rid:
-                raise ValueError("запись секции %r без id" % section)
+            rid = it.get("id")
+            if not isinstance(rid, str) or not rid.strip():
+                raise ValueError("запись секции %r: id должен быть непустой строкой" % section)
+            rid = rid.strip()
             if rid in seen_ids:
                 raise ValueError("дублирующийся id: %r" % rid)
-            name = str(it.get("name") or "").strip()
-            if not name:
-                raise ValueError("запись %r: без имени" % rid)
-            phase = str(it.get("phase") or "").strip().upper()
-            if phase not in _VALID_PHASES:
-                raise ValueError("запись %r: phase должен быть A или B" % rid)
-            req = it.get("required")
+            name = it.get("name")
+            if not isinstance(name, str) or not name.strip():
+                raise ValueError("запись %r: name должен быть непустой строкой" % rid)
+            name = name.strip()
+            phase = it.get("phase")
+            if not isinstance(phase, str) or phase not in _VALID_PHASES:
+                raise ValueError("запись %r: phase должен быть точно A или B" % rid)
+            if "required" not in it:
+                raise ValueError("запись %r: обязательное поле required отсутствует" % rid)
+            req = it["required"]
             if not isinstance(req, bool):
                 raise ValueError("запись %r: required должен быть boolean" % rid)
             enabled = it.get("enabled")

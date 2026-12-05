@@ -11,5 +11,8 @@
   deferred B rows never count as PASS or completed.
 - [ ] 1.8 Rebuild missing shipped deps.yaml before Phase A; mismatch fails
   without silently overwriting existing generated data.
-- [ ] 1.9 Add tests for schema drift, duplicate/unmapped ids, required-disabled,
-  optional-disabled, missing artifact recovery and Phase A/B ordering.
+- [x] 1.9a [W01] Add tests for schema drift, duplicate ids, required-disabled,
+  and optional-disabled: test_gen_deps.py (29/29) and test_deps_walk.py (3/3).
+- [ ] 1.9b [W02] Add tests for unmapped ids/dispatch coverage,
+  missing-artifact recovery and Phase A/B ordering (W02+; runtime
+  CheckResult and phase invocation are orchestration).

@@ -79,7 +79,14 @@ W00 — исходное состояние и базовые проверки
 - .zcode/skills/tz-rezultat-hz/scripts/gen_deps.py
 - generated .zcode/skills/tz-rezultat-hz/references/deps.yaml
 
-**Тесты:** test_preflight_gen_py.py, test_deps_walk.py; проверить test_runtime_dependencies.py.
+**Тесты:**
+- test_gen_deps.py (W01, NEW) — генератор и реестр: детерминированность, уникальность id, фазы A|B, порядок, схема (required обязательна; id/name строковые; phase точный A|B без нормализации), drift/parity generated↔template, отсутствие потери записей. Статус: PASS (29/29). Owner: W01.
+- test_deps_walk.py (W01, verify) — dispatch по именам записей: порядок, SKIP disabled, no-skip-line. Статус: PASS (3/3). Owner: W01 (name-based dispatch сохранён; Phase A/B invocation — W02).
+- test_preflight_gen_py.py (VERIFY, НЕ W01) — Word COM gen_py cache repair; не тестирует генератор. Статус: PASS (6/6). Owner: — (без W01-правок).
+- test_preflight_deps.py (VERIFY) — compat load_template. Статус: PASS (17/17). Owner: W01.
+- test_runtime_dependencies.py (VERIFY, без изменений) — pinned import probes; 3 предсуществующие FAIL не являются W01. Owner: W04.
+
+Этап проверки: tests/run_all.py автоматически находит test_gen_deps.py (glob test_*.py); runner не изменён.
 
 **Действия и критерии:**
 - каждой существующей зависимости назначить Phase A или Phase B по её фактическим входам;
@@ -89,6 +96,8 @@ W00 — исходное состояние и базовые проверки
 - сгенерировать deps.yaml штатным генератором, не редактировать его вручную.
 
 **Граница:** не менять Preflight orchestration и не ослаблять существующие проверки.
+
+**Phase-registry completeness:** полный mapping «спект-item → disposition» (manifest row / shared guard / preparation action / separate check с владельцем и волной) — файл `phase-registry-mapping.md` в той же папке change; каждая проверка учтена ровно один раз. Статус: полный (Phase A: 11 registry rows + shared guard + preparation items; Phase B: 1 registry row + separate checks).
 
 ## W02. Общий контракт Preflight и safety guard
 

@@ -123,6 +123,22 @@ def mut_bad_platforms(p):
     p["unica"][0]["platforms"] = "win-x64"
 
 
+def mut_missing_required(p):
+    del p["unica"][0]["required"]
+
+
+def mut_bad_id_type(p):
+    p["unica"][0]["id"] = 123
+
+
+def mut_bad_name_type(p):
+    p["unica"][0]["name"] = 42
+
+
+def mut_lowercase_phase(p):
+    p["unica"][0]["phase"] = "a"
+
+
 def mut_empty(p):
     p["unica"] = []
 
@@ -136,6 +152,10 @@ for label, mut in (
     ("не-boolean required отклоняется", mut_bad_required),
     ("невалидный platforms отклоняется", mut_bad_platforms),
     ("пустая секция отклоняется", mut_empty),
+    ("отсутствие required отклоняется", mut_missing_required),
+    ("не-строковый id отклоняется", mut_bad_id_type),
+    ("не-строковый name отклоняется", mut_bad_name_type),
+    ("строчная фаза отклоняется", mut_lowercase_phase),
 ):
     expect_invalid(mut, label)
 
@@ -158,6 +178,36 @@ with open(bad_order, "w", encoding="utf-8") as f:
     f.write(yaml.safe_dump(parsed, allow_unicode=True, sort_keys=False, width=120))
 problems2 = gen_deps.verify_generated(TEMPLATE, bad_order)
 run("порядок несоответствия детектируется", len(problems2) > 0)
+
+# --- 4b. Невалидный generated-файл: ошибки валидации, не silent-accept ---
+import yaml as _yaml
+
+bad_gen_lowercase = os.path.join(tempfile.mkdtemp(prefix="gen-deps-badgen-"), "deps.yaml")
+_parsed = _yaml.safe_load(open(GENERATED, encoding="utf-8").read())
+_parsed["unica"][0]["phase"] = "a"
+with open(bad_gen_lowercase, "w", encoding="utf-8") as f:
+    f.write("# Generated from deps.template.ru.yaml by scripts/gen_deps.py -- do not edit by hand\n")
+    f.write(_yaml.safe_dump(_parsed, allow_unicode=True, sort_keys=False, width=120))
+try:
+    gen_deps.load_generated(bad_gen_lowercase)
+    run("строчная фаза в generated отклоняется", False)
+except ValueError:
+    run("строчная фаза в generated отклоняется", True)
+
+bad_gen_missing = os.path.join(tempfile.mkdtemp(prefix="gen-deps-badgen2-"), "deps.yaml")
+_parsed2 = _yaml.safe_load(open(GENERATED, encoding="utf-8").read())
+del _parsed2["unica"][0]["required"]
+with open(bad_gen_missing, "w", encoding="utf-8") as f:
+    f.write("# Generated from deps.template.ru.yaml by scripts/gen_deps.py -- do not edit by hand\n")
+    f.write(_yaml.safe_dump(_parsed2, allow_unicode=True, sort_keys=False, width=120))
+try:
+    gen_deps.load_generated(bad_gen_missing)
+    run("отсутствие required в generated отклоняется", False)
+except ValueError:
+    run("отсутствие required в generated отклоняется", True)
+
+bad_gen_verify = gen_deps.verify_generated(TEMPLATE, bad_gen_lowercase)
+run("verify детектирует невалидный generated", len(bad_gen_verify) > 0)
 
 # --- 5. Полностью перегенерированный файл соответствует шаблону ---
 tmp4 = tempfile.mkdtemp(prefix="gen-deps-re-")
