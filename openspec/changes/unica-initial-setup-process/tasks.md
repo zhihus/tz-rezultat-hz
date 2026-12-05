@@ -19,7 +19,7 @@
 - [x] W02. Общий контракт Preflight, verdicts, exits и check_write.
 - [x] W03. Базовые host-level проверки Phase A.
 - [x] W04. Skill и pinned dependencies Phase A.
-- [ ] W05. Platform tools, renderer и process cleanup Phase A.
+- [x] W05. Platform tools, renderer и process cleanup Phase A.
 - [ ] W06. Unica Phase A, активная сессия и same-run handoff.
 - [ ] W07. find_config: association/selection и exit contract.
 - [ ] W08. Финальный read-only Phase B после workspace preparation.
