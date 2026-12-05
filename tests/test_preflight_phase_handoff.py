@@ -632,7 +632,11 @@ with mock.patch.object(preflight, "_load_ready_file", return_value=(ready_rows, 
     run("unica-duplicate-handoff-validates",
         preflight._validate_handoff(unica_body["run_id"], WORK)[0] == "ok")
     preflight._reset_results()
-    with mock.patch.object(preflight, "_check_unica_handshake",
+    with mock.patch.object(preflight, "_unica_plugin_root",
+                           return_value=(plugin_root, plugin_manifest)), \
+         mock.patch.object(preflight, "_check_unica_session",
+                           side_effect=_fresh_session), \
+         mock.patch.object(preflight, "_check_unica_handshake",
                            side_effect=_fresh_handshake):
         with contextlib.redirect_stdout(io.StringIO()):
             phase_b_ok = preflight._phase_b_handoff(SimpleNamespace(
