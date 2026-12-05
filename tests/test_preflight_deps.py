@@ -224,7 +224,10 @@ with open(phase_drift, "w", encoding="utf-8") as f:
 out_drift = " ".join(preflight.check_deps(TMP, ready_path=phase_drift, template_path=phase_tpl,
                                          dispatch=fake_dispatch, phase="all"))
 run("ready-template-phase-drift-fails",
-    "[FAIL]" in out_drift and "required/platforms или phase" in out_drift)
+    "[FAIL]" in out_drift
+    and "required/platforms/phase" in out_drift
+    and "phase=A" in out_drift
+    and "phase=B" in out_drift)
 
 fails = [n for n, ok in results if not ok]
 print(f"ИТОГ: {'PASS' if not fails else 'FAIL'} ({len(results) - len(fails)}/{len(results)})")
