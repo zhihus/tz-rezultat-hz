@@ -408,13 +408,18 @@ if _have_portable:
     with mock.patch.object(preflight, "_active_python_path", return_value=_PORTABLE_PY):
         real_runtime_fp = preflight._fingerprint_runtime_row()
         run("runtime-fingerprint-shape", isinstance(real_runtime_fp, str) and real_runtime_fp.startswith("runtime:"))
-        fake_r = SimpleNamespace(stdout='{"v":"3.12.0","i":"CPython","s":"Linux","m":"x64","vi":[3,12,0],"ver":"3.12.0"}\n', stderr="")
+        fake_r = SimpleNamespace(returncode=0, stdout='{"v":"0.0.0","i":"CPython","s":"TestOS","m":"swapped","vi":[0,0,0],"ver":"test"}\n', stderr="")
         with mock.patch.object(preflight.subprocess, "run", return_value=fake_r):
             swapped_fp = preflight._fingerprint_runtime_row()
         run("runtime-input-swap-changes-fingerprint", swapped_fp != real_runtime_fp)
         pinned_fp1 = preflight._fingerprint_pinned_row()
         run("pinned-fingerprint-shape", isinstance(pinned_fp1, str) and pinned_fp1.startswith("pinned:"))
-        fake_pkg = SimpleNamespace(stdout='{"python-docx":"9.9.9"}\n', stderr="")
+        fake_info = {
+            p: {"version": "9.9.9", "module": preflight._PINNED_IMPORT.get(p.lower(), p.lower()),
+                "files": [["mutated/file.py", 123, "deadbeef"]]}
+            for p in preflight._pinned_default_for()
+        }
+        fake_pkg = SimpleNamespace(returncode=0, stdout=json.dumps(fake_info) + "\n", stderr="")
         with mock.patch.object(preflight.subprocess, "run", return_value=fake_pkg):
             swapped_pinned_fp = preflight._fingerprint_pinned_row()
         run("pinned-version-swap-changes-fingerprint", swapped_pinned_fp != pinned_fp1)
@@ -427,9 +432,10 @@ with mock.patch.object(preflight, "_active_python_path", return_value="no/such/i
     run("runtime-missing-interpreter-no-fingerprint", preflight._fingerprint_runtime_row() is None)
     run("pinned-missing-interpreter-no-fingerprint", preflight._fingerprint_pinned_row() is None)
 
-# --- 28. revalidation for each marker=revalidate row (real mechanisms, checkers mocked) ---
+# --- 28. revalidation requires a newly registered result from the actual checker ---
 with mock.patch.object(preflight, "_check_unica_session",
-                       return_value=["[OK] Unica session"]) as mock_sess:
+                       side_effect=lambda *a, **k: [preflight._line(
+                           preflight._OK, "Unica session", "fresh")]) as mock_sess:
     run("revalidate-unica-session",
         preflight._revalidate_row({"id": "Unica session"}, WORK) is True
         and mock_sess.called)
@@ -437,45 +443,67 @@ with mock.patch.object(preflight, "_unica_plugin_root",
                        return_value=("fake-root", {"active": {}})), \
      mock.patch.object(preflight, "_unica_target", return_value="fake-target"), \
      mock.patch.object(preflight, "_check_unica_handshake",
-                       return_value=["[OK] Unica handshake"]) as mock_hs:
+                       side_effect=lambda *a, **k: [preflight._line(
+                           preflight._OK, "Unica handshake", "fresh")]) as mock_hs:
     run("revalidate-unica-handshake",
         preflight._revalidate_row({"id": "Unica handshake"}, WORK) is True
         and mock_hs.called)
-with mock.patch.object(preflight, "check_settings", return_value=[]) as mock_st:
+with mock.patch.object(preflight, "check_settings", side_effect=lambda *a, **k: [
+        preflight._line(preflight._OK, "settings", "fresh")]) as mock_st:
     run("revalidate-settings",
         preflight._revalidate_row({"id": "settings"}, WORK) is True
         and mock_st.called)
-with mock.patch.object(preflight, "_check_unica_v8project", return_value=[]) as mock_v8:
+with mock.patch.object(preflight, "_check_unica_v8project", side_effect=lambda *a, **k: [
+        preflight._line(preflight._OK, "Unica v8project", "fresh")]) as mock_v8:
     run("revalidate-unica-v8project",
         preflight._revalidate_row({"id": "Unica v8project"}, WORK) is True
         and mock_v8.called)
-with mock.patch.object(preflight, "_grilling_runtime_check", return_value=[]) as mock_gr:
+with mock.patch.object(preflight, "_grilling_runtime_check", side_effect=lambda *a, **k: [
+        preflight._line(preflight._OK, "grilling", "fresh")]) as mock_gr:
     run("revalidate-grilling",
         preflight._revalidate_row({"id": "grilling"}, WORK) is True
         and mock_gr.called)
-with mock.patch.object(preflight, "check_word_com", return_value=[]) as mock_wc:
+with mock.patch.object(preflight, "check_word_com", side_effect=lambda *a, **k: [
+        preflight._line(preflight._OK, "Word COM", "fresh")]) as mock_wc:
     run("revalidate-word-com",
         preflight._revalidate_row({"id": "word com"}, WORK) is True
         and mock_wc.called)
-with mock.patch.object(preflight, "check_libreoffice", return_value=[]) as mock_lo:
+with mock.patch.object(preflight, "check_libreoffice", side_effect=lambda *a, **k: [
+        preflight._line(preflight._OK, "libreoffice", "fresh")]) as mock_lo:
     run("revalidate-libreoffice",
         preflight._revalidate_row({"id": "libreoffice"}, WORK) is True
         and mock_lo.called)
-with mock.patch.object(preflight, "check_powershell", return_value=[]) as mock_ps:
+with mock.patch.object(preflight, "check_powershell", side_effect=lambda *a, **k: [
+        preflight._line(preflight._OK, "powershell", "fresh")]) as mock_ps:
     run("revalidate-powershell",
         preflight._revalidate_row({"id": "powershell"}, WORK) is True
         and mock_ps.called)
-with mock.patch.object(preflight, "check_wscript", return_value=[]) as mock_ws:
+with mock.patch.object(preflight, "check_wscript", side_effect=lambda *a, **k: [
+        preflight._line(preflight._OK, "wscript", "fresh")]) as mock_ws:
     run("revalidate-wscript",
         preflight._revalidate_row({"id": "wscript"}, WORK) is True
         and mock_ws.called)
+with mock.patch.object(preflight, "_runtime_python_slice", side_effect=lambda: [
+        preflight._line(preflight._OK, "runtime", "fresh")]) as mock_rt:
+    run("revalidate-runtime-registers-result",
+        preflight._revalidate_row({"id": "runtime"}, WORK) is True
+        and mock_rt.called)
+with mock.patch.object(preflight, "_pinned_probe_slice", side_effect=lambda **kw: [
+        preflight._line(preflight._OK, "pinned packages", "fresh")]) as mock_pin:
+    run("revalidate-pinned-registers-result",
+        preflight._revalidate_row({"id": "pinned packages",
+                                   "hint": "python-docx; PyYAML"}, WORK) is True
+        and mock_pin.called)
+with mock.patch.object(preflight, "check_settings", return_value=[]):
+    run("revalidate-without-new-result-fails",
+        preflight._revalidate_row({"id": "settings"}, WORK) is False)
 run("revalidate-unknown-returns-false",
-    preflight._revalidate_row({"id": "runtime"}, WORK) is False)
+    preflight._revalidate_row({"id": "unknown"}, WORK) is False)
 
 # --- 29. changed required fingerprint blocks Phase B when re-check is impossible ---
 fail_body = json.loads(json.dumps(loaded))
 fail_body["checks"] = [
-    {"id": "runtime", "verdict": preflight._OK, "requiredness": True,
+    {"id": "unregistered-checker", "verdict": preflight._OK, "requiredness": True,
      "marker": "stable", "input_fingerprint": "garbage-fingerprint"},
 ]
 _write_sidecar(_recompute_checksum(fail_body))
@@ -486,7 +514,7 @@ with contextlib.redirect_stdout(buf):
     ok_fail = preflight._phase_b_handoff(run_args_fail)
 run("phase-b-changed-required-fingerprint-blocks", ok_fail is False)
 run("phase-b-changed-required-fingerprint-incomplete",
-    any(r["name"] == "runtime" and r["status"] == preflight._INCOMPLETE
+    any(r["name"] == "unregistered-checker" and r["status"] == preflight._INCOMPLETE
         for r in preflight._RESULTS))
 
 # --- 30. successful revalidation registers actual result (settings) ---
@@ -555,6 +583,141 @@ ids_w = [c.get("id") for c in body_w["checks"]]
 run("warmup-excluded-from-payload", "Unica warmup" not in ids_w and "settings" in ids_w)
 marker_settings = next((c.get("marker") for c in body_w["checks"] if c.get("id") == "settings"), None)
 run("settings-marker-stable", marker_settings == "stable")
+
+# --- 33. real Unica dependency dispatch preserves duplicate check rows ---
+preflight._reset_results()
+plugin_cache = os.path.join(TMP, "unica-cache")
+plugin_root = os.path.join(plugin_cache, "9.9.9")
+plugin_target = preflight._unica_target()
+boot_dir = os.path.join(plugin_root, "bootstrap", "bin", plugin_target)
+os.makedirs(boot_dir, exist_ok=True)
+with open(os.path.join(plugin_root, ".mcp.json"), "w", encoding="utf-8") as f:
+    f.write("{}")
+plugin_manifest = {"pluginVersion": "9.9.9", "artifacts": {}}
+with open(os.path.join(plugin_root, "runtime-manifest.json"), "w", encoding="utf-8") as f:
+    json.dump(plugin_manifest, f)
+boot_name = "unica-bootstrap.exe" if plugin_target == "win-x64" else "unica-bootstrap"
+with open(os.path.join(boot_dir, boot_name), "wb") as f:
+    f.write(b"bootstrap-test")
+def _fresh_session(*a, **k):
+    return [preflight._line(preflight._OK, "Unica session", "fresh session")]
+ready_rows = [("unica", "unica MCP plugin", True, True, [], "A")]
+template_rows = [("unica", {"name": "unica MCP plugin", "required": True,
+                            "platforms": [], "phase": "A"})]
+with mock.patch.object(preflight, "_load_ready_file", return_value=(ready_rows, None)), \
+     mock.patch.object(preflight, "_load_dep_template_full",
+                       return_value=("fake-template", template_rows)), \
+     mock.patch.object(preflight, "_check_unica_plugin_link", return_value=([], True)), \
+     mock.patch.object(preflight, "_unica_plugin_root",
+                       return_value=(plugin_root, plugin_manifest)), \
+     mock.patch.object(preflight, "_check_unica_session", side_effect=_fresh_session):
+    with contextlib.redirect_stdout(io.StringIO()):
+        preflight.check_deps(WORK, dispatch=preflight._deps_dispatch,
+                             _ctx={"runtime_py": None}, phase="A")
+    unica_body, _, _ = preflight._build_handoff_body(ARGS)
+    plugin_rows = [r for r in unica_body["checks"]
+                   if r.get("check_name") == "Unica plugin"]
+    plugin_ids = [r["id"] for r in plugin_rows]
+    run("unica-plugin-duplicate-results-preserved",
+        len(plugin_rows) == 3 and len(set(plugin_ids)) == 3)
+    run("unica-all-handoff-ids-unique",
+        len({r["id"] for r in unica_body["checks"]}) == len(unica_body["checks"]))
+    run("required-dependency-requiredness-preserved",
+        all(r["requiredness"] for r in unica_body["checks"]))
+    write_ok, _ = preflight._write_handoff(unica_body)
+    run("unica-duplicate-handoff-written", write_ok)
+    run("unica-duplicate-handoff-validates",
+        preflight._validate_handoff(unica_body["run_id"], WORK)[0] == "ok")
+    preflight._reset_results()
+    with contextlib.redirect_stdout(io.StringIO()):
+        phase_b_ok = preflight._phase_b_handoff(SimpleNamespace(
+            work=WORK, run_id=unica_body["run_id"], phase="B"))
+    run("unica-duplicate-handoff-phase-b-consumed", phase_b_ok is True)
+    run("unica-plugin-rows-reused-separately",
+        sum(1 for r in preflight._RESULTS
+            if r.get("name") == "Unica plugin" and r.get("status") == preflight._OK) == 3)
+    run("revalidated-session-requiredness-preserved",
+        any(r.get("name") == "Unica session" and r["required"] for r in preflight._RESULTS))
+    preflight._cleanup_handoff(unica_body["run_id"])
+
+# --- 34. repeated Unica runtime rows revalidate through one grouped checker ---
+repeat_body, _, _ = preflight._build_handoff_body(ARGS)
+repeat_body["checks"] = [
+    {"id": "Unica runtime#1", "check_name": "Unica runtime",
+     "verdict": preflight._OK, "requiredness": True,
+     "marker": "revalidate", "input_fingerprint": ""},
+    {"id": "Unica runtime#2", "check_name": "Unica runtime",
+     "verdict": preflight._OK, "requiredness": True,
+     "marker": "revalidate", "input_fingerprint": ""},
+]
+_write_sidecar(_recompute_checksum(repeat_body))
+preflight._reset_results()
+def _fresh_runtime(*a, **k):
+    preflight._line(preflight._OK, "Unica runtime", "artifact one", required=False)
+    preflight._line(preflight._OK, "Unica runtime", "artifact two", required=False)
+with mock.patch.object(preflight, "_check_unica_runtime_row", side_effect=_fresh_runtime) as mock_runtime:
+    with contextlib.redirect_stdout(io.StringIO()):
+        repeat_ok = preflight._phase_b_handoff(SimpleNamespace(
+            work=WORK, run_id=repeat_body["run_id"], phase="B"))
+run("runtime-repeat-phase-b-revalidated",
+    repeat_ok is True and mock_runtime.call_count == 1)
+run("runtime-repeat-fresh-results-required",
+    all(r["required"] for r in preflight._RESULTS
+        if r["name"] == "Unica runtime"))
+preflight._cleanup_handoff(repeat_body["run_id"])
+
+# --- 35. tree fingerprint fails closed on walk errors and symlinks ---
+tree_root = os.path.join(TMP, "tree-errors")
+os.makedirs(os.path.join(tree_root, "sub"), exist_ok=True)
+with open(os.path.join(tree_root, "sub", "data.txt"), "w", encoding="utf-8") as f:
+    f.write("data")
+def _broken_walk(path, *a, **kw):
+    kw["onerror"](PermissionError("unreadable child"))
+    yield path, [], []
+with mock.patch.object(preflight.os, "walk", side_effect=_broken_walk):
+    run("tree-walk-error-no-partial-fingerprint",
+        preflight._tree_fingerprint(tree_root) is None)
+import stat
+real_lstat = os.lstat
+def _symlink_lstat(path):
+    if os.path.basename(path) == "data.txt":
+        return SimpleNamespace(st_mode=stat.S_IFLNK)
+    return real_lstat(path)
+with mock.patch.object(preflight.os, "lstat", side_effect=_symlink_lstat):
+    run("tree-symlink-file-fails-closed",
+        preflight._tree_fingerprint(tree_root) is None)
+
+# --- 36. file read errors are not represented as missing files ---
+missing_fp = preflight._fingerprint_file_bytes(os.path.join(TMP, "not-present"))
+run("file-true-absence-distinguished", missing_fp == "file:missing")
+with mock.patch.object(preflight, "_sha256_file",
+                       side_effect=PermissionError("denied")):
+    run("file-read-error-is-unknown",
+        preflight._fingerprint_file_bytes(os.path.join(TMP, "some-file")) is None)
+
+# --- 37. Word COM uses real revalidation instead of a weak presence bit ---
+with mock.patch.object(preflight, "_target", return_value="win-x64"):
+    run("word-com-fingerprint-revalidate",
+        preflight._fingerprint_word_com() is None)
+
+# --- 38. timestamp format is strict RFC3339 UTC ---
+bad_stamp = json.loads(json.dumps(loaded))
+bad_stamp["created_at_utc"] = bad_stamp["created_at_utc"].rstrip("Z")
+_write_sidecar(_recompute_checksum(bad_stamp))
+run("timestamp-missing-z-is-malformed",
+    preflight._validate_handoff(bad_stamp["run_id"], WORK)[0] == "malformed")
+bad_stamp = json.loads(json.dumps(loaded))
+bad_stamp["expires_at_utc"] = bad_stamp["expires_at_utc"].replace("Z", "+00:00")
+_write_sidecar(_recompute_checksum(bad_stamp))
+run("timestamp-offset-is-malformed",
+    preflight._validate_handoff(bad_stamp["run_id"], WORK)[0] == "malformed")
+
+# --- 39. handoff checksum fields must be SHA-256 hex64 ---
+bad_hash = json.loads(json.dumps(loaded))
+bad_hash["deps_sha256"] = "not-a-hash"
+_write_sidecar(_recompute_checksum(bad_hash))
+run("handoff-digest-format-validated",
+    preflight._validate_handoff(bad_hash["run_id"], WORK)[0] == "malformed")
 
 fails = [n for n, ok in results if not ok]
 print(f"ИТОГ: {'PASS' if not fails else 'FAIL'} ({len(results) - len(fails)}/{len(results)})")
