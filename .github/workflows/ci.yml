@@ -40,6 +40,9 @@ jobs:
       - name: Run public bootstrap tests
         shell: bash
         run: python tests/test_bootstrap.py
+      - name: Run non-local-Unica regression suite
+        shell: bash
+        run: python tests/run_all.py --mode regression --exclude-local-unica
       - name: Run publication privacy gate
         if: hashFiles('tests/test_no_pii.py') != ''
         shell: bash
