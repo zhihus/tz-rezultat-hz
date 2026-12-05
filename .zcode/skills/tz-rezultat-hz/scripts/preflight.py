@@ -673,8 +673,10 @@ def _sample_kind(name):
     return "unknown"
 
 
-def check_samples_layout(work):
-    """Классификация образцов по типу (урок 2026-11-20). Эталон:
+def check_samples_layout(work, read_only=False):
+    """Классификация образцов; read_only=True запрещает mkdir/move в финальном Phase B.
+
+    Эталон:
     references/business/ — ТОЛЬКО бизнес-образцы, references/tech/ — ТОЛЬКО
     тех. Безопасность (PF-04):
       - обход ТОЛЬКО прямых файлов references/ + тех/business (без
@@ -737,6 +739,12 @@ def check_samples_layout(work):
                          "раскладка по типам чиста (references/business/ — "
                          "бизнес-ТЗ (сами ТЗ), references/tech/ — тех-ТЗ "
                          "(приложения к ТЗ))"))
+        return out
+
+    if read_only:
+        out.append(_line(_FAIL, "образцы",
+                         "раскладка требует подготовки (%d перенос(ов)); "
+                         "финальный Phase B работает только на чтение" % len(moves)))
         return out
 
     os.makedirs(tech, exist_ok=True)
@@ -2285,6 +2293,10 @@ def main():
     if args.run_id and args.phase != "B":
         print("[FAIL] --run-id допустим только с --phase B")
         sys.exit(1)
+    if args.phase == "B" and not args.run_id:
+        print("[FAIL] финальный --phase B требует --run-id из успешной Phase A")
+        print("ДЕЙСТВИЕ: повторить Phase A и передать тот же run_id в Phase B")
+        sys.exit(1)
 
     print("== PREFLIGHT tz-rezultat-hz ==")
     _reset_results()
@@ -3445,7 +3457,7 @@ def _main_body(args):
         check_projects(args.work)
         # раскладка образцов: строки уже напечатаны внутри (_line печатает
         # сразу)
-        check_samples_layout(args.work)
+        check_samples_layout(args.work, read_only=(phase == "B"))
         _ensure_skill_path()
         import check_layout
         if os.path.exists(os.path.join(args.work, "projects")):
