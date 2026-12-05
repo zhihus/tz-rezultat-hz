@@ -2776,22 +2776,27 @@ def _fingerprint_grilling():
 def _fingerprint_skills_row(detail, work):
     d = (detail or "").lower()
     if "self-skill" in d or "tz-rezultat-hz" in d:
-        parts = []
-        for rel in ("SKILL.md", os.path.join("scripts", "preflight.py")):
-            parts.append(_fingerprint_file_bytes(os.path.join(_SKILL_DIR, rel)))
+        parts = [
+            _fingerprint_file_bytes(os.path.join(_SKILL_DIR, "SKILL.md")),
+            _fingerprint_file_bytes(os.path.join(_SKILL_DIR, "scripts", "preflight.py")),
+        ]
+        if any(part is None for part in parts):
+            return None
         return "self-skill:" + ",".join(parts)
-    p = _skill_dir_for("tz-1c-style", work)
-    if p is None:
+    skill_dir = _skill_dir_for("tz-1c-style", work)
+    if skill_dir is None:
         return "tz-1c-style:missing"
-    parts = []
-    for fn in ("SKILL.md", "style-card.md"):
-        parts.append(_fingerprint_file_bytes(os.path.join(p, fn)))
+    parts = [
+        _fingerprint_file_bytes(os.path.join(skill_dir, "SKILL.md")),
+        _fingerprint_file_bytes(os.path.join(skill_dir, "style-card.md")),
+    ]
+    if any(part is None for part in parts):
+        return None
     return "tz-1c-style:" + ",".join(parts)
 
-
 def _fingerprint_settings(work):
-    return "settings:" + _fingerprint_file_bytes(os.path.join(work, "settings.yaml"))
-
+    fingerprint = _fingerprint_file_bytes(os.path.join(work, "settings.yaml"))
+    return "settings:" + fingerprint if fingerprint is not None else None
 
 def _fingerprint_format_agent(work):
     dst = os.path.join(work, "format-agent-skill")
@@ -2817,8 +2822,8 @@ def _fingerprint_format_agent(work):
     return None
 
 def _fingerprint_v8project(work):
-    return "v8project:" + _fingerprint_file_bytes(os.path.join(work, "v8project.yaml"))
-
+    fingerprint = _fingerprint_file_bytes(os.path.join(work, "v8project.yaml"))
+    return "v8project:" + fingerprint if fingerprint is not None else None
 
 def _fingerprint_render():
     word_fp = _fingerprint_word_com()
@@ -2931,12 +2936,9 @@ def _fingerprint_unica_runtime():
         return None
 
 def _fingerprint_unica_link():
-    try:
-        cfg = os.path.expanduser(os.path.join("~", ".zcode", "cli", "config.json"))
-        return "unica-link:" + _fingerprint_file_bytes(cfg)
-    except Exception:
-        return None
-
+    cfg = os.path.expanduser(os.path.join("~", ".zcode", "cli", "config.json"))
+    fingerprint = _fingerprint_file_bytes(cfg)
+    return "unica-link:" + fingerprint if fingerprint is not None else None
 
 def _check_input_fingerprint(row, work, harness=None):
     """Deterministic fingerprint of real inputs; None means revalidate."""

@@ -601,6 +601,8 @@ with open(os.path.join(boot_dir, boot_name), "wb") as f:
     f.write(b"bootstrap-test")
 def _fresh_session(*a, **k):
     return [preflight._line(preflight._OK, "Unica session", "fresh session")]
+def _fresh_handshake(*a, **k):
+    return [preflight._line(preflight._OK, "Unica handshake", "fresh handshake")]
 ready_rows = [("unica", "unica MCP plugin", True, True, [], "A")]
 template_rows = [("unica", {"name": "unica MCP plugin", "required": True,
                             "platforms": [], "phase": "A"})]
@@ -610,7 +612,8 @@ with mock.patch.object(preflight, "_load_ready_file", return_value=(ready_rows, 
      mock.patch.object(preflight, "_check_unica_plugin_link", return_value=([], True)), \
      mock.patch.object(preflight, "_unica_plugin_root",
                        return_value=(plugin_root, plugin_manifest)), \
-     mock.patch.object(preflight, "_check_unica_session", side_effect=_fresh_session):
+     mock.patch.object(preflight, "_check_unica_session", side_effect=_fresh_session), \
+     mock.patch.object(preflight, "_check_unica_handshake", side_effect=_fresh_handshake):
     with contextlib.redirect_stdout(io.StringIO()):
         preflight.check_deps(WORK, dispatch=preflight._deps_dispatch,
                              _ctx={"runtime_py": None}, phase="A")
@@ -629,9 +632,11 @@ with mock.patch.object(preflight, "_load_ready_file", return_value=(ready_rows, 
     run("unica-duplicate-handoff-validates",
         preflight._validate_handoff(unica_body["run_id"], WORK)[0] == "ok")
     preflight._reset_results()
-    with contextlib.redirect_stdout(io.StringIO()):
-        phase_b_ok = preflight._phase_b_handoff(SimpleNamespace(
-            work=WORK, run_id=unica_body["run_id"], phase="B"))
+    with mock.patch.object(preflight, "_check_unica_handshake",
+                           side_effect=_fresh_handshake):
+        with contextlib.redirect_stdout(io.StringIO()):
+            phase_b_ok = preflight._phase_b_handoff(SimpleNamespace(
+                work=WORK, run_id=unica_body["run_id"], phase="B"))
     run("unica-duplicate-handoff-phase-b-consumed", phase_b_ok is True)
     run("unica-plugin-rows-reused-separately",
         sum(1 for r in preflight._RESULTS
@@ -718,6 +723,14 @@ bad_hash["deps_sha256"] = "not-a-hash"
 _write_sidecar(_recompute_checksum(bad_hash))
 run("handoff-digest-format-validated",
     preflight._validate_handoff(bad_hash["run_id"], WORK)[0] == "malformed")
+
+# --- 40. unknown file fingerprint propagates through all file-backed rows ---
+with mock.patch.object(preflight, "_fingerprint_file_bytes", return_value=None):
+    run("settings-read-error-is-unknown", preflight._fingerprint_settings(WORK) is None)
+    run("v8project-read-error-is-unknown", preflight._fingerprint_v8project(WORK) is None)
+    run("unica-link-read-error-is-unknown", preflight._fingerprint_unica_link() is None)
+    run("skill-read-error-is-unknown",
+        preflight._fingerprint_skills_row("self-skill", WORK) is None)
 
 fails = [n for n, ok in results if not ok]
 print(f"ИТОГ: {'PASS' if not fails else 'FAIL'} ({len(results) - len(fails)}/{len(results)})")
