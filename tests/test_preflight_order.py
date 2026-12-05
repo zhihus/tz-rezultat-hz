@@ -25,6 +25,8 @@ ROOT = os.path.dirname(HERE)
 PF = os.path.join(ROOT, ".zcode", "skills", "tz-rezultat-hz",
                   "scripts", "preflight.py")
 PY = os.path.join(ROOT, "portable", "python", "python.exe")
+if not os.path.isfile(PY):
+    PY = sys.executable
 sys.path.insert(0, os.path.join(ROOT, ".zcode", "skills",
                                "tz-rezultat-hz", "scripts"))
 
