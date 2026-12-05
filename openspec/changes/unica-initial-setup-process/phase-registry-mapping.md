@@ -32,7 +32,7 @@ Rules:
 | A11 | WScript | Manifest row `tools.wscript` (required=false, win-x64) | W01 ✅ | Yes |
 | A12 | Unica plugin/runtime/transport slice | Manifest rows `unica.plugin`, `unica.runtime` (required=true, win-x64+linux-x64+darwin-arm64); transport handshake remains inside `check_deps` dispatch, not a separate row | W01 ✅ | Yes |
 
-## Phase B — project/workspace-scoped (after selected project/workspace context)
+## Phase B — project/workspace preparation and scoped checks
 
 | # | Spec item | Disposition | Owner / wave | Dispatch? |
 |---|---|---|---|---|
