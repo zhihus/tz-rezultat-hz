@@ -19,7 +19,7 @@ OK/FAIL по каждой позиции + готовые действия. Мо
   A    — только Phase A; Phase B строки печатаются как DEFERRED, отчёт
          явно сообщает, что проект ещё не готов; без блокеров — код 2;
   B    — только Phase B; Phase A строки пропускаются (standalone — handoff
-         W05), отчёт про них сообщает отдельной строкой;
+         W06), отчёт про них сообщает отдельной строкой;
   all  — обе фазы (дефолт).
 """
 
@@ -1003,11 +1003,11 @@ def check_deps(work, ready_path=None, template_path=None, dispatch=None,
                 or (tmpl_platforms or None) != (plat or None)
                 or tmpl_phase != phase):
             out.append(_line(_FAIL, "deps",
-                             "%s: required/platforms или phase рассинхронились с шаблоном "
-                             "(шаблон: required=%s, platforms=%s; файл: required=%s, "
-                             "platforms=%s)"
-                             % (where, tmpl_required, tmpl_platforms,
-                                required, plat)))
+                             "%s: required/platforms/phase рассинхронизировались с шаблоном "
+                             "(шаблон: required=%s, platforms=%s, phase=%s; "
+                             "файл: required=%s, platforms=%s, phase=%s)"
+                             % (where, tmpl_required, tmpl_platforms, tmpl_phase,
+                                required, plat, phase)))
             out.append(_line("ДЕЙСТВИЕ", "", "агент: пересоздать references/deps.yaml (gen_deps.py)"))
             continue
         # отключение обязательной записи запрещено
@@ -1053,7 +1053,7 @@ def check_deps(work, ready_path=None, template_path=None, dispatch=None,
     # дрейф состава: обязательные записи шаблона ТЕКУЩЕЙ фазы, отсутствующие
     # в файле (Phase B строки в standalone --phase A не обязательны для
     # удовлетворения — они DEFERRED; Phase A строки в standalone --phase B
-    # относятся к handoff W05 и не считаются обязательными)
+    # относятся к handoff W06 и не считаются обязательными)
     for _s, m in template_entries:
         row_phase = m.get("phase", "A")
         if phase != "all" and row_phase != phase:
