@@ -46,9 +46,9 @@ DENY = [
 
 # 2) Шаблонные проверки + белый список вымышленных значений
 EMAIL_RE = re.compile(r"[\w.+-]+@[\w-]+\.[\w.-]+")
-EMAIL_OK = {"info@example.com", "info@example.pro"}
+EMAIL_OK = {"info@example.com", "info@example.pro", "noreply@example.invalid"}
 PHONE_RE = re.compile(r"(?:\+7|8)[\s\-(]*\d{3}[\s\)-]*\d{3}[\s\-]*\d{2}[\s\-]*\d{2}\b")
-PHONE_OK = {"+7 (999) 123-45-67"}
+PHONE_OK = {"+7 (999) 123-45-67", "+7 (000) 000-00-00"}
 INITIALS_RE = re.compile(r"\b[А-ЯЁ]\.\s?[А-ЯЁ]\.\s?[А-ЯЁ][а-яё]+")
 INITIALS_OK = {"И.И. Иванов", "П.П. Петров"}
 CODE_RE = re.compile(r"\b[А-ЯЁA-Z]{2,8}(?:\.[А-ЯЁA-Z0-9]+)+-\d+\b")
@@ -95,6 +95,26 @@ def _scan_text(path, text, hits):
         hits.append((path, f"организация: {name}"))
     if PATH_RE.search(text):
         hits.append((path, "локальный путь"))
+
+
+def _self_test_allowlist():
+    """Проверяет точные approved fixtures и сохранение детектирования остальных."""
+    approved = "noreply@example.invalid +7 (000) 000-00-00"
+    approved_hits = []
+    _scan_text("<allow-list self-test>", approved, approved_hits)
+
+    rejected = _j("not-allowlisted", "@example", ".net ", "+7 (000) ", "111-22-33")
+    rejected_hits = []
+    _scan_text("<detector self-test>", rejected, rejected_hits)
+
+    errors = []
+    if approved_hits:
+        errors.append("самопроверка: утверждённые синтетические контакты не разрешены")
+    if not any(reason.startswith("e-mail:") for _, reason in rejected_hits):
+        errors.append("самопроверка: неразрешённый e-mail не обнаружен")
+    if not any(reason.startswith("телефон:") for _, reason in rejected_hits):
+        errors.append("самопроверка: неразрешённый телефон не обнаружен")
+    return errors
 
 
 def _tracked():
@@ -148,6 +168,12 @@ def main():
         except (UnicodeDecodeError, OSError):
             continue  # бинарь — текстовых ПДн не несёт
         _scan_text(p, text, hits)
+
+    self_test_errors = _self_test_allowlist()
+    if self_test_errors:
+        hits.extend(("tests/test_no_pii.py", error) for error in self_test_errors)
+    else:
+        print("[PASS] allow-list self-test: exact synthetic values accepted; other contacts rejected")
 
     ok = not hits
     if ok:

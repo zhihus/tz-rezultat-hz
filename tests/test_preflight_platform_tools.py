@@ -126,9 +126,10 @@ finally:
 # --- 7. powershell present → OK ---
 orig_plat = patch_platform("Windows", "AMD64")
 try:
-    shutil.which = lambda cand: "C:/Windows/System32/WindowsPowerShell/v1.0/powershell.exe"
+    shutil.which = lambda cand: "powershell.exe"
     out, blocking = reset_and_capture(preflight.check_powershell)
     run("powershell present → OK", "[OK  ] powershell" in out)
+    run("powershell present → имя executable сохранено", "powershell.exe" in out)
     run("powershell present → нет блокирующих результатов", not blocking)
 finally:
     restore_platform(orig_plat)
@@ -137,9 +138,10 @@ finally:
 # --- 8. wscript present → OK ---
 orig_plat = patch_platform("Windows", "AMD64")
 try:
-    shutil.which = lambda cand: "C:/Windows/System32/wscript.exe"
+    shutil.which = lambda cand: "wscript.exe"
     out, blocking = reset_and_capture(preflight.check_wscript)
     run("wscript present → OK", "[OK  ] wscript" in out)
+    run("wscript present → имя executable сохранено", "wscript.exe" in out)
     run("wscript present → нет блокирующих результатов", not blocking)
 finally:
     restore_platform(orig_plat)
