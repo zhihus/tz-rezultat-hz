@@ -18,8 +18,8 @@ OK/FAIL по каждой позиции + готовые действия. Мо
 Режимы фаз (--phase):
   A    — только Phase A; Phase B строки печатаются как DEFERRED, отчёт
          явно сообщает, что проект ещё не готов; без блокеров — код 2;
-  B    — только Phase B; Phase A строки пропускаются (standalone — handoff
-         W06), отчёт про них сообщает отдельной строкой;
+  B    — только Phase B; Phase A строки пропускаются (standalone) или
+         переиспользуются через --run-id (W06 same-run handoff);
   all  — обе фазы (дефолт).
 """
 
@@ -180,8 +180,11 @@ def _line(status, name, detail="", required=None, user_message=None):
 
 def _reset_results():
     global _CHILD_BLOCKING_MESSAGE_FORWARDED
+    global _HANDOFF_STATE, _HANDOFF_ERROR
     _RESULTS.clear()
     _CHILD_BLOCKING_MESSAGE_FORWARDED = False
+    _HANDOFF_STATE = "none"
+    _HANDOFF_ERROR = ""
 
 
 def _blocking_results():
@@ -230,7 +233,10 @@ def check_harness(harness):
               "недоступен или настройка не подтверждена — остановиться; "
               "текстовый fallback запрещён")
     else:
-        line = _line(_OK, "харнесс", detail)
+        line = _line(_INCOMPLETE, "харнесс",
+                     "поддерживается только ZCode (см. evidence ZCODE_SESSION_ID / "
+                     "лог zcode); харнесс '%s' не поддерживается — не PASS" % harness,
+                     required=True)
     return line or ""
 
 
@@ -970,7 +976,7 @@ def check_deps(work, ready_path=None, template_path=None, dispatch=None,
     phase ("A" | "B" | "all"): строка чужой фазы не диспетчеруется. В фазе A
     будущие (B) строки → [DEFERRED] (не SKIP/PASS, не блокер); в фазе B
     прошлые (A) строки пропускаются без зарегистрированного результата
-    (standalone-режим; same-run handoff — W06)."""
+    (standalone-режим; same-run handoff — --phase B --run-id)."""
     if hasattr(sys.stdout, "reconfigure"):
         sys.stdout.reconfigure(encoding="utf-8", errors="replace")
     ready = ready_path or _DEFAULT_READY
@@ -1054,7 +1060,7 @@ def check_deps(work, ready_path=None, template_path=None, dispatch=None,
     if phase == "B" and past_rows:
         out.append(_line("ИНФОРМАЦИЯ", "deps",
                          "Phase A не выполняется в standalone --phase B "
-                         "(same-run handoff — W06): пропущено проверок: %d" % past_rows))
+                         "(standalone --phase B; handoff — --run-id): пропущено проверок: %d" % past_rows))
     # дрейф состава: обязательные записи шаблона ТЕКУЩЕЙ фазы, отсутствующие
     # в файле (Phase B строки в standalone --phase A не обязательны для
     # удовлетворения — они DEFERRED; Phase A строки в standalone --phase B
@@ -1999,15 +2005,15 @@ def _check_unica_session(work, log_path=None, session_id=None):
     сверяет события unica: последнее `mcp.server.connected` с
     sessionId == активной сессии (env ZCODE_SESSION_ID) и workspaceKey
     рабочей папки, без `failed`/`closed` после → [OK]; иначе [FAIL]
-    (перезапуск сессии); нет ZCODE_SESSION_ID → [WARN] (не блокер —
-    подтверждение живым вызовом обязанность агента). Возвращает [строки]."""
-    session_id = session_id or os.environ.get("ZCODE_SESSION_ID") \
-        or os.environ.get("CLAUDE_CODE_SESSION_ID")
+    (перезапуск сессии); нет evidence активной сессии ZCode →
+    [INCOMPLETE] и блокер (поддерживаемый host — только ZCode). Возвращает [строки]."""
+    session_id = session_id or os.environ.get("ZCODE_SESSION_ID")
     if not session_id:
-        return [_line(_WARN, "Unica session",
-                      "ID активной сессии недоступен (харнесс не ZCode) — "
-                      "агент подтвердит доступность инструмента живым вызовом",
-                      required=False)]
+        return [_line(_INCOMPLETE, "Unica session",
+                      "нет evidence активной сессии ZCode (ZCODE_SESSION_ID) — "
+                      "поддерживается только ZCode; проверка не пройдена, "
+                      "не принимайте за PASS",
+                      required=True)]
     if log_path is None:
         import datetime
         log_dir = os.path.join("~", ".zcode", "cli", "log")
@@ -2267,7 +2273,13 @@ def main():
     ap.add_argument("--phase", choices=["A", "B", "all"], default="all",
                     help="A — только Phase A (Phase B → DEFERRED, код 2); "
                          "B — только Phase B; all — обе фазы (дефолт)")
+    ap.add_argument("--run-id", default=None, metavar="RUN_ID",
+                    help="W06: token same-run handoff (--phase B only); "
+                         "получен от Phase A ([PHASE_A_HANDOFF])")
     args = ap.parse_args()
+    if args.run_id and args.phase != "B":
+        print("[FAIL] --run-id допустим только с --phase B")
+        sys.exit(1)
 
     print("== PREFLIGHT tz-rezultat-hz ==")
     _reset_results()
@@ -2279,7 +2291,9 @@ def main():
         _line(_FAIL, "preflight", "непредвиденная ошибка: %s" % str(e)[:200])
         _line("ДЕЙСТВИЕ", "", "агент: запустить preflight заново; ошибка не должна маскироваться")
     finally:
-        _print_final_report(args.phase)
+        _print_final_report(args.phase, getattr(args, "run_id", None))
+        if getattr(args, "run_id", None) and args.phase == "B":
+            _cleanup_handoff(args.run_id)
     exit_code = _final_exit_code(args.phase)
     if (exit_code == 1 and not has_emitted_blocking_user_message()
             and not _CHILD_BLOCKING_MESSAGE_FORWARDED):
@@ -2287,7 +2301,7 @@ def main():
     sys.exit(exit_code)
 
 
-def _print_final_report(phase="all"):
+def _print_final_report(phase="all", run_id=None):
     print("== КОНЕЦ ОТЧЁТА ==")
     blocking = _blocking_results()
     warns = sum(1 for r in _RESULTS if r["status"] == _WARN)
@@ -2299,15 +2313,333 @@ def _print_final_report(phase="all"):
         for b in blocking[:10]:
             print("  [%s] %s" % (b["status"], b["name"]))
         print("действий: выполнить ДЕЙСТВИЯ из отчёта; ничего не запускать поверх [FAIL]")
-    elif phase == "A" and deferred:
-        print("Phase B отложена — проект ещё не готов; запустите --phase B после подготовки workspace")
     elif phase == "A":
-        print("Phase A завершена; проект ещё не готов (Phase B не выполнялась)")
+        if _HANDOFF_STATE == "ok":
+            print("Phase A завершена; handoff записан — Phase B в отдельном процессе: --phase B --run-id <token>")
+        elif _HANDOFF_STATE == "fail":
+            print("Phase A НЕ завершилась безопасно — handoff не создан (%s); "
+                  "Phase B запускать нельзя, повторите Phase A" % _HANDOFF_ERROR)
+        else:
+            print("Phase A завершена; проект ещё не готов (Phase B не выполнялась)")
     else:
         print("блокеров нет — запрошенный объём завершён; WARN — допустимы, см. отчёт")
     if phase == "B":
-        print("Примечание: standalone --phase B — промежуточная проверка, а не подтверждение полной готовности Unica. "
-              "Same-run handoff появится в W06, финальный read-only Phase B — в W08.")
+        if run_id:
+            print("Примечание: Phase B с handoff (same-run) — стабильные Phase A строки перефиксированы, "
+                  "session-bound перепроверены; финальный read-only Phase B — в W08.")
+        else:
+            print("Примечание: standalone --phase B — промежуточная проверка, а не подтверждение полной готовности Unica. "
+                  "Same-run handoff — --phase B --run-id <token>; финальный read-only Phase B — в W08.")
+
+
+
+# ---------------------------------------------------------------------------
+# Same-run handoff (W06): Phase A -> Phase B, separate processes.
+# ---------------------------------------------------------------------------
+HANDOFF_SCHEMA = "tz-preflight-phase-a/v1"
+HANDOFF_MAX_TTL_SECONDS = 4 * 3600
+_HANDOFF_RUN_RE = re.compile(r"^[0-9a-f]{32}$")
+_HANDOFF_STATE = "none"  # none | ok | fail
+_HANDOFF_ERROR = ""
+
+
+def _canonical_json(obj):
+    return json.dumps(obj, sort_keys=True, separators=(",", ":"),
+                      ensure_ascii=False)
+
+
+def _sha256_bytes(b):
+    return hashlib.sha256(b).hexdigest()
+
+
+def _sha256_text(t):
+    return hashlib.sha256(t.encode("utf-8")).hexdigest()
+
+
+def _rfc3339(dt):
+    return dt.strftime("%Y-%m-%dT%H:%M:%S") + "Z"
+
+
+def _work_root_sha256(work):
+    return _sha256_text(os.path.realpath(os.path.normpath(work)))
+
+
+def _host_fingerprint_sha256():
+    import platform
+    return _sha256_text(_canonical_json({
+        "system": platform.system(),
+        "machine": platform.machine(),
+        "platform": sys.platform,
+        "python_version": platform.python_version(),
+        "python_implementation": platform.python_implementation(),
+    }))
+
+
+def _deps_sha256():
+    parts = []
+    for rel in ("references/deps.yaml", "references/deps.template.ru.yaml"):
+        p = os.path.join(_SKILL_DIR, rel)
+        try:
+            with open(p, "rb") as f:
+                parts.append(f.read())
+        except Exception:
+            parts.append(None)
+    payload = _canonical_json({
+        "deps_hash": _sha256_bytes(parts[0] or b""),
+        "template_hash": _sha256_bytes(parts[1] or b""),
+        "deps_present": parts[0] is not None,
+        "template_present": parts[1] is not None,
+    })
+    return _sha256_text(payload)
+
+
+def _build_sha256():
+    here = os.path.dirname(os.path.abspath(__file__))
+    try:
+        with open(os.path.join(here, "preflight.py"), "rb") as f:
+            src_bytes = f.read()
+    except Exception:
+        src_bytes = b""
+    return _sha256_text(_canonical_json({
+        "schema": HANDOFF_SCHEMA,
+        "source_sha256": _sha256_bytes(src_bytes),
+    }))
+
+
+def _checks_input_fingerprint(row, work_sha, deps_sha, host_sha, build_sha):
+    return _sha256_text(_canonical_json({
+        "check": row["name"],
+        "verdict": row["status"],
+        "requiredness": bool(row["required"]),
+        "work_root_sha256": work_sha,
+        "deps_sha256": deps_sha,
+        "host_fingerprint_sha256": host_sha,
+        "preflight_build_sha256": build_sha,
+    }))
+
+
+def _session_bound_marker(name):
+    # Session-bound rows are never reused: they are revalidated in the
+    # current process/session (they depend on the live MCP session).
+    return "revalidate" if (name or "").lower() == "unica session" else "stable"
+
+
+def _handoff_sidecar_path(run_id):
+    return os.path.join(tempfile.gettempdir(), "tz-rezultat-hz", "preflight",
+                        run_id, "phase-a.json")
+
+
+def _cleanup_handoff(run_id):
+    """Best-effort sidecar removal (terminal Phase B or expiry)."""
+    try:
+        base = os.path.join(tempfile.gettempdir(), "tz-rezultat-hz", "preflight", run_id)
+        f = os.path.join(base, "phase-a.json")
+        if os.path.isfile(f):
+            os.remove(f)
+        if os.path.isdir(base):
+            try:
+                os.rmdir(base)
+            except OSError:
+                pass
+    except Exception:
+        pass
+
+
+def _build_handoff_body(args, run_id=None):
+    """Assemble the handoff payload (без payload_sha256)."""
+    import secrets
+    import datetime
+    run_id = run_id or secrets.token_hex(16)
+    created = datetime.datetime.now(datetime.timezone.utc)
+    expires = created + datetime.timedelta(seconds=HANDOFF_MAX_TTL_SECONDS)
+    work_sha = _work_root_sha256(args.work)
+    host_sha = _host_fingerprint_sha256()
+    deps_sha = _deps_sha256()
+    build_sha = _build_sha256()
+    checks = []
+    for r in _RESULTS:
+        if r["status"] in (_DEFERRED, "ИНФОРМАЦИЯ"):
+            continue
+        marker = _session_bound_marker(r["name"])
+        checks.append({
+            "id": r["name"],
+            "verdict": r["status"],
+            "requiredness": bool(r["required"]),
+            "input_fingerprint": _checks_input_fingerprint(r, work_sha, deps_sha, host_sha, build_sha),
+            "marker": marker,
+        })
+    body = {
+        "schema": HANDOFF_SCHEMA,
+        "run_id": run_id,
+        "created_at_utc": _rfc3339(created),
+        "expires_at_utc": _rfc3339(expires),
+        "work_root_sha256": work_sha,
+        "host_fingerprint_sha256": host_sha,
+        "deps_sha256": deps_sha,
+        "preflight_build_sha256": build_sha,
+        "checks": checks,
+    }
+    session_id = os.environ.get("ZCODE_SESSION_ID")
+    if session_id:
+        body["session_id_sha256"] = _sha256_text(session_id)
+    body["payload_sha256"] = _sha256_text(_canonical_json({
+        k: v for k, v in body.items() if k != "payload_sha256"}))
+    return body, created, expires
+
+
+def _write_handoff(body):
+    """Atomic temp->fsync->rename write in a per-user temp dir. Best-effort
+    restrictive permissions. Returns (ok, error_text)."""
+    try:
+        base = os.path.join(tempfile.gettempdir(), "tz-rezultat-hz",
+                            "preflight", body["run_id"])
+        os.makedirs(base, mode=0o700)
+        try:
+            os.chmod(base, 0o700)
+        except Exception:
+            pass
+        target = os.path.join(base, "phase-a.json")
+        tmp_fd, tmp_path = tempfile.mkstemp(prefix=".phase-a-", dir=base)
+        try:
+            with os.fdopen(tmp_fd, "wb") as f:
+                f.write(json.dumps(body, ensure_ascii=False, indent=2).encode("utf-8"))
+                f.flush()
+                os.fsync(f.fileno())
+            try:
+                os.chmod(tmp_path, 0o600)
+            except Exception:
+                pass
+            os.rename(tmp_path, target)
+        finally:
+            try:
+                if os.path.exists(tmp_path):
+                    os.remove(tmp_path)
+            except Exception:
+                pass
+        return True, None
+    except Exception as e:
+        return False, "запись handoff не удалась: %s" % str(e)[:160]
+
+
+def _emit_handoff(args):
+    """Phase A only: build + write + emit the single machine line.
+    Returns (ok, error_text)."""
+    try:
+        body, created, expires = _build_handoff_body(args)
+        ok, err = _write_handoff(body)
+        if not ok:
+            return False, err
+        print("[PHASE_A_HANDOFF] run_id=%s expires_at_utc=%s"
+              % (body["run_id"], body["expires_at_utc"]))
+        return True, None
+    except Exception as e:
+        return False, "handoff: %s" % str(e)[:160]
+
+
+def _validate_handoff(run_id, work):
+    """Returns (kind, payload_or_error). kind: ok | malformed | missing |
+    checksum | expired | identity | build | deps | host | work."""
+    import datetime
+    if not run_id or not _HANDOFF_RUN_RE.match(run_id or ""):
+        return "malformed", "run_id не в формате 32-символьного lowercase hex"
+    path = _handoff_sidecar_path(run_id)
+    if not os.path.isfile(path):
+        return "missing", "файл handoff отсутствует"
+    try:
+        with open(path, "rb") as f:
+            raw = f.read()
+        payload = json.loads(raw.decode("utf-8"))
+    except Exception as e:
+        return "malformed", "handoff не читается (JSON некорректен): %s" % str(e)[:120]
+    if not isinstance(payload, dict):
+        return "malformed", "handoff — не JSON-объект"
+    if payload.get("schema") != HANDOFF_SCHEMA:
+        return "malformed", "неподдерживаемая схема handoff: %s" % payload.get("schema")
+    if payload.get("run_id") != run_id:
+        return "malformed", "run_id в файле отличается от переданного"
+    body_copy = {k: v for k, v in payload.items() if k != "payload_sha256"}
+    if _sha256_text(_canonical_json(body_copy)) != payload.get("payload_sha256"):
+        return "checksum", "payload_sha256 не совпадает (файл повреждён или изменён)"
+    try:
+        expires = datetime.datetime.strptime(payload.get("expires_at_utc", "").rstrip("Z"), "%Y-%m-%dT%H:%M:%S").replace(tzinfo=datetime.timezone.utc)
+        created = datetime.datetime.strptime(payload.get("created_at_utc", "").rstrip("Z"), "%Y-%m-%dT%H:%M:%S").replace(tzinfo=datetime.timezone.utc)
+    except Exception:
+        return "malformed", "created/expires_at_utc не читаются"
+    now = datetime.datetime.now(datetime.timezone.utc)
+    if now >= expires:
+        return "expired", "handoff истёк (expires_at_utc=%s)" % payload.get("expires_at_utc")
+    age_sec = (now - created).total_seconds()
+    if age_sec > HANDOFF_MAX_TTL_SECONDS + 60:
+        return "expired", "handoff старше допустимого срока (%d c)" % int(age_sec)
+    if payload.get("work_root_sha256") != _work_root_sha256(work):
+        return "work", "рабочая папка не совпадает с Phase A"
+    if payload.get("host_fingerprint_sha256") != _host_fingerprint_sha256():
+        return "host", "хост не совпадает с Phase A (платформа/интерпретатор)"
+    if payload.get("deps_sha256") != _deps_sha256():
+        return "deps", "deps.yaml/шаблон изменились с Phase A"
+    if payload.get("preflight_build_sha256") != _build_sha256():
+        return "build", "реализация Preflight изменилась с Phase A"
+    return "ok", payload
+
+
+def _reuse_stable_rows(payload):
+    """Print + register reusable stable Phase A rows.
+    Returns (reused_count, session_mismatch_flag)."""
+    reused = 0
+    current_sid = os.environ.get("ZCODE_SESSION_ID")
+    stored_sid_hash = payload.get("session_id_sha256")
+    session_mismatch = bool(stored_sid_hash) and (not current_sid
+                                                  or _sha256_text(current_sid) != stored_sid_hash)
+    for row in payload.get("checks", []):
+        marker = row.get("marker")
+        verdict = row.get("verdict")
+        if marker != "stable" or verdict not in (_OK, _WARN, _NOT_APPLICABLE):
+            continue
+        expected = _checks_input_fingerprint(
+            {"name": row.get("id"), "status": verdict,
+             "required": bool(row.get("requiredness"))},
+            payload.get("work_root_sha256", ""), payload.get("deps_sha256", ""),
+            payload.get("host_fingerprint_sha256", ""),
+            payload.get("preflight_build_sha256", ""))
+        if expected != row.get("input_fingerprint"):
+            continue
+        print("[%s] %s: (reused from Phase A, same run)" % (verdict, row.get("id")))
+        _register(verdict, row.get("id"), bool(row.get("requiredness")))
+        reused += 1
+    return reused, session_mismatch
+
+
+def _revalidate_session_bound(work):
+    """Валидирует session-bound строки свежим вызовом (всегда)."""
+    lines = _check_unica_session(work)
+    for ln in lines:
+        print(ln)
+    return lines
+
+
+def _phase_b_handoff(args):
+    """Phase B + --run-id: validate sidecar, reuse stable rows, revalidate
+    session-bound. Always returns True (handled by the caller)."""
+    run_id = args.run_id
+    kind, payload_or_error = _validate_handoff(run_id, args.work)
+    if kind != "ok":
+        _line(_FAIL, "handoff", "%s (%s)" % (kind, payload_or_error), user_message=False)
+        _line("ДЕЙСТВИЕ", "",
+              "агент: повторить Phase A (--phase A) и передать --run-id в Phase B; "
+              "handoff невалидный — не принимай Phase A за PASS")
+        return False
+    reused, session_mismatch = _reuse_stable_rows(payload_or_error)
+    print("Phase A results reused (same run): %d" % reused)
+    if session_mismatch:
+        print("Сессия изменилась с Phase A — session-bound проверки перепроверены; "
+              "стабильные строки сохранены")
+    _revalidate_session_bound(args.work)
+    if reused == 0:
+        _line("ИНФОРМАЦИЯ", "handoff",
+              "стабильных строк для переиспользования не нашлось — Phase B не заявляет "
+              "готовность сверх того, что перепроверено",
+              required=False)
+    return True
 
 
 def _main_body(args):
@@ -2321,6 +2653,13 @@ def _main_body(args):
     phase = getattr(args, "phase", "all")
     if phase in ("all", "A"):
         check_harness(args.harness)
+    # W06: Phase B with --run-id consumes the same-run handoff BEFORE any
+    # further check: stable rows are reused, session-bound rows revalidated.
+    # Invalid handoff → abort immediately (exit 1, rerun Phase A).
+    if phase == "B" and getattr(args, "run_id", None):
+        consumed = _phase_b_handoff(args)
+        if not consumed:
+            return
     # В2/W02: find_config — child-process, зависим от рабочей папки, идёт
     # после check_write; в фазе A не запускаем (preparation action Phase B —
     # W07). Код 42 (v8project создан/обновлён → перезапуск) больше не
@@ -2391,6 +2730,17 @@ def _main_body(args):
             if not layout_ok:
                 _register(_FAIL, "раскладка проектов", required=True)
                 emit_user_message("project_layout_invalid")
+    # W06: emit the same-run handoff for Phase B in a separate process.
+    # Running only on a clean Phase A path (no blockers); failure is fail-closed.
+    if phase == "A" and not _blocking_results():
+        global _HANDOFF_STATE, _HANDOFF_ERROR
+        ok, err = _emit_handoff(args)
+        if ok:
+            _HANDOFF_STATE = "ok"
+        else:
+            _HANDOFF_STATE = "fail"
+            _HANDOFF_ERROR = err or "handoff не записан"
+            _line(_FAIL, "handoff", _HANDOFF_ERROR, user_message=False)
 
 
 if __name__ == "__main__":

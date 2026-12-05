@@ -3,7 +3,8 @@
 
 Негатив: неизвестное значение -> FAIL.
 Позитив: zcode -> WARN (не OK): standalone-preflight не может проверить
-живой pool инструментов сессии; claude-code/codex/other -> OK.
+живой pool инструментов сессии; claude-code/codex/other -> INCOMPLETE + блокер
+(поддерживается только ZCode).
 """
 import io
 import os
@@ -37,10 +38,16 @@ run("zcode-action", "ДЕЙСТВИЕ" in txt and "askUserQuestionAutoResolution
 run("zcode-text-fallback-forbidden", "текстовый fallback запрещён" in txt)
 run("zcode-not-ok", "[OK  ]" not in out and "[OK  ]" not in txt)
 
-# claude-code / codex / other: OK
-run("claude-code-ok", "[OK  ] харнесс" in preflight.check_harness("claude-code"))
-run("codex-ok", "[OK  ] харнесс" in preflight.check_harness("codex"))
-run("other-ok", "OK" in preflight.check_harness("other"))
+# claude-code / codex / other: INCOMPLETE и блокер (только ZCode)
+preflight._reset_results()
+run("claude-code-incomplete", "[INCOMPLETE] харнесс" in preflight.check_harness("claude-code"))
+run("claude-code-required",
+    any(r["required"] for r in preflight._RESULTS if r["name"] == "харнесс")
+    and any(r["status"] == "INCOMPLETE" for r in preflight._RESULTS if r["name"] == "харнесс"))
+preflight._reset_results()
+run("codex-incomplete", "[INCOMPLETE] харнесс" in preflight.check_harness("codex"))
+preflight._reset_results()
+run("other-incomplete", "[INCOMPLETE] харнесс" in preflight.check_harness("other"))
 
 fails = [n for n, ok in results if not ok]
 for n, ok in results:
