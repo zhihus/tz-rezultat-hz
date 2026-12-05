@@ -334,8 +334,8 @@ Proposal/design/tasks перечисленных соседних changes про
 | tests/test_preflight_extras.py | VERIFY | Optional/OS checks remain correctly classified. |
 | tests/test_preflight_gen_py.py | VERIFY | Word COM gen_py cache repair (NOT dependency-registry generation); без W01-изменений. Owner: —. Статус: PASS (6/6). |
 | tests/test_gen_deps.py | ADD (W01) | Generator/registry: determinism, unique ids, exact phases A|B, order, required-missing rejection, id/name string-type rejection, drift/parity generated↔template, invalid generated file. Owner: W01. Статус: PASS (29/29). |
-| tests/test_deps_walk.py | ADD (W01) | Name-based dispatch: declaration order, disabled → SKIP without dispatch. Phase A/B invocation — W02. Owner: W01. Статус: PASS (3/3). |
-| tests/test_preflight_deps.py | ADD (W01) | Compat load_template: enabled-rows dispatch, file order, disabled row skip, unknown row fail. Owner: W01. Статус: PASS (17/17). |
+| tests/test_deps_walk.py | VERIFY (W01) | Существующий name-based dispatch: declaration order, disabled → SKIP without dispatch. Phase A/B invocation — W02. Owner изменения: —; W01 только проверяет сохранение контракта. Статус: PASS (3/3). |
+
 | tests/test_preflight_format_agent.py | VERIFY | format-agent integrity remains Phase A. |
 | tests/test_preflight_grilling.py | VERIFY | grilling remains Phase A with requiredness preserved. |
 | tests/test_preflight_libreoffice.py | VERIFY | Renderer probe remains Phase A with optionality preserved. |
