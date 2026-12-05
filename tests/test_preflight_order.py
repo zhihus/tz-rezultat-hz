@@ -2,10 +2,11 @@
 """Тесты В1–В3 (preflight-unica): порядок find_config → Юника, прогрев
 индекса, сеть «не блокер».
 
-В2: без v8project.yaml preflight сначала запускает find_config (exit 42,
-перезапуск) и НЕ делает ни одного вызова Unica (в отчёте нет строк
-«Unica») — полный потерянный круг «preflight → unica → перезапуск»
-исключён.
+В2: без v8project.yaml preflight сначала запускает find_config (v8project
+создан → перезапуск) и НЕ делает ни одного вызова Unica (в отчёте нет
+строк «Unica») — полный потерянный круг «preflight → unica → перезапуск»
+исключён. W02: код 42 больше НЕ прокидывается наружу — preflight
+останавливается с «перезапустите» в выводе и кодом 1 (контракт 0/1/2).
 В1 (unica-live-session-warmup §3): при живом v8project.yaml check_unica НЕ
 прогревает индекс отдельным процессом — прогрев первым живым вызовом в
 активной сессии (оркестрация скилла); в отчёте информационная строка.
@@ -44,8 +45,10 @@ class TestOrder(unittest.TestCase):
                            capture_output=True, text=True, encoding="utf-8",
                            errors="replace")
         out = (r.stdout or "") + (r.stderr or "")
-        self.assertEqual(r.returncode, 42, out[-500:])
-        self.assertIn("перезапустите", out)
+        # W02: код 42 удалён из контракта preflight — перезапуск означает 1
+        self.assertEqual(r.returncode, 1, out[-500:])
+        self.assertNotEqual(r.returncode, 42, "preflight протащил код 42")
+        self.assertIn("перезапус", out.lower())
         self.assertNotIn("Unica", out, "preflight тронул Unica до find_config")
 
     def test_v1_warmup_not_called_with_v8project(self):

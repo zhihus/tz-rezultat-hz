@@ -143,6 +143,30 @@ run("disabled-skips-only-own", calls_plugin == [] and len(calls_runtime) == 1)
 preflight._check_unica_plugin_row = orig["_check_unica_plugin_row"]
 preflight._check_unica_runtime_row = orig["_check_unica_runtime_row"]
 
+
+# --- W02: Phase A/B invocation — dispatch только текущая фаза
+def phase_dispatch(name, work, ctx):
+    calls.append(name)
+    return ["[OK]"]
+
+calls = []
+ready_phase = mk_ready([
+    ("unica", "unica MCP plugin", True),
+    ("unica", "unica runtime (unica.exe)", True),
+    ("unica", "v8project.yaml (work folder)", True),
+    ("runtime", "tz-rezultat-hz bootstrap (python runtime)", True),
+], name="deps-phase.yaml")
+preflight.check_deps(TMP, ready_path=ready_phase, template_path=TEMPLATE,
+                      dispatch=phase_dispatch, phase="A")
+run("phase-a-dispatch-order",
+    calls == ["unica MCP plugin", "unica runtime (unica.exe)",
+              "tz-rezultat-hz bootstrap (python runtime)"])
+
+calls = []
+preflight.check_deps(TMP, ready_path=ready_phase, template_path=TEMPLATE,
+                      dispatch=phase_dispatch, phase="B")
+run("phase-b-dispatch-order", calls == ["v8project.yaml (work folder)"])
+
 fails = [n for n, ok in results if not ok]
 print(f"ИТОГ: {'PASS' if not fails else 'FAIL'} ({len(results) - len(fails)}/{len(results)})")
 sys.exit(1 if fails else 0)

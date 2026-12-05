@@ -7,11 +7,20 @@ OK/FAIL по каждой позиции + готовые действия. Мо
 нет (контракт слабой модели).
 
 Использование:
-  python preflight.py --work <рабочая папка> --harness zcode|claude-code|codex|other
+  python preflight.py --work <рабочая папка> --harness zcode|claude-code|codex|other       [--phase A|B|all]
 
-Код возврата: 0 — все обязательные проверки прошли (WARN — допустимо);
-1 — есть обязательный [FAIL]/[INCOMPLETE]/[SKIP] (отчёт — результат);
-42 — требуется перезапуск сессии (v8project.yaml создан/обновлён).
+Код возврата: 0 — запрошенный объём завершён (Phase A в --phase A невозможен —
+см. 2); 1 — есть обязательный [FAIL]/[INCOMPLETE]/[SKIP] или блокировка;
+2 — Phase A прошла, но Phase B отложена/не выполнена (--phase A);
+код 42 из старого контракта удалён (find_config 42 — отдельный сигнал, не
+прокидывается наружу).
+
+Режимы фаз (--phase):
+  A    — только Phase A; Phase B строки печатаются как DEFERRED, отчёт
+         явно сообщает, что проект ещё не готов; без блокеров — код 2;
+  B    — только Phase B; Phase A строки пропускаются (standalone — handoff
+         W05), отчёт про них сообщает отдельной строкой;
+  all  — обе фазы (дефолт).
 """
 
 import argparse
@@ -63,6 +72,7 @@ _WARN = "WARN"
 _SKIP = "SKIP"
 _NOT_APPLICABLE = "NOT_APPLICABLE"
 _INCOMPLETE = "INCOMPLETE"
+_DEFERRED = "DEFERRED"
 _FIXED = "ИСПРАВЛЕНО"
 
 # Реестр результатов проверок (PF-03): каждая зарегистрированная строка
@@ -76,7 +86,7 @@ def _register(status, name, required=None):
     """Зарегистрировать результат проверки. required=None → обязательные
     только блокирующие статусы (FAIL/INCOMPLETE/SKIP); WARN/OK/ИСПРАВЛЕНО/
     NOT_APPLICABLE — необязательны."""
-    if status not in (_OK, _FAIL, _WARN, _SKIP, _NOT_APPLICABLE, _INCOMPLETE, _FIXED):
+    if status not in (_OK, _FAIL, _WARN, _SKIP, _NOT_APPLICABLE, _INCOMPLETE, _DEFERRED, _FIXED):
         return
     if required is None:
         required = status in (_FAIL, _INCOMPLETE, _SKIP)
@@ -180,10 +190,16 @@ def _blocking_results():
             if r["status"] in (_FAIL, _INCOMPLETE, _SKIP) and r["required"]]
 
 
-def _final_exit_code():
-    """Итоговый код возврата: 1 — обязательные FAIL/INCOMPLETE/SKIP,
-    иначе 0. 42 — перезапуск (обрабатывается до этой точки)."""
-    return 1 if _blocking_results() else 0
+def _final_exit_code(phase="all"):
+    """Итоговый код возврата (контракт 0/1/2):
+    1 — обязательные FAIL/INCOMPLETE/SKIP;
+    2 — --phase A без блокеров (Phase B отложена, проект ещё не готов);
+    0 — запрошенный объём завершён."""
+    if _blocking_results():
+        return 1
+    if phase == "A":
+        return 2
+    return 0
 
 
 _HARNESS = {
@@ -743,7 +759,7 @@ def check_samples_layout(work):
 
 def check_write(work):
     if not os.path.isdir(work):
-        _line(_FAIL, "рабочая папка", "не существует: %s" % work)
+        _line(_FAIL, "рабочая папка", "папка не существует: %s" % work)
         _line("ДЕЙСТВИЕ", "", "уточнить у пользователя путь к рабочей папке")
         return False
     try:
@@ -794,7 +810,7 @@ def _load_dep_template_full(template_path=None):
                 name = it.strip()
                 if not name:
                     continue
-                meta = {"name": name, "required": True, "platforms": None}
+                meta = {"name": name, "required": True, "platforms": None, "phase": "A"}
             elif isinstance(it, dict):
                 name = str(it.get("name") or "").strip()
                 if not name:
@@ -808,7 +824,10 @@ def _load_dep_template_full(template_path=None):
                             and all(isinstance(x, str) and x.strip() for x in plat)):
                         raise ValueError("запись %r: platforms должен быть непустым списком строк" % name)
                     plat = [x.strip() for x in plat]
-                meta = {"name": name, "required": req, "platforms": plat}
+                phase = it.get("phase", "A")
+                if phase not in ("A", "B"):
+                    raise ValueError("запись %r: phase должен быть точно A или B, получено %r" % (name, phase))
+                meta = {"name": name, "required": req, "platforms": plat, "phase": phase}
             else:
                 raise ValueError("запись секции %r имеет неподдерживаемый тип" % section)
             if meta["name"] in seen:
@@ -856,7 +875,7 @@ def _parse_pinned_row(name):
     return [p.strip() for p in tail.split(",") if p.strip()]
 
 
-_READY_KEYS = {"name", "enabled", "required", "platforms"}
+_READY_KEYS = {"name", "enabled", "required", "platforms", "id", "phase"}
 
 
 def _load_ready_file(path):
@@ -930,13 +949,18 @@ def _load_ready_file(path):
 
 
 def check_deps(work, ready_path=None, template_path=None, dispatch=None,
-               _ctx=None):
+               _ctx=None, phase="all"):
     """Обход записей готового файла (references/deps.yaml) — порядок файла =
     порядок проверок. enabled: false → [SKIP], ТОЛЬКО для необязательной
     записи (обязательная — [FAIL]). Записи вне шаблона → [FAIL]
     (version-consistency). Платформа не подходит → [NOT_APPLICABLE] (не
     блокер, не SKIP). Обязательные записи шаблона, отсутствующие в готовом
-    файле, → [FAIL]."""
+    файле, → [FAIL].
+
+    phase ("A" | "B" | "all"): строка чужой фазы не диспетчеруется. В фазе A
+    будущие (B) строки → [DEFERRED] (не SKIP/PASS, не блокер); в фазе B
+    прошлые (A) строки пропускаются без зарегистрированного результата
+    (standalone-режим, handoff — W05)."""
     if hasattr(sys.stdout, "reconfigure"):
         sys.stdout.reconfigure(encoding="utf-8", errors="replace")
     ready = ready_path or _DEFAULT_READY
@@ -955,6 +979,8 @@ def check_deps(work, ready_path=None, template_path=None, dispatch=None,
     target = _target()
     out = []
     seen_names = set()
+    deferred_rows = 0
+    past_rows = 0
     for section, name, enabled, required, plat in rows:
         where = "[%s] %s" % (section, name)
         seen_names.add(name)
@@ -993,6 +1019,18 @@ def check_deps(work, ready_path=None, template_path=None, dispatch=None,
         if not enabled:
             out.append(_line(_SKIP, "deps", "%s: отключена" % where, required=False))
             continue
+        row_phase = tmpl.get("phase", "A")
+        if phase != "all" and row_phase != phase:
+            if phase == "A" and row_phase == "B":
+                deferred_rows += 1
+                out.append(_line(_DEFERRED, "deps",
+                                 "%s: Phase B отложена (предстоит --phase B)" % where,
+                                 required=False))
+            else:
+                # прошлая фаза в standalone --phase B: не диспетчеруем,
+                # не регистрируем результат (handoff — W05)
+                past_rows += 1
+            continue
         try:
             lines = dispatch(name, work, ctx)
             if lines:
@@ -1000,8 +1038,18 @@ def check_deps(work, ready_path=None, template_path=None, dispatch=None,
         except Exception as e:
             out.append(_line(_FAIL, "deps", "%s: проверка не удалась: %s"
                              % (where, str(e)[:120])))
-    # дрейф состава: обязательные записи шаблона, отсутствующие в файле
+    if phase == "B" and past_rows:
+        out.append(_line("ИНФОРМАЦИЯ", "deps",
+                         "Phase A не выполняется в standalone --phase B "
+                         "(handoff — W05): пропущено проверок: %d" % past_rows))
+    # дрейф состава: обязательные записи шаблона ТЕКУЩЕЙ фазы, отсутствующие
+    # в файле (Phase B строки в standalone --phase A не обязательны для
+    # удовлетворения — они DEFERRED; Phase A строки в standalone --phase B
+    # относятся к handoff W05 и не считаются обязательными)
     for _s, m in template_entries:
+        row_phase = m.get("phase", "A")
+        if phase != "all" and row_phase != phase:
+            continue
         if m["required"] and m["name"] not in seen_names:
             out.append(_line(_FAIL, "deps",
                              "шаблонная обязательная запись отсутствует в "
@@ -2200,6 +2248,9 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--work", required=True, help="рабочая папка проекта пользователя")
     ap.add_argument("--harness", default="zcode", choices=["zcode", "claude-code", "codex", "other"])
+    ap.add_argument("--phase", choices=["A", "B", "all"], default="all",
+                    help="A — только Phase A (Phase B → DEFERRED, код 2); "
+                         "B — только Phase B; all — обе фазы (дефолт)")
     args = ap.parse_args()
 
     print("== PREFLIGHT tz-rezultat-hz ==")
@@ -2212,96 +2263,112 @@ def main():
         _line(_FAIL, "preflight", "непредвиденная ошибка: %s" % str(e)[:200])
         _line("ДЕЙСТВИЕ", "", "агент: запустить preflight заново; ошибка не должна маскироваться")
     finally:
-        _print_final_report()
-    exit_code = _final_exit_code()
+        _print_final_report(args.phase)
+    exit_code = _final_exit_code(args.phase)
     if (exit_code != 0 and not has_emitted_blocking_user_message()
             and not _CHILD_BLOCKING_MESSAGE_FORWARDED):
         emit_user_message("preflight_unexpected")
     sys.exit(exit_code)
 
 
-def _print_final_report():
+def _print_final_report(phase="all"):
     print("== КОНЕЦ ОТЧЁТА ==")
     blocking = _blocking_results()
     warns = sum(1 for r in _RESULTS if r["status"] == _WARN)
-    print("проверок: %d; обязательных FAIL/INCOMPLETE/SKIP: %d; WARN: %d"
-          % (len(_RESULTS), len(blocking), warns))
+    deferred = sum(1 for r in _RESULTS if r["status"] == _DEFERRED)
+    print("проверок: %d; обязательных FAIL/INCOMPLETE/SKIP: %d; WARN: %d; DEFERRED: %d"
+          % (len(_RESULTS), len(blocking), warns, deferred))
     if blocking:
         print("блокеры:")
         for b in blocking[:10]:
             print("  [%s] %s" % (b["status"], b["name"]))
         print("действий: выполнить ДЕЙСТВИЯ из отчёта; ничего не запускать поверх [FAIL]")
+    elif phase == "A" and deferred:
+        print("Phase B отложена — проект ещё не готов; запустите --phase B после подготовки workspace")
+    elif phase == "A":
+        print("Phase A завершена; проект ещё не готов (Phase B не выполнялась)")
     else:
-        print("блокеров нет — можно действовать; WARN — допустимы, см. отчёт")
+        print("блокеров нет — запрошенный объём завершён; WARN — допустимы, см. отчёт")
 
 
 def _main_body(args):
     check_harness(args.harness)
-    # В2: find_config ДО всего остального — если v8project.yaml создан
-    # (exit 42, нужен перезапуск), ни один вызов Unica не тратится:
-    # полный потерянный круг «preflight → unica → перезапуск» исключён
+    # R1/W02: check_write ДО любых внешних/процессовых зависимостей —
+    # find_config, deps-dispatch (Unica/рендер/COM), дорогие проверки не
+    # стартуют, пока рабочая папка недоступна для записи.
+    ok = check_write(args.work)
+    if not ok:
+        return
+    phase = getattr(args, "phase", "all")
+    # В2/W02: find_config — child-process, зависим от рабочей папки, идёт
+    # после check_write; в фазе A не запускаем (preparation action Phase B —
+    # W07). Код 42 (v8project создан/обновлён → перезапуск) больше не
+    # прокидывается наружу: это блокер, код 1 (контракт 0/1/2).
     fc = os.path.join(os.path.dirname(os.path.abspath(__file__)),
                       "find_config.py")
     fc_args = [sys.executable, "-I", fc, "--path", args.work,
                "--work", args.work, "--harness", args.harness]
-    try:
-        r = subprocess.run(fc_args, capture_output=True, text=True,
-                           encoding="utf-8", errors="replace",
-                           timeout=120)
-        if (r.stdout or "").strip():
-            print(r.stdout.strip())
-        if (r.stderr or "").strip():
-            print(r.stderr.strip(), file=sys.stderr)
-        if r.returncode == 42:
-            sys.exit(42)
-        if r.returncode != 0:
-            # Дочерний find_config уже вывел готовое сообщение; не дублировать.
-            # Если дочерний процесс не смог этого сделать, родитель выдаст fallback.
-            child_has_message = "[USER_MESSAGE]" in (r.stdout or "")
-            if child_has_message:
-                global _CHILD_BLOCKING_MESSAGE_FORWARDED
-                _CHILD_BLOCKING_MESSAGE_FORWARDED = True
-            _line(_FAIL, "find_config",
-                  "не удался (код %d) — критическая ошибка поиска связки" % r.returncode,
-                  user_message=False if child_has_message else "find_config_failed")
-            _line("ДЕЙСТВИЕ", "",
-                  "агент: проверить путь и запустить find_config вручную (код %d)" % r.returncode)
+    if phase == "all":
+        try:
+            r = subprocess.run(fc_args, capture_output=True, text=True,
+                               encoding="utf-8", errors="replace",
+                               timeout=120)
+            if (r.stdout or "").strip():
+                print(r.stdout.strip())
+            if (r.stderr or "").strip():
+                print(r.stderr.strip(), file=sys.stderr)
+            if r.returncode == 42:
+                # v8project.yaml создан/обновлён → перезапуск: блокер, код 1
+                _line(_FAIL, "find_config",
+                      "v8project.yaml создан/обновлён — перезапуск сессии",
+                      user_message=False)
+                _line("ДЕЙСТВИЕ", "",
+                      "агент: перезапустить сессию и повторить preflight")
+                return
+            if r.returncode != 0:
+                # Дочерний find_config уже вывел готовое сообщение; не дублировать.
+                # Если дочерний процесс не смог этого сделать, родитель выдаст fallback.
+                child_has_message = "[USER_MESSAGE]" in (r.stdout or "")
+                if child_has_message:
+                    global _CHILD_BLOCKING_MESSAGE_FORWARDED
+                    _CHILD_BLOCKING_MESSAGE_FORWARDED = True
+                _line(_FAIL, "find_config",
+                      "не удался (код %d) — критическая ошибка поиска связки" % r.returncode,
+                      user_message=False if child_has_message else "find_config_failed")
+                _line("ДЕЙСТВИЕ", "",
+                      "агент: проверить путь и запустить find_config вручную (код %d)" % r.returncode)
+                return
+        except Exception as e:
+            _line(_FAIL, "find_config", "запуск не удался: %s" % str(e)[:120])
+            _line("ДЕЙСТВИЕ", "", "агент: запустить find_config вручную")
             return
-    except Exception as e:
-        _line(_FAIL, "find_config", "запуск не удался: %s" % str(e)[:120])
-        _line("ДЕЙСТВИЕ", "", "агент: запустить find_config вручную")
-        return
-    # R1: проверка доступности рабочей папки ДО тяжёлых проверок —
-    # при неудаче тяжёлые проверки (Unica/сеть) не выполняются.
-    ok = check_write(args.work)
-    if not ok:
-        return
-    # Порядок проверок задаёт references/deps.yaml. Первая строка —
-    # unica MCP plugin: регистрация, handshake и живая сессия.
+    # Порядок проверок задаёт references/deps.yaml (фаза A/B по шаблону).
+    # Первая строка — unica MCP plugin: регистрация, handshake и живая сессия.
     # Индекс прогревает агент первым живым unica.search после preflight.
-    check_deps(args.work)
-    _check_renderer_verdict()
-    check_settings(args.work)
-    check_format_agent(args.work)
-    check_projects(args.work)
-    # раскладка образцов: строки уже напечатаны внутри (_line печатает
-    # сразу)
-    check_samples_layout(args.work)
-    # раскладка проектов (урок 2026-11-19): исправимое скрипт делает сам
-    _ensure_skill_path()
-    import check_layout
-    if os.path.exists(os.path.join(args.work, "projects")):
-        check_layout.OUT.clear()
-        layout_ok = True
-        for name in sorted(os.listdir(os.path.join(args.work, "projects"))):
-            p = os.path.join(args.work, "projects", name)
-            if os.path.isdir(p):
-                layout_ok = check_layout.check_project(p, args.work) and layout_ok
-        for _ln in check_layout.OUT:
-            print(_ln)
-        if not layout_ok:
-            _register(_FAIL, "раскладка проектов", required=True)
-            emit_user_message("project_layout_invalid")
+    check_deps(args.work, phase=phase)
+    if phase in ("all", "A"):
+        _check_renderer_verdict()
+        check_settings(args.work)
+        check_format_agent(args.work)
+    if phase in ("all", "B"):
+        check_projects(args.work)
+        # раскладка образцов: строки уже напечатаны внутри (_line печатает
+        # сразу)
+        check_samples_layout(args.work)
+        _ensure_skill_path()
+        import check_layout
+        if os.path.exists(os.path.join(args.work, "projects")):
+            check_layout.OUT.clear()
+            layout_ok = True
+            for name in sorted(os.listdir(os.path.join(args.work, "projects"))):
+                p = os.path.join(args.work, "projects", name)
+                if os.path.isdir(p):
+                    layout_ok = check_layout.check_project(p, args.work) and layout_ok
+            for _ln in check_layout.OUT:
+                print(_ln)
+            if not layout_ok:
+                _register(_FAIL, "раскладка проектов", required=True)
+                emit_user_message("project_layout_invalid")
 
 
 if __name__ == "__main__":

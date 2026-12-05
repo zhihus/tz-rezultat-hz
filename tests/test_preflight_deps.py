@@ -163,6 +163,29 @@ for value, expected_skip in (("false", True), ("true", False), ("off", True), ("
     run("enabled-%s-semantics" % value,
         ("[SKIP]" in out) == expected_skip)
 
+
+# --- W02: фазовый вызов — строка будущей фазы → DEFERRED, не dispatch
+def phase_spy(name, work, ctx):
+    spy_phase["names"].append(name)
+    return ["[OK]"]
+
+spy_phase = {"names": []}
+ready = mk_ready(TMP, [("unica", "unica MCP plugin", True),
+                       ("unica", "v8project.yaml (work folder)", True)])
+out = " ".join(preflight.check_deps(TMP, ready_path=ready, template_path=TEMPLATE,
+                                     dispatch=phase_spy, phase="A"))
+run("phase-a-defers-future-row", "DEFERRED" in out and "v8project" in out)
+run("phase-a-does-not-dispatch-future-row",
+    "v8project.yaml (work folder)" not in spy_phase["names"])
+run("phase-a-dispatches-current-row", "unica MCP plugin" in spy_phase["names"])
+
+spy_phase = {"names": []}
+out = " ".join(preflight.check_deps(TMP, ready_path=ready, template_path=TEMPLATE,
+                                     dispatch=phase_spy, phase="B"))
+run("phase-b-dispatches-current-row", "v8project.yaml (work folder)" in spy_phase["names"])
+run("phase-b-does-not-dispatch-past-row", "unica MCP plugin" not in spy_phase["names"])
+run("phase-b-does-not-defer-past-row", "DEFERRED" not in out)
+
 fails = [n for n, ok in results if not ok]
 print(f"ИТОГ: {'PASS' if not fails else 'FAIL'} ({len(results) - len(fails)}/{len(results)})")
 sys.exit(1 if fails else 0)
