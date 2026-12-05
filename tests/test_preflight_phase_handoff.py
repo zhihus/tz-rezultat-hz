@@ -51,6 +51,23 @@ def _write_sidecar(body):
     return base
 
 
+# --- W08: read-only sample verification; no preparation mutation ---
+sample_work = os.path.join(TMP, "readonly-samples")
+refs = os.path.join(sample_work, "references")
+os.makedirs(refs, exist_ok=True)
+sample = os.path.join(refs, "Приложение к ТЗ DEMO_V1.docx")
+with open(sample, "wb") as f:
+    f.write(b"sample")
+before = sorted(os.listdir(refs))
+with contextlib.redirect_stdout(io.StringIO()):
+    readonly_lines = preflight.check_samples_layout(sample_work, read_only=True)
+run("phase-b-sample-layout-readonly-fails-on-pending-move",
+    any("[FAIL]" in line and "только на чтение" in line for line in readonly_lines))
+run("phase-b-sample-layout-readonly-no-mutation",
+    sorted(os.listdir(refs)) == before
+    and not os.path.exists(os.path.join(refs, "tech"))
+    and not os.path.exists(os.path.join(refs, "business")))
+
 # --- 1. run_id format: 32 lowercase hex; distinct across builds ---
 preflight._reset_results()
 preflight._register(preflight._OK, "runtime", required=False)
