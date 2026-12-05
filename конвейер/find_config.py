@@ -148,6 +148,11 @@ def _print_candidates(candidates):
         print("  [КАНДИДАТ] #%d %s" % (i + 1, c))
 
 
+def _pause_for_association():
+    """Единое блокирующее сообщение для всех исходов exit 3."""
+    emit_user_message("config_association_required")
+
+
 def _main_impl(args):
     # 1. Валидация входных путей до чтения/поиска.
     if not os.path.lexists(args.path):
