@@ -986,7 +986,7 @@ def check_deps(work, ready_path=None, template_path=None, dispatch=None,
     seen_names = set()
     deferred_rows = 0
     past_rows = 0
-    for section, name, enabled, required, plat, phase in rows:
+    for section, name, enabled, required, plat, ready_phase in rows:
         where = "[%s] %s" % (section, name)
         seen_names.add(name)
         tmpl = template_meta.get(name)
@@ -1001,13 +1001,13 @@ def check_deps(work, ready_path=None, template_path=None, dispatch=None,
         # required/platforms/phase ready-файла против шаблона — drift → FAIL.
         if (tmpl_required != required
                 or (tmpl_platforms or None) != (plat or None)
-                or tmpl_phase != phase):
+                or tmpl_phase != ready_phase):
             out.append(_line(_FAIL, "deps",
                              "%s: required/platforms/phase рассинхронизировались с шаблоном "
                              "(шаблон: required=%s, platforms=%s, phase=%s; "
                              "файл: required=%s, platforms=%s, phase=%s)"
                              % (where, tmpl_required, tmpl_platforms, tmpl_phase,
-                                required, plat, phase)))
+                                required, plat, ready_phase)))
             out.append(_line("ДЕЙСТВИЕ", "", "агент: пересоздать references/deps.yaml (gen_deps.py)"))
             continue
         # отключение обязательной записи запрещено
