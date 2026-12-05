@@ -82,7 +82,7 @@ _RESULTS = []
 _CHILD_BLOCKING_MESSAGE_FORWARDED = False
 
 
-def _register(status, name, required=None):
+def _register(status, name, required=None, detail=""):
     """Зарегистрировать результат проверки. required=None → обязательные
     только блокирующие статусы (FAIL/INCOMPLETE/SKIP); WARN/OK/ИСПРАВЛЕНО/
     NOT_APPLICABLE — необязательны."""
@@ -90,7 +90,8 @@ def _register(status, name, required=None):
         return
     if required is None:
         required = status in (_FAIL, _INCOMPLETE, _SKIP)
-    _RESULTS.append({"status": status, "name": name, "required": required})
+    _RESULTS.append({"status": status, "name": name, "required": required,
+                     "detail": detail or ""})
 
 
 def _user_message_for(status, name, detail, required=None):
@@ -170,7 +171,7 @@ def _user_message_for(status, name, detail, required=None):
 def _line(status, name, detail="", required=None, user_message=None):
     line = f"[{status}] {name}: {detail}" if detail else f"[{status}] {name}"
     print(line)
-    _register(status, name, required)
+    _register(status, name, required, detail)
     message_key = (_user_message_for(status, name, detail, required)
                    if user_message is None else user_message)
     if message_key:
@@ -2406,33 +2407,30 @@ def _build_sha256():
     }))
 
 
-def _checks_input_fingerprint(row, work_sha, deps_sha, host_sha, build_sha):
-    return _sha256_text(_canonical_json({
-        "check": row["name"],
-        "verdict": row["status"],
-        "requiredness": bool(row["required"]),
-        "work_root_sha256": work_sha,
-        "deps_sha256": deps_sha,
-        "host_fingerprint_sha256": host_sha,
-        "preflight_build_sha256": build_sha,
-    }))
+# ── check input fingerprints (W06 corrective): cheap, hash-only ──
 
 
-def _session_bound_marker(name):
-    # Session-bound rows are never reused: they are revalidated in the
-    # current process/session (they depend on the live MCP session).
-    return "revalidate" if (name or "").lower() == "unica session" else "stable"
+def _handoff_base_dir():
+    return os.path.join(tempfile.gettempdir(), "tz-rezultat-hz", "preflight")
 
 
 def _handoff_sidecar_path(run_id):
-    return os.path.join(tempfile.gettempdir(), "tz-rezultat-hz", "preflight",
-                        run_id, "phase-a.json")
+    return os.path.join(_handoff_base_dir(), run_id, "phase-a.json")
 
 
 def _cleanup_handoff(run_id):
-    """Best-effort sidecar removal (terminal Phase B or expiry)."""
+    """Best-effort sidecar removal (terminal Phase B or expiry).
+
+    Security: an invalid run_id (absolute path, `..`, extra symbols,
+    newline) must NOT touch the filesystem at all — no path is constructed.
+    A valid run_id is confined to the handoff base dir before removal.
+    """
+    if not isinstance(run_id, str) or not _HANDOFF_RUN_RE.fullmatch(run_id):
+        return
     try:
-        base = os.path.join(tempfile.gettempdir(), "tz-rezultat-hz", "preflight", run_id)
+        base = os.path.realpath(os.path.join(_handoff_base_dir(), run_id))
+        if os.path.dirname(base) != os.path.realpath(_handoff_base_dir()):
+            return
         f = os.path.join(base, "phase-a.json")
         if os.path.isfile(f):
             os.remove(f)
@@ -2443,6 +2441,299 @@ def _cleanup_handoff(run_id):
                 pass
     except Exception:
         pass
+
+
+def _active_python_path():
+    try:
+        _ensure_skill_path()
+        import bootstrap
+        root = bootstrap._resolve_root()
+        m = bootstrap.read_manifest(root)
+        return bootstrap.active_python(root, m)
+    except Exception:
+        return None
+
+
+def _bootstrap_manifest_sha256():
+    try:
+        _ensure_skill_path()
+        import bootstrap
+        p = bootstrap._manifest_path(bootstrap._resolve_root())
+        with open(p, "rb") as f:
+            return _sha256_bytes(f.read())
+    except Exception:
+        return None
+
+
+def _skill_dir_for(name, work):
+    home = os.path.expanduser("~")
+    for b in (os.path.join(work, ".zcode", "skills"),
+              os.path.join(home, ".zcode", "skills"),
+              os.path.join(home, ".agents", "skills")):
+        d = os.path.join(b, name)
+        if os.path.isfile(os.path.join(d, "SKILL.md")):
+            return d
+    return None
+
+
+def _fingerprint_file_bytes(path):
+    try:
+        with open(path, "rb") as f:
+            return "file:" + _sha256_bytes(f.read())
+    except Exception:
+        return "file:missing"
+
+
+def _fingerprint_file_stat(path):
+    try:
+        st = os.stat(path)
+        return "stat:%d:%d" % (st.st_size, int(st.st_mtime))
+    except Exception:
+        return "stat:missing"
+
+
+def _fingerprint_dir_walk(path, max_files=50):
+    """Cheap change detector: file count + total byte size, skips __pycache__."""
+    count = 0
+    total = 0
+    try:
+        for root_, dirs, files in os.walk(path):
+            dirs[:] = [d for d in dirs if d != "__pycache__"]
+            for fn in sorted(files):
+                fp = os.path.join(root_, fn)
+                try:
+                    st = os.stat(fp)
+                except Exception:
+                    continue
+                count += 1
+                total += st.st_size
+                if count >= max_files:
+                    return "dir:%d:%d" % (count, total)
+    except Exception:
+        return None
+    if count == 0:
+        return "dir:missing"
+    return "dir:%d:%d" % (count, total)
+
+
+def _fingerprint_harness(harness):
+    if not harness:
+        return None
+    return "harness:" + _sha256_text(str(harness))
+
+
+def _fingerprint_runtime_row():
+    py = _active_python_path()
+    if not py:
+        return None
+    return "runtime:" + _sha256_text(py)
+
+
+def _fingerprint_word_com():
+    try:
+        import importlib.util
+        spec_w = importlib.util.find_spec("win32com")
+        spec_d = importlib.util.find_spec("docx")
+        return "wordcom:%s:%s:%s" % (bool(spec_w), bool(spec_d), _target() or "?")
+    except Exception:
+        return None
+
+
+def _fingerprint_libreoffice():
+    try:
+        for cand in _soffice_candidates():
+            found = cand if os.path.isfile(cand) else shutil.which(cand)
+            if found:
+                return "libreoffice:" + _sha256_text(str(found))
+        return "libreoffice:absent"
+    except Exception:
+        return None
+
+
+def _fingerprint_powershell():
+    try:
+        if _target() != "win-x64":
+            return "powershell:not-applicable"
+        for cand in ("powershell", "pwsh", "powershell.exe"):
+            p = shutil.which(cand)
+            if p:
+                return "powershell:" + _sha256_text(p)
+        return "powershell:absent"
+    except Exception:
+        return None
+
+
+def _fingerprint_wscript():
+    try:
+        if _target() != "win-x64":
+            return "wscript:not-applicable"
+        p = shutil.which("wscript.exe") or shutil.which("wscript")
+        return "wscript:" + (_sha256_text(p) if p else "absent")
+    except Exception:
+        return None
+
+
+def _fingerprint_grilling():
+    fp = _bootstrap_manifest_sha256()
+    if fp is None:
+        return None
+    return "grilling:" + fp
+
+
+def _fingerprint_skills_row(detail, work):
+    d = (detail or "").lower()
+    if "self-skill" in d or "tz-rezultat-hz" in d:
+        parts = []
+        for rel in ("SKILL.md", os.path.join("scripts", "preflight.py")):
+            parts.append(_fingerprint_file_bytes(os.path.join(_SKILL_DIR, rel)))
+        return "self-skill:" + ",".join(parts)
+    p = _skill_dir_for("tz-1c-style", work)
+    if p is None:
+        return "tz-1c-style:missing"
+    parts = []
+    for fn in ("SKILL.md", "style-card.md"):
+        parts.append(_fingerprint_file_bytes(os.path.join(p, fn)))
+    return "tz-1c-style:" + ",".join(parts)
+
+
+def _fingerprint_settings(work):
+    return "settings:" + _fingerprint_file_bytes(os.path.join(work, "settings.yaml"))
+
+
+def _fingerprint_format_agent(work):
+    dst = os.path.join(work, "format-agent-skill")
+    if os.path.isdir(dst):
+        return "format-agent:" + (_fingerprint_dir_walk(dst) or "dir:error")
+    try:
+        _ensure_skill_path()
+        import bootstrap
+        root = bootstrap._resolve_root()
+        m = bootstrap.read_manifest(root)
+        ver = (m.get("active") or {}).get("python") if m else None
+        src = os.path.join(root, ver, "format-agent") if ver else None
+        if src and os.path.isdir(src):
+            return "format-agent:src:" + (_fingerprint_dir_walk(src) or "dir:error")
+    except Exception:
+        return None
+    return "format-agent:missing"
+
+
+def _fingerprint_v8project(work):
+    return "v8project:" + _fingerprint_file_bytes(os.path.join(work, "v8project.yaml"))
+
+
+def _fingerprint_render():
+    word_fp = _fingerprint_word_com()
+    lo_fp = _fingerprint_libreoffice()
+    return "render:" + _sha256_text((word_fp or "?") + "|" + (lo_fp or "?"))
+
+
+def _fingerprint_unica_plugin():
+    try:
+        plugin_root, manifest = _unica_plugin_root()
+        if plugin_root is None:
+            return "unica-plugin:absent"
+        parts = []
+        for comp in (".mcp.json", "bootstrap", "runtime-manifest.json"):
+            p = os.path.join(plugin_root, comp)
+            parts.append("%s:%s" % (comp, "present" if os.path.exists(p) else "absent"))
+        m_sha = "none"
+        try:
+            with open(os.path.join(plugin_root, "runtime-manifest.json"), "rb") as f:
+                m_sha = _sha256_bytes(f.read())
+        except Exception:
+            pass
+        return "unica-plugin:%s:%s" % (",".join(parts), m_sha)
+    except Exception:
+        return None
+
+
+def _fingerprint_unica_bootstrap():
+    try:
+        plugin_root, _manifest = _unica_plugin_root()
+        if plugin_root is None:
+            return "unica-bootstrap:absent"
+        target = _unica_target()
+        boot = _unica_bootstrap(plugin_root, target)
+        return "unica-bootstrap:" + _sha256_text(boot + "|" + _fingerprint_file_stat(boot))
+    except Exception:
+        return None
+
+
+def _fingerprint_unica_runtime():
+    try:
+        plugin_root, manifest = _unica_plugin_root()
+        if manifest is None:
+            return None
+        art_names = sorted((manifest.get("artifacts") or {}).keys())
+        rbase = os.path.expanduser(_UNICA_RUNTIME_BASE)
+        parts = []
+        for a in art_names:
+            parts.append("%s:%s" % (a, "present" if os.path.isdir(os.path.join(rbase, a)) else "absent"))
+        return "unica-runtime:%s:%s" % (_sha256_text(json.dumps(art_names)), ",".join(parts))
+    except Exception:
+        return None
+
+
+def _fingerprint_unica_link():
+    try:
+        cfg = os.path.expanduser(os.path.join("~", ".zcode", "cli", "config.json"))
+        return "unica-link:" + _fingerprint_file_bytes(cfg)
+    except Exception:
+        return None
+
+
+def _check_input_fingerprint(row, work, harness=None):
+    """Cheap, deterministic fingerprint of the real inputs of one check.
+    Returns None when the row is unfingerprintable (→ marker 'revalidate')."""
+    name = (row.get("name") or "").lower()
+    detail = row.get("detail") or ""
+    try:
+        if name == "харнесс":
+            return _fingerprint_harness(harness or detail)
+        if name == "runtime":
+            return _fingerprint_runtime_row()
+        if name == "pinned packages":
+            py = _active_python_path()
+            return ("pinned:" + _sha256_text(py)) if py else None
+        if name == "word com":
+            return _fingerprint_word_com()
+        if name == "libreoffice":
+            return _fingerprint_libreoffice()
+        if name == "powershell":
+            return _fingerprint_powershell()
+        if name == "wscript":
+            return _fingerprint_wscript()
+        if name == "grilling":
+            return _fingerprint_grilling()
+        if name == "skills":
+            return _fingerprint_skills_row(detail, work)
+        if name == "settings":
+            return _fingerprint_settings(work)
+        if name == "format-agent":
+            return _fingerprint_format_agent(work)
+        if name == "рендер":
+            return _fingerprint_render()
+        if name in ("unica", "unica plugin"):
+            return _fingerprint_unica_plugin()
+        if name == "unica bootstrap":
+            return _fingerprint_unica_bootstrap()
+        if name == "unica runtime":
+            return _fingerprint_unica_runtime()
+        if name == "unica link":
+            return _fingerprint_unica_link()
+        if name == "unica v8project":
+            return _fingerprint_v8project(work)
+        return None  # session-bound / unfingerprintable
+    except Exception:
+        return None
+
+
+def _session_bound_marker(name):
+    # Session-bound / live-state rows are never reused: they are revalidated
+    # in the current process/session.
+    return "revalidate" if (name or "").lower() in (
+        "unica session", "unica handshake", "unica warmup") else "stable"
 
 
 def _build_handoff_body(args, run_id=None):
@@ -2456,18 +2747,32 @@ def _build_handoff_body(args, run_id=None):
     host_sha = _host_fingerprint_sha256()
     deps_sha = _deps_sha256()
     build_sha = _build_sha256()
+    harness = getattr(args, "harness", None)
     checks = []
     for r in _RESULTS:
         if r["status"] in (_DEFERRED, "ИНФОРМАЦИЯ"):
             continue
         marker = _session_bound_marker(r["name"])
-        checks.append({
+        fp = None
+        if marker == "stable":
+            fp = _check_input_fingerprint(
+                {"name": r["name"], "status": r["status"],
+                 "required": bool(r["required"]),
+                 "detail": r.get("detail") or ""},
+                args.work, harness=harness)
+            if fp is None:
+                marker = "revalidate"
+        row = {
             "id": r["name"],
             "verdict": r["status"],
             "requiredness": bool(r["required"]),
-            "input_fingerprint": _checks_input_fingerprint(r, work_sha, deps_sha, host_sha, build_sha),
+            "input_fingerprint": fp or "",
             "marker": marker,
-        })
+        }
+        if marker == "stable" and (r["name"] or "").lower() == "skills":
+            row["hint"] = ("self-skill" if "tz-rezultat-hz" in (r.get("detail") or "")
+                           else "tz-1c-style")
+        checks.append(row)
     body = {
         "schema": HANDOFF_SCHEMA,
         "run_id": run_id,
@@ -2477,6 +2782,7 @@ def _build_handoff_body(args, run_id=None):
         "host_fingerprint_sha256": host_sha,
         "deps_sha256": deps_sha,
         "preflight_build_sha256": build_sha,
+        "harness": harness or "",
         "checks": checks,
     }
     session_id = os.environ.get("ZCODE_SESSION_ID")
@@ -2538,9 +2844,9 @@ def _emit_handoff(args):
 
 def _validate_handoff(run_id, work):
     """Returns (kind, payload_or_error). kind: ok | malformed | missing |
-    checksum | expired | identity | build | deps | host | work."""
+    checksum | expired | future | work | host | deps | build."""
     import datetime
-    if not run_id or not _HANDOFF_RUN_RE.match(run_id or ""):
+    if not run_id or not _HANDOFF_RUN_RE.fullmatch(run_id):
         return "malformed", "run_id не в формате 32-символьного lowercase hex"
     path = _handoff_sidecar_path(run_id)
     if not os.path.isfile(path):
@@ -2560,17 +2866,50 @@ def _validate_handoff(run_id, work):
     body_copy = {k: v for k, v in payload.items() if k != "payload_sha256"}
     if _sha256_text(_canonical_json(body_copy)) != payload.get("payload_sha256"):
         return "checksum", "payload_sha256 не совпадает (файл повреждён или изменён)"
+    # strict structure: mandatory fields + types
+    for key in ("created_at_utc", "expires_at_utc", "work_root_sha256",
+                "host_fingerprint_sha256", "deps_sha256",
+                "preflight_build_sha256"):
+        if not isinstance(payload.get(key), str) or not payload[key]:
+            return "malformed", "поле %s отсутствует или не является строкой" % key
     try:
-        expires = datetime.datetime.strptime(payload.get("expires_at_utc", "").rstrip("Z"), "%Y-%m-%dT%H:%M:%S").replace(tzinfo=datetime.timezone.utc)
-        created = datetime.datetime.strptime(payload.get("created_at_utc", "").rstrip("Z"), "%Y-%m-%dT%H:%M:%S").replace(tzinfo=datetime.timezone.utc)
+        created = datetime.datetime.strptime(
+            payload["created_at_utc"].rstrip("Z"), "%Y-%m-%dT%H:%M:%S").replace(tzinfo=datetime.timezone.utc)
+        expires = datetime.datetime.strptime(
+            payload["expires_at_utc"].rstrip("Z"), "%Y-%m-%dT%H:%M:%S").replace(tzinfo=datetime.timezone.utc)
     except Exception:
         return "malformed", "created/expires_at_utc не читаются"
+    checks = payload.get("checks")
+    if not isinstance(checks, list):
+        return "malformed", "поле checks отсутствует или не является списком"
+    ids = set()
+    for row in checks:
+        if not isinstance(row, dict):
+            return "malformed", "строка checks — не объект"
+        if not isinstance(row.get("id"), str) or not row.get("id"):
+            return "malformed", "строка checks: нет id"
+        if not isinstance(row.get("verdict"), str) or not row.get("verdict"):
+            return "malformed", "строка checks: нет verdict"
+        if not isinstance(row.get("requiredness"), bool):
+            return "malformed", "строка checks: requiredness должен быть bool"
+        if not isinstance(row.get("input_fingerprint"), str):
+            return "malformed", "строка checks: input_fingerprint должен быть строкой"
+        if row.get("marker") not in ("stable", "revalidate"):
+            return "malformed", "строка checks: неизвестный marker"
+        if row["id"] in ids:
+            return "malformed", "дубликат id строки checks: %s" % row["id"]
+        ids.add(row["id"])
+    # strict TTL / calendar
     now = datetime.datetime.now(datetime.timezone.utc)
+    if created > now + datetime.timedelta(seconds=5):
+        return "future", "created_at_utc в будущем"
+    if expires <= created:
+        return "malformed", "expires_at_utc не строго больше created_at_utc"
+    if (expires - created).total_seconds() > HANDOFF_MAX_TTL_SECONDS:
+        return "malformed", "интервал TTL превышает %d секунд" % HANDOFF_MAX_TTL_SECONDS
     if now >= expires:
         return "expired", "handoff истёк (expires_at_utc=%s)" % payload.get("expires_at_utc")
-    age_sec = (now - created).total_seconds()
-    if age_sec > HANDOFF_MAX_TTL_SECONDS + 60:
-        return "expired", "handoff старше допустимого срока (%d c)" % int(age_sec)
+    # identity gates
     if payload.get("work_root_sha256") != _work_root_sha256(work):
         return "work", "рабочая папка не совпадает с Phase A"
     if payload.get("host_fingerprint_sha256") != _host_fingerprint_sha256():
@@ -2582,31 +2921,35 @@ def _validate_handoff(run_id, work):
     return "ok", payload
 
 
-def _reuse_stable_rows(payload):
-    """Print + register reusable stable Phase A rows.
-    Returns (reused_count, session_mismatch_flag)."""
+def _reuse_stable_rows(payload, work=None, harness=None):
+    """Print + register reusable stable Phase A rows (same-run only).
+    Returns (reused_count, session_mismatch_flag, skipped_ids)."""
     reused = 0
+    skipped = []
     current_sid = os.environ.get("ZCODE_SESSION_ID")
     stored_sid_hash = payload.get("session_id_sha256")
     session_mismatch = bool(stored_sid_hash) and (not current_sid
-                                                  or _sha256_text(current_sid) != stored_sid_hash)
+                                                 or _sha256_text(current_sid) != stored_sid_hash)
+    harness = harness if harness is not None else payload.get("harness")
+    work = work if work is not None else ""
     for row in payload.get("checks", []):
+        if not isinstance(row, dict):
+            continue
         marker = row.get("marker")
         verdict = row.get("verdict")
         if marker != "stable" or verdict not in (_OK, _WARN, _NOT_APPLICABLE):
             continue
-        expected = _checks_input_fingerprint(
-            {"name": row.get("id"), "status": verdict,
-             "required": bool(row.get("requiredness"))},
-            payload.get("work_root_sha256", ""), payload.get("deps_sha256", ""),
-            payload.get("host_fingerprint_sha256", ""),
-            payload.get("preflight_build_sha256", ""))
-        if expected != row.get("input_fingerprint"):
+        synthetic = {"name": row.get("id", ""), "status": verdict,
+                     "required": bool(row.get("requiredness")),
+                     "detail": row.get("hint") or ""}
+        expected = _check_input_fingerprint(synthetic, work, harness=harness)
+        if expected is None or expected != row.get("input_fingerprint"):
+            skipped.append(row.get("id") or "?")
             continue
         print("[%s] %s: (reused from Phase A, same run)" % (verdict, row.get("id")))
         _register(verdict, row.get("id"), bool(row.get("requiredness")))
         reused += 1
-    return reused, session_mismatch
+    return reused, session_mismatch, skipped
 
 
 def _revalidate_session_bound(work):
@@ -2628,8 +2971,11 @@ def _phase_b_handoff(args):
               "агент: повторить Phase A (--phase A) и передать --run-id в Phase B; "
               "handoff невалидный — не принимай Phase A за PASS")
         return False
-    reused, session_mismatch = _reuse_stable_rows(payload_or_error)
+    reused, session_mismatch, skipped = _reuse_stable_rows(payload_or_error, args.work)
     print("Phase A results reused (same run): %d" % reused)
+    if skipped:
+        print("Phase A rows not reused (input changed or unfingerprintable): %s"
+              % ", ".join(skipped))
     if session_mismatch:
         print("Сессия изменилась с Phase A — session-bound проверки перепроверены; "
               "стабильные строки сохранены")
