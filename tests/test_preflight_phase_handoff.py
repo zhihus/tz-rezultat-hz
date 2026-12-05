@@ -10,6 +10,7 @@ fail-closed on write failure, sidecar cleanup, never-fail paths.
 import contextlib
 import io
 import json
+import shutil
 import os
 import sys
 import tempfile
@@ -323,6 +324,237 @@ _write_sidecar(valid_body)  # idempotent
 preflight._cleanup_handoff(valid_body["run_id"])
 run("cleanup-after-valid-phase-b",
     not os.path.isfile(preflight._handoff_sidecar_path(valid_body["run_id"])))
+
+
+# --- 25. real content change between fingerprint computation and reuse ---
+settings_path = os.path.join(WORK, "settings.yaml")
+original_settings = "# settings v1\nalpha: 12345678901234567890\nbeta: 01234567890123456789\n"
+with open(settings_path, "w", encoding="utf-8") as f:
+    f.write(original_settings)
+fp1 = preflight._check_input_fingerprint(
+    {"name": "settings", "status": preflight._OK, "required": False}, WORK)
+changed_same_size = original_settings.replace("alpha", "omega", 1)
+with open(settings_path, "w", encoding="utf-8") as f:
+    f.write(changed_same_size)
+run("settings-same-size-content-change", len(changed_same_size) == len(original_settings))
+fp2 = preflight._check_input_fingerprint(
+    {"name": "settings", "status": preflight._OK, "required": False}, WORK)
+run("settings-same-size-fingerprint-changes", fp1 != fp2)
+longer = original_settings + "gamma: extra-row-200000\n"
+with open(settings_path, "w", encoding="utf-8") as f:
+    f.write(longer)
+fp3 = preflight._check_input_fingerprint(
+    {"name": "settings", "status": preflight._OK, "required": False}, WORK)
+run("settings-longer-content-changes-fingerprint", fp3 != fp2)
+with open(settings_path, "w", encoding="utf-8") as f:
+    f.write(original_settings)
+fp0 = preflight._check_input_fingerprint(
+    {"name": "settings", "status": preflight._OK, "required": False}, WORK)
+run("settings-restore-identical-fingerprint", fp0 == fp1)
+# reuse path: changed real content -> no reuse; unchanged -> reuse
+chg5 = json.loads(json.dumps(loaded))
+chg5["checks"] = [{"id": "settings", "verdict": preflight._OK,
+                   "requiredness": False, "marker": "stable",
+                   "input_fingerprint": fp1}]
+with open(settings_path, "w", encoding="utf-8") as f:
+    f.write(longer)
+_write_sidecar(_recompute_checksum(chg5))
+preflight._reset_results()
+with contextlib.redirect_stdout(io.StringIO()):
+    rr, ss, sk5 = preflight._reuse_stable_rows(chg5, WORK)
+run("settings-content-change-no-reuse", rr == 0 and sk5 == ["settings"])
+with open(settings_path, "w", encoding="utf-8") as f:
+    f.write(original_settings)
+_write_sidecar(_recompute_checksum(chg5))
+preflight._reset_results()
+with contextlib.redirect_stdout(io.StringIO()):
+    rr, ss, sk5b = preflight._reuse_stable_rows(chg5, WORK)
+run("settings-restore-reuses", rr == 1 and not sk5b)
+
+# --- 26. format-agent: real tree composition change (rename, add, same-size edit) ---
+fa_dir = os.path.join(WORK, "format-agent-skill")
+os.makedirs(fa_dir, exist_ok=True)
+with open(os.path.join(fa_dir, "a.md"), "w", encoding="utf-8") as f:
+    f.write("aaa")
+with open(os.path.join(fa_dir, "b.md"), "w", encoding="utf-8") as f:
+    f.write("bbb")
+fa_row = {"name": "format-agent", "status": preflight._OK, "required": False}
+fa_fp1 = preflight._fingerprint_format_agent(WORK)
+with open(os.path.join(fa_dir, "a.md"), "w", encoding="utf-8") as f:
+    f.write("zzz")  # same size
+fa_fp2 = preflight._fingerprint_format_agent(WORK)
+run("fa-same-size-content-change-changes-fingerprint", fa_fp1 != fa_fp2)
+with open(os.path.join(fa_dir, "c.md"), "w", encoding="utf-8") as f:
+    f.write("ccc")
+fa_fp3 = preflight._fingerprint_format_agent(WORK)
+run("fa-file-added-changes-fingerprint", fa_fp3 != fa_fp2)
+os.rename(os.path.join(fa_dir, "a.md"), os.path.join(fa_dir, "renamed.md"))
+fa_fp4 = preflight._fingerprint_format_agent(WORK)
+run("fa-file-renamed-changes-fingerprint", fa_fp4 != fa_fp3)
+# restore consistent state
+os.rename(os.path.join(fa_dir, "renamed.md"), os.path.join(fa_dir, "a.md"))
+os.remove(os.path.join(fa_dir, "c.md"))
+with open(os.path.join(fa_dir, "a.md"), "w", encoding="utf-8") as f:
+    f.write("aaa")
+run("fa-restore-identical-fingerprint", preflight._fingerprint_format_agent(WORK) == fa_fp1)
+
+# --- 27. no false reuse when Python/package input is swapped ---
+# `_active_python_path()` зависит от bootstrap-манифеста: в изолированном
+# тестовом окружении манифест может быть недоступен и fp корректно вернёт
+# None. Сами механизмы проверяем на РЕАЛЬНОМ интерпретаторе репозитория.
+_PORTABLE_PY = os.path.join(ROOT, "portable", "python", "python.exe")
+_have_portable = os.path.isfile(_PORTABLE_PY)
+if _have_portable:
+    with mock.patch.object(preflight, "_active_python_path", return_value=_PORTABLE_PY):
+        real_runtime_fp = preflight._fingerprint_runtime_row()
+        run("runtime-fingerprint-shape", isinstance(real_runtime_fp, str) and real_runtime_fp.startswith("runtime:"))
+        fake_r = SimpleNamespace(stdout='{"v":"3.12.0","i":"CPython","s":"Linux","m":"x64","vi":[3,12,0],"ver":"3.12.0"}\n', stderr="")
+        with mock.patch.object(preflight.subprocess, "run", return_value=fake_r):
+            swapped_fp = preflight._fingerprint_runtime_row()
+        run("runtime-input-swap-changes-fingerprint", swapped_fp != real_runtime_fp)
+        pinned_fp1 = preflight._fingerprint_pinned_row()
+        run("pinned-fingerprint-shape", isinstance(pinned_fp1, str) and pinned_fp1.startswith("pinned:"))
+        fake_pkg = SimpleNamespace(stdout='{"python-docx":"9.9.9"}\n', stderr="")
+        with mock.patch.object(preflight.subprocess, "run", return_value=fake_pkg):
+            swapped_pinned_fp = preflight._fingerprint_pinned_row()
+        run("pinned-version-swap-changes-fingerprint", swapped_pinned_fp != pinned_fp1)
+else:
+    run("runtime-fingerprint-shape", False)
+    run("runtime-input-swap-changes-fingerprint", False)
+    run("pinned-fingerprint-shape", False)
+    run("pinned-version-swap-changes-fingerprint", False)
+with mock.patch.object(preflight, "_active_python_path", return_value="no/such/interpreter"):
+    run("runtime-missing-interpreter-no-fingerprint", preflight._fingerprint_runtime_row() is None)
+    run("pinned-missing-interpreter-no-fingerprint", preflight._fingerprint_pinned_row() is None)
+
+# --- 28. revalidation for each marker=revalidate row (real mechanisms, checkers mocked) ---
+with mock.patch.object(preflight, "_check_unica_session",
+                       return_value=["[OK] Unica session"]) as mock_sess:
+    run("revalidate-unica-session",
+        preflight._revalidate_row({"id": "Unica session"}, WORK) is True
+        and mock_sess.called)
+with mock.patch.object(preflight, "_unica_plugin_root",
+                       return_value=("fake-root", {"active": {}})), \
+     mock.patch.object(preflight, "_unica_target", return_value="fake-target"), \
+     mock.patch.object(preflight, "_check_unica_handshake",
+                       return_value=["[OK] Unica handshake"]) as mock_hs:
+    run("revalidate-unica-handshake",
+        preflight._revalidate_row({"id": "Unica handshake"}, WORK) is True
+        and mock_hs.called)
+with mock.patch.object(preflight, "check_settings", return_value=[]) as mock_st:
+    run("revalidate-settings",
+        preflight._revalidate_row({"id": "settings"}, WORK) is True
+        and mock_st.called)
+with mock.patch.object(preflight, "_check_unica_v8project", return_value=[]) as mock_v8:
+    run("revalidate-unica-v8project",
+        preflight._revalidate_row({"id": "Unica v8project"}, WORK) is True
+        and mock_v8.called)
+with mock.patch.object(preflight, "_grilling_runtime_check", return_value=[]) as mock_gr:
+    run("revalidate-grilling",
+        preflight._revalidate_row({"id": "grilling"}, WORK) is True
+        and mock_gr.called)
+with mock.patch.object(preflight, "check_word_com", return_value=[]) as mock_wc:
+    run("revalidate-word-com",
+        preflight._revalidate_row({"id": "word com"}, WORK) is True
+        and mock_wc.called)
+with mock.patch.object(preflight, "check_libreoffice", return_value=[]) as mock_lo:
+    run("revalidate-libreoffice",
+        preflight._revalidate_row({"id": "libreoffice"}, WORK) is True
+        and mock_lo.called)
+with mock.patch.object(preflight, "check_powershell", return_value=[]) as mock_ps:
+    run("revalidate-powershell",
+        preflight._revalidate_row({"id": "powershell"}, WORK) is True
+        and mock_ps.called)
+with mock.patch.object(preflight, "check_wscript", return_value=[]) as mock_ws:
+    run("revalidate-wscript",
+        preflight._revalidate_row({"id": "wscript"}, WORK) is True
+        and mock_ws.called)
+run("revalidate-unknown-returns-false",
+    preflight._revalidate_row({"id": "runtime"}, WORK) is False)
+
+# --- 29. changed required fingerprint blocks Phase B when re-check is impossible ---
+fail_body = json.loads(json.dumps(loaded))
+fail_body["checks"] = [
+    {"id": "runtime", "verdict": preflight._OK, "requiredness": True,
+     "marker": "stable", "input_fingerprint": "garbage-fingerprint"},
+]
+_write_sidecar(_recompute_checksum(fail_body))
+preflight._reset_results()
+run_args_fail = SimpleNamespace(work=WORK, run_id=fail_body["run_id"], phase="B")
+buf = io.StringIO()
+with contextlib.redirect_stdout(buf):
+    ok_fail = preflight._phase_b_handoff(run_args_fail)
+run("phase-b-changed-required-fingerprint-blocks", ok_fail is False)
+run("phase-b-changed-required-fingerprint-incomplete",
+    any(r["name"] == "runtime" and r["status"] == preflight._INCOMPLETE
+        for r in preflight._RESULTS))
+
+# --- 30. successful revalidation registers actual result (settings) ---
+reval_body = json.loads(json.dumps(loaded))
+reval_body["checks"] = [
+    {"id": "settings", "verdict": preflight._OK, "requiredness": False,
+     "marker": "revalidate", "input_fingerprint": "garbage"},
+]
+_write_sidecar(_recompute_checksum(reval_body))
+preflight._reset_results()
+def _fake_settings(work):
+    return preflight._line(preflight._OK, "settings", "перепроверено (фейк)")
+with mock.patch.object(preflight, "check_settings", side_effect=_fake_settings):
+    run_args_ok = SimpleNamespace(work=WORK, run_id=reval_body["run_id"], phase="B")
+    buf = io.StringIO()
+    with contextlib.redirect_stdout(buf):
+        ok_reval = preflight._phase_b_handoff(run_args_ok)
+run("phase-b-successful-revalidation-returns-true", ok_reval is True)
+run("phase-b-successful-revalidation-registers-actual",
+    any(r["name"] == "settings" and r["status"] == preflight._OK
+        for r in preflight._RESULTS))
+
+# --- 31. symlink between run dirs: cleanup first, second untouched ---
+base_dir = os.path.join(tempfile.gettempdir(), "tz-rezultat-hz", "preflight")
+os.makedirs(base_dir, exist_ok=True)
+A = "a" * 32
+B = "b" * 32
+dirA = os.path.join(base_dir, A)
+dirB = os.path.join(base_dir, B)
+if os.path.lexists(dirA):
+    try:
+        if os.path.islink(dirA):
+            os.unlink(dirA)
+        elif os.path.isdir(dirA):
+            shutil.rmtree(dirA)
+    except Exception:
+        pass
+os.makedirs(dirB, exist_ok=True)
+sidecar_b = os.path.join(dirB, "phase-a.json")
+with open(sidecar_b, "w", encoding="utf-8") as f:
+    f.write("keep-me")
+with contextlib.suppress(OSError):
+    if os.path.lexists(dirA):
+        os.unlink(dirA)
+os.symlink(dirB, dirA, target_is_directory=True)
+preflight._cleanup_handoff(A)
+try:
+    _sb_content = open(sidecar_b, encoding="utf-8").read()
+except Exception:
+    _sb_content = None
+run("cleanup-symlinked-run-dir-spares-target",
+    os.path.isfile(sidecar_b)
+    and os.path.isdir(dirB)
+    and _sb_content == "keep-me")
+try:
+    os.unlink(dirA)
+except OSError:
+    pass
+
+# --- 32. warmup row is informational: excluded from payload even when registered ---
+preflight._reset_results()
+preflight._register(preflight._OK, "Unica warmup", required=False)
+preflight._register(preflight._OK, "settings", required=False)
+body_w, _c, _e = preflight._build_handoff_body(SimpleNamespace(work=WORK))
+ids_w = [c.get("id") for c in body_w["checks"]]
+run("warmup-excluded-from-payload", "Unica warmup" not in ids_w and "settings" in ids_w)
+marker_settings = next((c.get("marker") for c in body_w["checks"] if c.get("id") == "settings"), None)
+run("settings-marker-stable", marker_settings == "stable")
 
 fails = [n for n, ok in results if not ok]
 print(f"ИТОГ: {'PASS' if not fails else 'FAIL'} ({len(results) - len(fails)}/{len(results)})")
