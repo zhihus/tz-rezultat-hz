@@ -105,7 +105,7 @@ W00 — исходное состояние и базовые проверки
 **Основной файл:** scripts/preflight.py.  
 **Тесты:** test_check_write.py, test_preflight_main.py, test_preflight_order.py, test_preflight_restart.py, test_preflight_deps.py, test_deps_walk.py.
 
-**Согласованное расширение W02:** дополнительно исправить только прямые противоречия нового Preflight exit-контракта в canonical `SKILL.md`, `references/step-protocol.ru.md` и `references/unica-setup.ru.md`. Их точные generated mirrors `конвейер/SKILL.md` и `конвейер/unica-setup.ru.md`, а также обязательное зеркало `конвейер/preflight.py` включаются в тот же commit. Исторические архивные OpenSpec snapshots и исторические code-review artifacts остаются RETAIN.
+**Согласованное расширение W02:** дополнительно исправить прямые противоречия нового Preflight exit-контракта в canonical `SKILL.md`, `references/step-protocol.ru.md` и `references/unica-setup.ru.md`; точные generated mirrors `конвейер/SKILL.md` и `конвейер/unica-setup.ru.md`, а также обязательное зеркало `конвейер/preflight.py` входят в тот же commit. Уточнить B1 в `phase-registry-mapping.md`: legacy find_config exit 42 переводится в Preflight [FAIL]/exit 1 до W07, который удаляет legacy exit 42. Исторические архивные OpenSpec snapshots и исторические code-review artifacts остаются RETAIN.
 
 **Действия и критерии:**
 - закрепить единый формат результатов, агрегированный verdict и phase-aware entry points;
