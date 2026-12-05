@@ -53,6 +53,18 @@ class TestOrder(unittest.TestCase):
                          "find_config restart message must not trigger a duplicate generic message")
         self.assertNotIn("Unica", out, "preflight тронул Unica до find_config")
 
+    def test_phase_b_requires_same_run_handoff(self):
+        work = _mkwork()
+        r = subprocess.run([PY, "-I", PF, "--work", work, "--harness", "zcode",
+                            "--phase", "B"],
+                           capture_output=True, text=True, encoding="utf-8",
+                           errors="replace")
+        out = (r.stdout or "") + (r.stderr or "")
+        self.assertEqual(r.returncode, 1, out[-500:])
+        self.assertIn("--run-id", out)
+        self.assertFalse(os.path.exists(os.path.join(work, "references", "tech")))
+        self.assertFalse(os.path.exists(os.path.join(work, "references", "business")))
+
     def test_v1_warmup_not_called_with_v8project(self):
         """unica-live-session-warmup §3: preflight НЕ прогревает индекс
         отдельным процессом даже при живом v8project.yaml; прогрев — первым
