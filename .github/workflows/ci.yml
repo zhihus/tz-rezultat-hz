@@ -40,6 +40,9 @@ jobs:
       - name: Run public bootstrap tests
         shell: bash
         run: python tests/test_bootstrap.py
+      - name: Install test dependencies
+        shell: bash
+        run: python -m pip install -r .zcode/skills/tz-rezultat-hz/scripts/requirements.txt
       - name: Run non-local-Unica regression suite
         shell: bash
         run: python tests/run_all.py --mode regression --exclude-local-unica
