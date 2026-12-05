@@ -879,7 +879,7 @@ _READY_KEYS = {"name", "enabled", "required", "platforms", "id", "phase"}
 
 
 def _load_ready_file(path):
-    """Читает готовый файл — список (секция, имя, enabled, required, platforms)."""
+    """Читает готовый файл — список (секция, имя, enabled, required, platforms, phase)."""
     try:
         from yaml import safe_load
         with open(path, encoding="utf-8") as f:
@@ -934,6 +934,10 @@ def _load_ready_file(path):
                         return None, ("секция %r, запись %r: platforms должен быть "
                                       "непустым списком строк" % (section, name))
                     plat = [x.strip() for x in plat]
+                phase = it.get("phase", "A")
+                if phase not in ("A", "B"):
+                    return None, ("некорректная фаза в секции %r, записи %r: %r "
+                                  "(допустимы A/B)" % (section, name, phase))
             else:
                 name = _norm_dep_item(it)
                 if not name:
@@ -941,10 +945,11 @@ def _load_ready_file(path):
                 enabled = True
                 required = True
                 plat = None
+                phase = "A"
             if name in seen:
                 return None, "дублирующаяся запись: %r" % name
             seen.add(name)
-            rows.append((section, name, enabled, required, plat))
+            rows.append((section, name, enabled, required, plat, phase))
     return rows, None
 
 
@@ -960,7 +965,7 @@ def check_deps(work, ready_path=None, template_path=None, dispatch=None,
     phase ("A" | "B" | "all"): строка чужой фазы не диспетчеруется. В фазе A
     будущие (B) строки → [DEFERRED] (не SKIP/PASS, не блокер); в фазе B
     прошлые (A) строки пропускаются без зарегистрированного результата
-    (standalone-режим, handoff — W05)."""
+    (standalone-режим; same-run handoff — W06)."""
     if hasattr(sys.stdout, "reconfigure"):
         sys.stdout.reconfigure(encoding="utf-8", errors="replace")
     ready = ready_path or _DEFAULT_READY
@@ -981,7 +986,7 @@ def check_deps(work, ready_path=None, template_path=None, dispatch=None,
     seen_names = set()
     deferred_rows = 0
     past_rows = 0
-    for section, name, enabled, required, plat in rows:
+    for section, name, enabled, required, plat, phase in rows:
         where = "[%s] %s" % (section, name)
         seen_names.add(name)
         tmpl = template_meta.get(name)
@@ -992,10 +997,13 @@ def check_deps(work, ready_path=None, template_path=None, dispatch=None,
             continue
         tmpl_required = tmpl["required"]
         tmpl_platforms = tmpl["platforms"]
-        # required/platforms готового файла против шаблона — дрейф → FAIL
-        if tmpl_required != required or (tmpl_platforms or None) != (plat or None):
+        tmpl_phase = tmpl.get("phase", "A")
+        # required/platforms/phase ready-файла против шаблона — drift → FAIL.
+        if (tmpl_required != required
+                or (tmpl_platforms or None) != (plat or None)
+                or tmpl_phase != phase):
             out.append(_line(_FAIL, "deps",
-                             "%s: required/platforms рассинхронились с шаблоном "
+                             "%s: required/platforms или phase рассинхронились с шаблоном "
                              "(шаблон: required=%s, platforms=%s; файл: required=%s, "
                              "platforms=%s)"
                              % (where, tmpl_required, tmpl_platforms,
@@ -1009,16 +1017,6 @@ def check_deps(work, ready_path=None, template_path=None, dispatch=None,
                              "запрещено" % where))
             out.append(_line("ДЕЙСТВИЕ", "", "агент: включить обязательную запись"))
             continue
-        # платформа не подходит → NOT_APPLICABLE (не SKIP, не FAIL)
-        if tmpl_platforms and target not in tmpl_platforms:
-            out.append(_line(_NOT_APPLICABLE, "deps",
-                             "%s: не применимо на %s (platforms=%s)"
-                             % (where, target or "неизвестной платформе",
-                                ",".join(tmpl_platforms)), required=False))
-            continue
-        if not enabled:
-            out.append(_line(_SKIP, "deps", "%s: отключена" % where, required=False))
-            continue
         row_phase = tmpl.get("phase", "A")
         if phase != "all" and row_phase != phase:
             if phase == "A" and row_phase == "B":
@@ -1027,9 +1025,19 @@ def check_deps(work, ready_path=None, template_path=None, dispatch=None,
                                  "%s: Phase B отложена (предстоит --phase B)" % where,
                                  required=False))
             else:
-                # прошлая фаза в standalone --phase B: не диспетчеруем,
-                # не регистрируем результат (handoff — W05)
+                # Прошлая Phase A в standalone --phase B: не диспетчеруем
+                # и не регистрируем результат; same-run handoff — W06.
                 past_rows += 1
+            continue
+        # Фазовый фильтр предшествует optional SKIP и platform N/A.
+        if tmpl_platforms and target not in tmpl_platforms:
+            out.append(_line(_NOT_APPLICABLE, "deps",
+                             "%s: не применимо на %s (platforms=%s)"
+                             % (where, target or "неизвестной платформе",
+                                ",".join(tmpl_platforms)), required=False))
+            continue
+        if not enabled:
+            out.append(_line(_SKIP, "deps", "%s: отключена" % where, required=False))
             continue
         try:
             lines = dispatch(name, work, ctx)
@@ -1041,7 +1049,7 @@ def check_deps(work, ready_path=None, template_path=None, dispatch=None,
     if phase == "B" and past_rows:
         out.append(_line("ИНФОРМАЦИЯ", "deps",
                          "Phase A не выполняется в standalone --phase B "
-                         "(handoff — W05): пропущено проверок: %d" % past_rows))
+                         "(same-run handoff — W06): пропущено проверок: %d" % past_rows))
     # дрейф состава: обязательные записи шаблона ТЕКУЩЕЙ фазы, отсутствующие
     # в файле (Phase B строки в standalone --phase A не обязательны для
     # удовлетворения — они DEFERRED; Phase A строки в standalone --phase B
@@ -2265,7 +2273,7 @@ def main():
     finally:
         _print_final_report(args.phase)
     exit_code = _final_exit_code(args.phase)
-    if (exit_code != 0 and not has_emitted_blocking_user_message()
+    if (exit_code == 1 and not has_emitted_blocking_user_message()
             and not _CHILD_BLOCKING_MESSAGE_FORWARDED):
         emit_user_message("preflight_unexpected")
     sys.exit(exit_code)
@@ -2289,10 +2297,13 @@ def _print_final_report(phase="all"):
         print("Phase A завершена; проект ещё не готов (Phase B не выполнялась)")
     else:
         print("блокеров нет — запрошенный объём завершён; WARN — допустимы, см. отчёт")
+    if phase == "B":
+        print("Примечание: standalone --phase B — промежуточная проверка, а не подтверждение полной готовности Unica. "
+              "Same-run handoff появится в W06, финальный read-only Phase B — в W08.")
 
 
 def _main_body(args):
-    check_harness(args.harness)
+    global _CHILD_BLOCKING_MESSAGE_FORWARDED
     # R1/W02: check_write ДО любых внешних/процессовых зависимостей —
     # find_config, deps-dispatch (Unica/рендер/COM), дорогие проверки не
     # стартуют, пока рабочая папка недоступна для записи.
@@ -2300,6 +2311,8 @@ def _main_body(args):
     if not ok:
         return
     phase = getattr(args, "phase", "all")
+    if phase in ("all", "A"):
+        check_harness(args.harness)
     # В2/W02: find_config — child-process, зависим от рабочей папки, идёт
     # после check_write; в фазе A не запускаем (preparation action Phase B —
     # W07). Код 42 (v8project создан/обновлён → перезапуск) больше не
@@ -2319,6 +2332,8 @@ def _main_body(args):
                 print(r.stderr.strip(), file=sys.stderr)
             if r.returncode == 42:
                 # v8project.yaml создан/обновлён → перезапуск: блокер, код 1
+                if "[USER_MESSAGE]" in (r.stdout or ""):
+                    _CHILD_BLOCKING_MESSAGE_FORWARDED = True
                 _line(_FAIL, "find_config",
                       "v8project.yaml создан/обновлён — перезапуск сессии",
                       user_message=False)
@@ -2330,7 +2345,6 @@ def _main_body(args):
                 # Если дочерний процесс не смог этого сделать, родитель выдаст fallback.
                 child_has_message = "[USER_MESSAGE]" in (r.stdout or "")
                 if child_has_message:
-                    global _CHILD_BLOCKING_MESSAGE_FORWARDED
                     _CHILD_BLOCKING_MESSAGE_FORWARDED = True
                 _line(_FAIL, "find_config",
                       "не удался (код %d) — критическая ошибка поиска связки" % r.returncode,

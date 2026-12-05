@@ -334,7 +334,7 @@ Proposal/design/tasks перечисленных соседних changes про
 | tests/test_preflight_extras.py | VERIFY | Optional/OS checks remain correctly classified. |
 | tests/test_preflight_gen_py.py | VERIFY | Word COM gen_py cache repair (NOT dependency-registry generation); без W01-изменений. Owner: —. Статус: PASS (6/6). |
 | tests/test_gen_deps.py | ADD (W01) | Generator/registry: determinism, unique ids, exact phases A|B, order, required-missing rejection, id/name string-type rejection, drift/parity generated↔template, invalid generated file. Owner: W01. Статус: PASS (29/29). |
-| tests/test_deps_walk.py | VERIFY (W01) | Существующий name-based dispatch: declaration order, disabled → SKIP without dispatch. Phase A/B invocation — W02. Owner изменения: —; W01 только проверяет сохранение контракта. Статус: PASS (3/3). |
+| tests/test_deps_walk.py | VERIFY (W01) + UPDATE (W02) | W01 verifies name-based dispatch/order; W02 adds Phase A/B dispatch isolation and phase-specific status behavior. | W01 VERIFY: PASS (3/3); W02: focused phase dispatch tests. Owner of W02 changes: W02. |
 
 | tests/test_preflight_format_agent.py | VERIFY | format-agent integrity remains Phase A. |
 | tests/test_preflight_grilling.py | VERIFY | grilling remains Phase A with requiredness preserved. |

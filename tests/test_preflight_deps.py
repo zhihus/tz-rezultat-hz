@@ -54,6 +54,9 @@ def mk_ready(root, rows):
                 entry["required"] = False
             if meta.get("platforms"):
                 entry["platforms"] = list(meta["platforms"])
+            entry["phase"] = meta.get("phase", "A")
+        else:
+            entry["phase"] = "A"
         data.setdefault(section, []).append(entry)
     with open(p, "w", encoding="utf-8") as f:
         f.write(safe_dump(data, allow_unicode=True, sort_keys=False, width=120))
@@ -185,6 +188,43 @@ out = " ".join(preflight.check_deps(TMP, ready_path=ready, template_path=TEMPLAT
 run("phase-b-dispatches-current-row", "v8project.yaml (work folder)" in spy_phase["names"])
 run("phase-b-does-not-dispatch-past-row", "unica MCP plugin" not in spy_phase["names"])
 run("phase-b-does-not-defer-past-row", "DEFERRED" not in out)
+
+# --- W02: future/past optional rows respect phase before SKIP; phase drift fails.
+phase_tpl = os.path.join(TMP, "phase-template.yaml")
+phase_ready = os.path.join(TMP, "phase-ready.yaml")
+phase_template_data = {
+    "phase_a": [{"id": "optional.a", "name": "optional-a", "phase": "A", "required": False}],
+    "phase_b": [{"id": "optional.b", "name": "optional-b", "phase": "B", "required": False}],
+}
+phase_ready_data = {
+    "phase_a": [{"id": "optional.a", "name": "optional-a", "phase": "A", "required": False, "enabled": False}],
+    "phase_b": [{"id": "optional.b", "name": "optional-b", "phase": "B", "required": False, "enabled": False}],
+}
+for path, data in ((phase_tpl, phase_template_data), (phase_ready, phase_ready_data)):
+    with open(path, "w", encoding="utf-8") as f:
+        f.write(safe_dump(data, allow_unicode=True, sort_keys=False))
+out_a = " ".join(preflight.check_deps(TMP, ready_path=phase_ready, template_path=phase_tpl,
+                                     dispatch=fake_dispatch, phase="A"))
+run("future-disabled-row-is-deferred",
+    "[DEFERRED]" in out_a and "optional-b" in out_a
+    and "[SKIP] deps: [phase_b] optional-b" not in out_a)
+out_b = " ".join(preflight.check_deps(TMP, ready_path=phase_ready, template_path=phase_tpl,
+                                     dispatch=fake_dispatch, phase="B"))
+run("past-disabled-row-is-not-skipped",
+    "[SKIP] deps: [phase_a] optional-a" not in out_b and "[DEFERRED]" not in out_b)
+run("current-disabled-row-remains-skipped",
+    "[SKIP] deps: [phase_b] optional-b" in out_b)
+phase_drift_data = {
+    "phase_a": [{"id": "optional.a", "name": "optional-a", "phase": "B", "required": False, "enabled": True}],
+    "phase_b": [{"id": "optional.b", "name": "optional-b", "phase": "B", "required": False, "enabled": True}],
+}
+phase_drift = os.path.join(TMP, "phase-drift.yaml")
+with open(phase_drift, "w", encoding="utf-8") as f:
+    f.write(safe_dump(phase_drift_data, allow_unicode=True, sort_keys=False))
+out_drift = " ".join(preflight.check_deps(TMP, ready_path=phase_drift, template_path=phase_tpl,
+                                         dispatch=fake_dispatch, phase="all"))
+run("ready-template-phase-drift-fails",
+    "[FAIL]" in out_drift and "required/platforms или phase" in out_drift)
 
 fails = [n for n, ok in results if not ok]
 print(f"ИТОГ: {'PASS' if not fails else 'FAIL'} ({len(results) - len(fails)}/{len(results)})")

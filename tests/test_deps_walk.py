@@ -32,18 +32,18 @@ TEMPLATE = os.path.join(SKILL, "references", "deps.template.ru.yaml")
 # соответствие записей шаблону (required/platforms из deps.template.ru.yaml):
 # тестовый файл считается валидным только при совпадении с шаблоном (PF-02)
 ROW_META = {
-    "unica MCP plugin": (True, ["win-x64", "linux-x64", "darwin-arm64"]),
-    "unica runtime (unica.exe)": (True, ["win-x64", "linux-x64", "darwin-arm64"]),
-    "v8project.yaml (work folder)": (True, ["win-x64", "linux-x64", "darwin-arm64"]),
-    "grilling": (True, None),
-    "tz-1c-style": (True, None),
-    "tz-rezultat-hz": (True, None),
-    "tz-rezultat-hz bootstrap (python runtime)": (True, None),
-    "pinned packages: python-docx, PyYAML, PyMuPDF, lxml, pywin32": (True, None),
-    "word COM": (False, ["win-x64"]),
-    "libreoffice": (False, None),
-    "powershell": (False, ["win-x64"]),
-    "wscript": (False, ["win-x64"]),
+    "unica MCP plugin": (True, ["win-x64", "linux-x64", "darwin-arm64"], "A"),
+    "unica runtime (unica.exe)": (True, ["win-x64", "linux-x64", "darwin-arm64"], "A"),
+    "v8project.yaml (work folder)": (True, ["win-x64", "linux-x64", "darwin-arm64"], "B"),
+    "grilling": (True, None, "A"),
+    "tz-1c-style": (True, None, "A"),
+    "tz-rezultat-hz": (True, None, "A"),
+    "tz-rezultat-hz bootstrap (python runtime)": (True, None, "A"),
+    "pinned packages: python-docx, PyYAML, PyMuPDF, lxml, pywin32": (True, None, "A"),
+    "word COM": (False, ["win-x64"], "A"),
+    "libreoffice": (False, None, "A"),
+    "powershell": (False, ["win-x64"], "A"),
+    "wscript": (False, ["win-x64"], "A"),
 }
 
 
@@ -51,8 +51,8 @@ def mk_ready(rows, name="deps.yaml"):
     p = os.path.join(TMP, name)
     data = {}
     for section, rname, enabled in rows:
-        required, platforms = ROW_META[rname]
-        entry = {"name": rname, "enabled": enabled}
+        required, platforms, phase = ROW_META[rname]
+        entry = {"name": rname, "enabled": enabled, "phase": phase}
         if not required:
             entry["required"] = False
         if platforms:

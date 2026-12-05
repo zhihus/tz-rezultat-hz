@@ -49,6 +49,8 @@ class TestOrder(unittest.TestCase):
         self.assertEqual(r.returncode, 1, out[-500:])
         self.assertNotEqual(r.returncode, 42, "preflight протащил код 42")
         self.assertIn("перезапус", out.lower())
+        self.assertEqual(out.count("[USER_MESSAGE]"), 1,
+                         "find_config restart message must not trigger a duplicate generic message")
         self.assertNotIn("Unica", out, "preflight тронул Unica до find_config")
 
     def test_v1_warmup_not_called_with_v8project(self):

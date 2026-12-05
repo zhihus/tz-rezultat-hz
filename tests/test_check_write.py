@@ -53,6 +53,7 @@ run("main-early-exit-report", "КОНЕЦ ОТЧЁТА" in out and "Unica" not i
 # W02: check_write предшествует внешним/процессам — find_config не должен
 # запускаться до guardia записи (ранний выход при недоступной папке)
 run("main-early-exit-no-findconfig", "find_config" not in out)
+run("main-early-exit-no-harness-check", "[WARN] харнесс" not in out)
 
 fails = [n for n, ok in results if not ok]
 print(f"ИТОГ: {'PASS' if not fails else 'FAIL'} ({len(results) - len(fails)}/{len(results)})")

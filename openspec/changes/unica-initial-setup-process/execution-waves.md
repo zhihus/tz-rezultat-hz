@@ -81,7 +81,7 @@ W00 — исходное состояние и базовые проверки
 
 **Тесты:**
 - test_gen_deps.py (W01, NEW) — генератор и реестр: детерминированность, уникальность id, фазы A|B, порядок, схема (required обязательна; id/name строковые; phase точный A|B без нормализации), drift/parity generated↔template, отсутствие потери записей. Статус: PASS (29/29). Owner: W01.
-- test_deps_walk.py (W01, verify) — dispatch по именам записей: порядок, SKIP disabled, no-skip-line. Статус: PASS (3/3). Owner: W01 (name-based dispatch сохранён; Phase A/B invocation — W02).
+- test_deps_walk.py — W01 VERIFY (name-based dispatch/order) + W02 UPDATE (Phase A/B dispatch isolation). В W01: PASS (3/3); W02 owner изменений фазового контракта.
 - test_preflight_gen_py.py (VERIFY, НЕ W01) — Word COM gen_py cache repair; не тестирует генератор. Статус: PASS (6/6). Owner: — (без W01-правок).
 - test_preflight_deps.py — W01: VERIFY существующего compat load_template (17/17 PASS); W02: UPDATE тестового контракта для phase mapping. Owner изменения: W02.
 - test_runtime_dependencies.py (VERIFY, без изменений) — pinned import probes; независимая приёмка W01: PASS (28/28, portable Python, commit `a585060`); ранее записанные 3 FAIL не воспроизведены. Причина расхождения не установлена; повторить проверку в целевой среде в W04. Owner: W04.
@@ -103,14 +103,16 @@ W00 — исходное состояние и базовые проверки
 
 **Зависит от:** W01.  
 **Основной файл:** scripts/preflight.py.  
-**Тесты:** test_check_write.py, test_preflight_main.py, test_preflight_order.py, test_preflight_restart.py.
+**Тесты:** test_check_write.py, test_preflight_main.py, test_preflight_order.py, test_preflight_restart.py, test_preflight_deps.py, test_deps_walk.py.
+
+**Согласованное расширение W02:** дополнительно исправить только прямые противоречия нового Preflight exit-контракта в canonical `SKILL.md`, `references/step-protocol.ru.md` и `references/unica-setup.ru.md`. Их точные generated mirrors `конвейер/SKILL.md` и `конвейер/unica-setup.ru.md`, а также обязательное зеркало `конвейер/preflight.py` включаются в тот же commit. Исторические архивные OpenSpec snapshots и исторические code-review artifacts остаются RETAIN.
 
 **Действия и критерии:**
 - закрепить единый формат результатов, агрегированный verdict и phase-aware entry points;
 - сохранить различие PASS, FAIL, SKIP, NOT_APPLICABLE, DEFERRED и INCOMPLETE;
 - сохранить exit contract Preflight: 0 — успешный запрошенный объём; 1 — failure; 2 — Phase A прошла, но Phase B отложена/не выполнена;
 - check_write должен предшествовать внешним, дорогим и изменяющим состояние проверкам;
-- Phase A/B invocation не должна сама по себе объявлять полную готовность Unica.
+- Phase A/B invocation не должна сама по себе объявлять полную готовность Unica; standalone --phase B до W06/W08 — промежуточная проверка, не readiness verdict.
 
 **Граница:** пока не реализовывать полный набор Phase A/B checks и Unica indexing.
 

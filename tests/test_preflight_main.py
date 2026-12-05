@@ -10,6 +10,9 @@ import os
 import subprocess
 import sys
 import tempfile
+import io
+from contextlib import redirect_stdout
+from unittest import mock
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
@@ -102,6 +105,33 @@ run("phase-b-no-findconfig", "[FAIL] find_config" not in out4
     and "перезапустить сессию" not in out4)
 run("phase-b-reports-not-deferred", "[DEFERRED]" not in out4
     and "Phase B отложена" not in out4)
+run("phase-b-skips-phase-a-harness", "[WARN] харнесс" not in out4)
+run("phase-b-does-not-claim-unica-ready",
+    "не подтверждение полной готовности Unica" in out4)
+
+saved_argv = sys.argv[:]
+phase_main_output = io.StringIO()
+phase_main_exit = None
+
+def _stub_phase_a(_args):
+    preflight._register(preflight._OK, "phase-a-ok", required=False)
+    preflight._register(preflight._DEFERRED, "phase-b-deferred", required=False)
+
+try:
+    sys.argv = [PF, "--work", work2, "--phase", "A"]
+    with mock.patch.object(preflight, "_main_body", side_effect=_stub_phase_a):
+        with mock.patch.object(preflight, "emit_user_message") as emitted:
+            with redirect_stdout(phase_main_output):
+                try:
+                    preflight.main()
+                except SystemExit as exc:
+                    phase_main_exit = exc.code
+            run("main-phase-a-exact-exit-2", phase_main_exit == 2)
+            run("main-phase-a-no-generic-error-message", emitted.call_count == 0)
+            run("main-phase-a-reports-not-ready",
+                "проект ещё не готов" in phase_main_output.getvalue().lower())
+finally:
+    sys.argv = saved_argv
 
 fails = [n for n, ok in results if not ok]
 print(f"ИТОГ: {'PASS' if not fails else 'FAIL'} ({len(results) - len(fails)}/{len(results)})")
