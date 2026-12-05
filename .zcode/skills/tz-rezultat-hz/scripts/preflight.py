@@ -246,10 +246,13 @@ _PINNED_WIN = ("pywin32",)
 
 
 def _target():
-    """Платформенный таргет рантайма: win-x64 | linux-x64 | darwin-arm64."""
+    """Платформенный таргет рантайма: win-x64 | linux-x64 | darwin-arm64.
+
+    Windows: только x64-архитектура (AMD64/x86_64) — остальные (ARM64 и
+    неизвестные) не классифицируются как win-x64."""
     import platform
     sysname, machine = platform.system(), platform.machine()
-    if sysname == "Windows":
+    if sysname == "Windows" and machine in ("AMD64", "x86_64"):
         return "win-x64"
     if sysname == "Linux":
         return "linux-x64" if machine in ("x86_64", "AMD64") else None
@@ -852,7 +855,8 @@ def check_powershell():
         if found:
             _line(_OK, "powershell", found)
             return
-    _line(_FAIL, "powershell", "не найден в PATH (powershell/pwsh)")
+    _line(_WARN, "powershell", "не найден в PATH (powershell/pwsh)",
+          required=False, user_message=False)
     _line("ДЕЙСТВИЕ", "", "агент: установить PowerShell (или выполнить проверки Windows вручную)")
 
 
@@ -865,7 +869,8 @@ def check_wscript():
     if found:
         _line(_OK, "wscript", found)
     else:
-        _line(_FAIL, "wscript", "не найден в PATH")
+        _line(_WARN, "wscript", "не найден в PATH",
+              required=False, user_message=False)
         _line("ДЕЙСТВИЕ", "", "агент: проверить установку Windows Script Host")
 
 
@@ -1391,10 +1396,13 @@ _UNICA_RUNTIME_BASE = os.path.join("~", ".zcode", "cli", "plugins", "data", "uni
 
 
 def _unica_target():
-    """Платформенный таргет артефактов рантайма (win-x64 | linux-x64 | darwin-arm64)."""
+    """Платформенный таргет артефактов рантайма (win-x64 | linux-x64 | darwin-arm64).
+
+    Windows: только x64-архитектура (AMD64/x86_64) — остальные (ARM64 и
+    неизвестные) не классифицируются как win-x64."""
     import platform
     sysname, machine = platform.system(), platform.machine()
-    if sysname == "Windows":
+    if sysname == "Windows" and machine in ("AMD64", "x86_64"):
         return "win-x64"
     if sysname == "Linux":
         return "linux-x64" if machine in ("x86_64", "AMD64") else None

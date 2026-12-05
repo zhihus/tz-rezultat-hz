@@ -149,7 +149,7 @@ W00 — исходное состояние и базовые проверки
 
 **Зависит от:** W04.  
 **Основной файл:** scripts/preflight.py.  
-**Тесты:** test_preflight_libreoffice.py, test_preflight_soffice.py, test_preflight_proc_cleanup.py, test_proxy_host_port.py, test_proxy_scheme.py.
+**Тесты:** test_preflight_libreoffice.py, test_preflight_soffice.py, test_preflight_proc_cleanup.py, test_proxy_host_port.py, test_proxy_scheme.py (+ test_preflight_platform_tools.py — корректирующий W05-фикс 2026-12-05).
 
 **Действия и критерии:**
 - распределить применимые Windows/renderer/COM/LibreOffice/PowerShell/WScript checks по Phase A;

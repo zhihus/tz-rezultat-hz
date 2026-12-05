@@ -345,6 +345,7 @@ Proposal/design/tasks перечисленных соседних changes про
 | tests/test_check_projects.py | UPDATE | Project association/manifest check in B; no implicit v8project generation. |
 | tests/test_proxy_host_port.py | VERIFY | Registry proxy parser remains correct. |
 | tests/test_proxy_scheme.py | VERIFY | Proxy schemes and transport diagnostics remain correct. |
+| tests/test_preflight_platform_tools.py | ADD (W05 corrective) | PowerShell/WScript absence → non-blocking WARN (diagnostics + ДЕЙСТВИЕ preserved, no user-facing blocking message); Windows x64 arch detection (`_target`/`_unica_target`); pywin32 gating; host-probes take no workspace args. Owner: W05. |
 | tests/test_unica_first_call_order.py | UPDATE | First live view; final B before first search. |
 | tests/test_unica_session_check.py | UPDATE | Active-session identity/evidence; reconnect only on failure. |
 | tests/test_unica_no_false_ready.py | UPDATE | Handshake/view/search/check/metadata are not conflated. |
