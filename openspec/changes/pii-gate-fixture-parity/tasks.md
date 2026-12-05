@@ -11,9 +11,9 @@
 
 ## 2. Verification
 
-- [ ] 2.1 Run `tests/test_no_pii.py` and verify PASS.
-- [ ] 2.2 Run `tests/test_preflight_platform_tools.py` and verify PASS.
-- [ ] 2.3 Run the full `tests/run_all.py`; distinguish known baseline failures
+- [x] 2.1 Run `tests/test_no_pii.py` and verify PASS.
+- [x] 2.2 Run `tests/test_preflight_platform_tools.py` and verify PASS.
+- [x] 2.3 Run the full `tests/run_all.py`; distinguish known baseline failures
   from new failures.
-- [ ] 2.4 Validate this OpenSpec change with `openspec validate --strict
+- [x] 2.4 Validate this OpenSpec change with `openspec validate --strict
   pii-gate-fixture-parity`.
