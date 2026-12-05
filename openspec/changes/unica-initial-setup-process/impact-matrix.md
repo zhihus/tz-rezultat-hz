@@ -377,7 +377,7 @@ Proposal/design/tasks перечисленных соседних changes про
 | tests/test_init_project_layout.py | UPDATE | Confirmed sample set and pack state persist. |
 | tests/test_find_samples_type.py | UPDATE | Candidate classification is not user confirmation. |
 | tests/test_samples_layout.py | UPDATE | Sample layout/confirmation validated in Phase B/Step3. |
-| tests/test_runtime_dependencies.py | VERIFY | Pinned imports and runtime probes preserved in Phase A. Owner: W04. W01-не изменён. Статус: 3 предсуществующих FAIL (не W01). |
+| tests/test_runtime_dependencies.py | VERIFY | Pinned imports and runtime probes preserved in Phase A. Owner: W04. W01-не изменён. Независимая приёмка W01 на `a585060`: PASS (28/28, portable Python); ранее записанные 3 FAIL не воспроизведены. Причина расхождения не установлена; повторить проверку в целевой среде в W04. |
 | tests/test_user_message_protocol.py | UPDATE | Phase, selection, description and blockers map to correct user messages. |
 | tests/test_sync_check.py | UPDATE | Each changed canonical file has matching mirror. |
 | tests/test_sync_single_install.py | VERIFY | One installed skill copy and mirror discipline preserved. |
