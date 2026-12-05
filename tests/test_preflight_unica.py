@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""Тесты check_unica (preflight) + генерация v8project.yaml (find_config).
+"""Тесты check_unica (preflight) + ассоциация конфигурации (find_config).
 
 Покрытые механизмы:
 - кэш плагина: отсутствует → FAIL + ДЕЙСТВИЕ; на месте → OK;
@@ -7,8 +7,7 @@
   хеш-несовпадение (FAIL);
 - v8project.yaml: валидный (OK), мёртвый путь (FAIL);
 - сеть/прокси: инъекция (прямой OK / прокси найден);
-- find_config: _derive_main_ext, _gen_v8project (создание, идемпотентность,
-  только main без cfe).
+- find_config: _derive_main_ext (main/ext из находок).
 
 Негативные кейсы идут первыми (до фикса они падали бы), затем позитивные.
 """
@@ -187,29 +186,6 @@ open(os.path.join(cf, "x.txt"), "w").write("x")
 main, ext = fc._derive_main_ext([os.path.join(cf, "x.txt")])
 run("derive-main-ext", main == os.path.abspath(cf)
     and ext == os.path.abspath(cfe))
-
-# --- 10. find_config._gen_v8project: создание + идемпотентность ------------
-work_g = tempfile.mkdtemp(prefix="fc-gen-")
-fc._gen_v8project(work_g, [os.path.join(cf, "x.txt")])
-gen_path = os.path.join(work_g, "v8project.yaml")
-run("gen-created", os.path.isfile(gen_path))
-content = open(gen_path, encoding="utf-8").read()
-run("gen-content", "workPath: 'build'" in content
-    and "type: CONFIGURATION" in content
-    and os.path.abspath(cf).replace(os.sep, "/") in content)
-# идемпотентность: второй раз — содержимое не меняется
-fc._gen_v8project(work_g, [os.path.join(cf, "x.txt")])
-content2 = open(gen_path, encoding="utf-8").read()
-run("gen-idempotent", content2 == content)
-
-# --- 11. find_config._gen_v8project: только main (без cfe) -----------------
-solo = tempfile.mkdtemp(prefix="fc-solo-")
-solo_cf = os.path.join(solo, "solo", "cf"); os.makedirs(solo_cf)
-open(os.path.join(solo_cf, "a.txt"), "w").write("a")
-work_s = tempfile.mkdtemp(prefix="fc-solo-work-")
-fc._gen_v8project(work_s, [os.path.join(solo_cf, "a.txt")])
-sc = open(os.path.join(work_s, "v8project.yaml"), encoding="utf-8").read()
-run("gen-main-only", "type: CONFIGURATION" in sc and "EXTENSION" not in sc)
 
 fails = [n for n, ok in results if not ok]
 print(f"ИТОГ: {'PASS' if not fails else 'FAIL'} ({len(results) - len(fails)}/{len(results)})")

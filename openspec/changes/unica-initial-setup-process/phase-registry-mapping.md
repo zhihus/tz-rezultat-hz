@@ -36,7 +36,7 @@ Rules:
 
 | # | Spec item | Disposition | Owner / wave | Dispatch? |
 |---|---|---|---|---|
-| B1 | Project association | Preparation action (`find_config.py` subprocess in legacy `--phase all` flow until W07 — no registry row; legacy child exit 42 is a restart signal that W02 maps to Preflight `[FAIL]` / exit 1, never forwards; W07 removes the legacy child exit 42) | W02 (orchestration) / W07 (final association-only contract) | No |
+| B1 | Project association | Preparation action (`find_config.py` subprocess in legacy `--phase all` flow — no registry row; association-only since W07: exits 0/1/2/3/4, registers the config↔project link in projects.yaml (E-56) and nothing else — no v8project.yaml creation/modification, no restart, no exit 42, no --harness; W02 wraps the child in Preflight `[FAIL]` / exit 1 without forwarding) | W02 (orchestration) / W07 (association-only contract — done) | No |
 | B2 | Canonical project manifest | Separate check (`check_projects`) — not a registry row | W02/W03 | No |
 | B3 | Workspace/project layout | Separate check (`check_layout`) — not a registry row | W03 | No |
 | B4 | Sample layout | Separate check (`check_samples_layout`) — not a registry row | W03 | No |

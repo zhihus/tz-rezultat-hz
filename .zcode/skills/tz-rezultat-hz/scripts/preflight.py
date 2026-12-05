@@ -1825,7 +1825,7 @@ def _check_unica_v8project(work):
     """
     path = os.path.join(work, "v8project.yaml")
     if not os.path.isfile(path):
-        return [_line(_WARN, "Unica v8project", "нет v8project.yaml — создаст find_config (Шаг 1 п.4)")]
+        return [_line(_WARN, "Unica v8project", "нет v8project.yaml — создаётся агентом в стадии 2 по фактическим данным unica.view {} (Шаг 1 п.4)")]
     try:
         from yaml import safe_load
         with open(path, encoding="utf-8") as f:
@@ -3397,7 +3397,7 @@ def _main_body(args):
     fc = os.path.join(os.path.dirname(os.path.abspath(__file__)),
                       "find_config.py")
     fc_args = [sys.executable, "-I", fc, "--path", args.work,
-               "--work", args.work, "--harness", args.harness]
+               "--work", args.work]
     if phase == "all":
         try:
             r = subprocess.run(fc_args, capture_output=True, text=True,
