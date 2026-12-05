@@ -33,7 +33,7 @@ W00 — исходное состояние и базовые проверки
 
 ## Правила исполнения для локального агента
 
-1. Работать только в ветке spec/unica-initial-setup-process. Не переключаться на develop и не создавать дополнительных веток.
+1. Перед началом любой волны, её проверки или приёмки проверить именно активный checkout: `git branch --show-current` должен вернуть `spec/unica-initial-setup-process`; зафиксировать HEAD и убедиться в чистоте дерева. Если текущая ветка другая, HEAD detached или дерево грязное — STOP до тестов и аудита. Не использовать временный worktree или detached checkout для обхода gate и не переключать ветку автоматически. В отчёте указать фактические branch/HEAD и причину остановки. Отдельно порученная синхронизация/настройка checkout выполняется как самостоятельная задача, не как часть волны. Не переключаться на develop и не создавать дополнительных веток.
 2. За один запуск выполнять ровно одну волну. Не начинать следующую волну автоматически, даже если текущая завершилась быстро.
 3. Перед работой убедиться, что предыдущая волна завершена, её тесты прошли и её коммит присутствует в текущей ветке.
 4. Ограничение объёма одной волны: обычно 1–3 основных исходных файла и до 4–5 непосредственно связанных тестовых файлов; максимум 8 изменяемых tracked-файлов. Generated mirror-файлы не считаются ручной разработкой и обновляются только штатным генератором в W18.
@@ -59,7 +59,7 @@ W00 — исходное состояние и базовые проверки
 **Scope:** без изменения runtime-файлов.
 
 **Действия:**
-- подтвердить ветку (spec/unica-initial-setup-process) и HEAD;
+- первым шагом подтвердить активный checkout: ветка строго `spec/unica-initial-setup-process`, HEAD зафиксирован, дерево чистое; при несовпадении — STOP до остальных действий W00, без worktree/detached обхода;
 - проверить рабочее дерево и отсутствие чужих незакоммиченных изменений;
 - выполнить `openspec validate --strict unica-initial-setup-process` для текущего change (item-name form; filepath form НЕ поддерживается) и `openspec validate --strict <item-name>` для затронутых active changes, перечисленных в impact-matrix.md; использовать фактический exit code и issues-список, не интерпретировать warnings как success;
 - зафиксировать baseline-issues отдельно от будущих регрессий: все issues и их severity (предполагаемо только WARNING-уровень; при любой ERROR-level находке — STOP с отдельным решением). Политика — design.md, «Политика валидации OpenSpec»: WARNING-level baseline = известное явное отклонение, не считается чистой валидацией; новые WARNING/ERROR в любых волнах — блокировка продолжения.
@@ -84,7 +84,7 @@ W00 — исходное состояние и базовые проверки
 - test_deps_walk.py (W01, verify) — dispatch по именам записей: порядок, SKIP disabled, no-skip-line. Статус: PASS (3/3). Owner: W01 (name-based dispatch сохранён; Phase A/B invocation — W02).
 - test_preflight_gen_py.py (VERIFY, НЕ W01) — Word COM gen_py cache repair; не тестирует генератор. Статус: PASS (6/6). Owner: — (без W01-правок).
 - test_preflight_deps.py — W01: VERIFY существующего compat load_template (17/17 PASS); W02: UPDATE тестового контракта для phase mapping. Owner изменения: W02.
-- test_runtime_dependencies.py (VERIFY, без изменений) — pinned import probes; 3 предсуществующие FAIL не являются W01. Owner: W04.
+- test_runtime_dependencies.py (VERIFY, без изменений) — pinned import probes; независимая приёмка W01: PASS (28/28, portable Python, commit `a585060`); ранее записанные 3 FAIL не воспроизведены. Причина расхождения не установлена; повторить проверку в целевой среде в W04. Owner: W04.
 
 Этап проверки: tests/run_all.py автоматически находит test_gen_deps.py (glob test_*.py); runner не изменён.
 
