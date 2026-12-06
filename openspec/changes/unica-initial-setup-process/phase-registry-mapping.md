@@ -36,7 +36,7 @@ Rules:
 
 | # | Spec item | Disposition | Owner / wave | Dispatch? |
 |---|---|---|---|---|
-| B1 | Project association | Preparation action (`find_config.py` subprocess in `--phase all`; association-only: exits 0/1/2/3/4, records only the config↔project link in projects.yaml; `--config-path` and `--project-name` are forwarded as `--path` and `--name`; child exit 3 → Preflight `[WARN]`, user selection message, stop subsequent dispatch and return Preflight exit 2 (pending); child exit 1/2/4/unknown → `[FAIL]`; no v8project.yaml creation/modification, no restart, no exit 42, no --harness) | W07 (association + Preflight selection/pause integration — done) | No |
+| B1 | Project association | Separate Phase B preparation action after the first live `unica.view {}`: `find_config.py` records only the config↔project link in projects.yaml; exits 0/1/2/3/4; exit 3 → script WARN + `config_association_required` user message + pause later preparation; rerun the script after explicit selection using `--path` and/or `--name`; no v8project.yaml creation/modification, no Git preparation, no restart, no exit 42. Preflight Phase A and final Phase B do not invoke find_config; final B verifies association read-only. | W07 (association-only contract and exit handling) / W08 (read-only verification) | No |
 | B2 | Canonical project manifest | Separate check (`check_projects`) — not a registry row | W02/W03 | No |
 | B3 | Workspace/project layout | Separate check (`check_layout`) — not a registry row | W03 | No |
 | B4 | Sample layout | Separate check (`check_samples_layout`) — not a registry row | W03 | No |

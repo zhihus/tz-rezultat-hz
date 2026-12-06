@@ -198,9 +198,9 @@ W00 — исходное состояние и базовые проверки
 - оставить find_config только для association/selection и projects.yaml;
 - полностью исключить генерацию/изменение v8project.yaml и управление restart;
 - сохранить exits 0/1/2/3/4;
-- интегрировать association в orchestration Preflight: `--config-path` и `--project-name` передаются в find_config как `--path` и `--name`;
-- exit 3 означает WARN + существующее сообщение пользователю + остановку последующего dispatch; Preflight возвращает exit 2 (pending), не заявляет завершение и не инициирует restart;
-- после явного выбора пользовательских значений повторный Preflight может продолжить только при exit 0;
+- запускать find_config отдельно один раз в Phase B preparation после первого live `unica.view {}`; Preflight не вызывает find_config ни в Phase A, ни в финальной Phase B;
+- exit 3 означает WARN + существующее сообщение пользователю + паузу всей последующей подготовки; после явного выбора повторно вызвать find_config с `--path` и/или `--name`, продолжать только при exit 0;
+- финальная Phase B проверяет сохранённую ассоциацию read-only через `check_projects`, не вызывает find_config и не изменяет проект;
 - проверить отсутствие побочных изменений файлов проекта и покрыть exit 3 → WARN/pause отдельным integration test.
 
 **Граница:** find_config не обнаруживает source sets и не выполняет подготовку workspace.
@@ -218,7 +218,7 @@ W00 — исходное состояние и базовые проверки
 - отдельный процесс Phase B должен проверить run-scoped handoff: `--run-id` → вывод sidecar из `<system-temp>/tz-rezultat-hz/preflight/<run_id>/phase-a.json`; проверить payload_sha256, run identity (run_id/work_root_sha256/host_fingerprint_sha256/deps_sha256/preflight_build_sha256), created_at/expires_at (max 4 ч); при любой невалидности — exit 1 с инструкцией перезапуска через Phase A;
 - Phase B переиспользует только stable-rows с совпадающими fingerprints; session-bound rows перевалидируются в новом процессе; session_id_sha256 mismatch invalidates только session-bound results, другие rows не задействованы;
 - проверить все Phase B dependencies и подготовленные project artifacts;
-- финальный dispatcher не создаёт v8project.yaml, не меняет Git и не повторяет подготовительные мутации;
+- финальный dispatcher не вызывает find_config, не создаёт v8project.yaml, не меняет Git и не повторяет подготовительные мутации;
 - до успешного Phase B индексация запрещена.
 
 **Граница:** не вызывать unica.search внутри подготовительной части Phase B.

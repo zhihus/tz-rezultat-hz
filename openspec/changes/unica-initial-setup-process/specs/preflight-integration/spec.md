@@ -236,32 +236,51 @@ readiness remain later gates.
 - **THEN** the common result is PASS with TRANSPORT_READY detail, not a new
   top-level result status or a workspace/index-ready claim
 
-### Requirement: find_config exit 3 is a project-selection warning
+### Requirement: find_config exit 3 pauses Phase B preparation
 
-The Phase B orchestrator MUST preserve the documented `find_config.py` exit
-contract: 0 = association found/current or successfully registered; 1 = missing
-PyYAML; 2 = invalid, missing or unreadable input/work-folder path; 3 = no
-unambiguous association; 4 = unexpected script failure with diagnostics.
-Exit 3 MUST be reported as WARN, not FAIL. In the `--phase all` orchestration path, Preflight MUST forward the existing `config_association_required` user message, stop every subsequent dependency/project check and preparation action, and return Preflight exit 2 (pending). Its final report MUST say that preparation is paused, never that the requested volume completed. It MUST NOT trigger an MCP restart or be interpreted as successful association.
+`find_config.py` is a separate Phase B preparation action. The orchestrator
+runs it once only after Phase A succeeds and the first live `unica.view {}`
+has returned the workspace root and source-set inventory. It is NOT a
+Preflight child process and MUST NOT run during Phase A or the final
+`preflight.py --phase B` verification dispatch.
 
-The Preflight entry point MUST accept `--config-path <path>` (defaults to `--work`) and `--project-name <name>`. It MUST pass these values to `find_config.py` as `--path` and `--name`, respectively. After the user explicitly selects the needed configuration path and/or project name, the agent reruns Preflight with those arguments. Project-scoped preparation may continue only after `find_config.py` returns 0. Exit 1, 2 or 4 and undocumented child exit codes are FAIL/INCOMPLETE with diagnostics.
+The script records only the configuration↔project association in
+`projects.yaml`; it MUST NOT create/update `v8project.yaml`, prepare Git,
+or trigger a session restart. Its exit contract is: 0 = association found or
+successfully registered; 1 = missing required PyYAML; 2 = invalid, missing or
+unreadable input/work-folder path; 3 = ambiguous/missing association requiring
+explicit user selection; 4 = unexpected script failure with diagnostics.
+
+Exit 3 MUST be reported by `find_config.py` as WARN and with its existing
+`config_association_required` user message. The orchestrator MUST pause all
+later Phase B preparation actions, ask the user to select the configuration
+and/or project, then rerun `find_config.py` with explicit `--path` and/or
+`--name`. Preparation may continue only after exit 0. Exit 3 MUST NOT be
+mapped to a Preflight exit code and MUST NOT trigger an MCP restart. Exit 1,
+2, 4 and undocumented codes are failures with diagnostics.
+
+The final `preflight.py --phase B --run-id <run_id>` dispatch MUST NOT invoke
+`find_config.py`; it validates the stored association read-only through the
+project checks.
 
 #### Scenario: ambiguous association returns exit 3
 
-- **WHEN** `find_config.py` completes successfully but cannot select one
-  project and returns exit 3
-- **THEN** Preflight reports WARN and asks the user to select the project;
-  project-specific mutation and final Phase B success remain paused, with no
-  MCP restart
+- **WHEN** Phase B preparation invokes `find_config.py` after the initial
+  workspace view and the script returns exit 3
+- **THEN** it prints WARN and the existing user-selection message; the
+  orchestrator pauses later preparation, requests an explicit selection and
+  does not restart the MCP session
 
 #### Scenario: user resolves the association
 
-- **WHEN** the user explicitly selects the required configuration path and/or project name after exit 3
-- **THEN** the agent reruns Preflight with `--config-path` and/or `--project-name`; the values reach `find_config.py` as `--path` and/or `--name`, and preparation may continue only after exit 0
+- **WHEN** the user explicitly selects the configuration path and/or project
+  name after exit 3
+- **THEN** the orchestrator reruns `find_config.py` with `--path` and/or
+  `--name`; preparation continues only when the script returns exit 0
 
-#### Scenario: script failure is not downgraded to WARN
+#### Scenario: final Phase B is read-only
 
-- **WHEN** `find_config.py` returns exit 1, 2, 4 or an undocumented code
-- **THEN** Preflight reports FAIL/INCOMPLETE with the exit code and diagnostic
-  output; it does not treat the result as an ambiguous-but-recoverable project
-  selection
+- **WHEN** the final `preflight.py --phase B --run-id` dispatch starts after
+  successful preparation
+- **THEN** it verifies the saved association without invoking
+  `find_config.py` or modifying the project

@@ -1,21 +1,16 @@
 # -*- coding: utf-8 -*-
-"""Тесты W07–W08 и preflight-unica: выбор проекта, read-only Phase B,
-порядок запуска Unica и same-run handoff.
+"""W07–W08: Phase A/Phase B ordering and same-run handoff.
 
-Exit 3 find_config — WARN + пауза до явного выбора, без Unica и без
-проектных проверок/мутаций. Явный config/project selection передаётся
-через --config-path/--project-name. Phase B остаётся read-only и требует
-same-run --run-id. Warm-up выполняется первым live unica.search в сессии.
-Недоступность прямого HTTPS при рабочем прокси — WARN «не блокер».
+find_config is a separate Phase B preparation action after the first live
+unica.view; Preflight never invokes it. Final Phase B is read-only and requires
+the same-run --run-id handoff.
 """
 import os
 import subprocess
 import sys
 import tempfile
 import unittest
-import io
 import sys
-from contextlib import redirect_stdout
 from types import SimpleNamespace
 from unittest import mock
 
@@ -37,67 +32,42 @@ def _mkwork():
 
 
 class TestOrder(unittest.TestCase):
-    def test_exit3_warn_pauses_before_unica(self):
-        work = _mkwork()
-        for name in ("a", "b"):
-            cf = os.path.join(work, name, "cf")
-            os.makedirs(cf, exist_ok=True)
-            with open(os.path.join(cf, "Configuration.xml"), "w",
-                      encoding="utf-8") as stream:
-                stream.write("<Configuration/>")
-        r = subprocess.run([PY, "-I", PF, "--work", work, "--harness", "zcode"],
-                           capture_output=True, text=True, encoding="utf-8",
-                           errors="replace")
-        out = (r.stdout or "") + (r.stderr or "")
-        self.assertEqual(r.returncode, 2, out[-700:])
-        self.assertIn("[WARN] find_config", out)
-        self.assertNotIn("[FAIL] find_config", out)
-        self.assertIn("Подготовка проекта приостановлена", out)
-        self.assertIn("--config-path", out)
-        self.assertNotIn("Unica", out, "preflight продолжил проверки после exit 3")
-        self.assertNotIn("перезапуск", out.lower())
-        self.assertEqual(out.count("[USER_MESSAGE]"), 1)
-
-    def test_preflight_forwards_explicit_association_selection(self):
+    def test_phase_a_does_not_invoke_find_config(self):
         import preflight
 
         work = _mkwork()
-        config_path = os.path.join(work, "selected-config")
-        os.makedirs(config_path, exist_ok=True)
-        child_result = SimpleNamespace(returncode=0, stdout="", stderr="")
-        captured = io.StringIO()
-        saved_argv = sys.argv[:]
-        try:
-            with mock.patch.object(preflight, "check_write", return_value=True), \\
-                 mock.patch.object(preflight, "check_harness"), \\
-                 mock.patch.object(preflight, "check_deps"), \\
-                 mock.patch.object(preflight, "_check_renderer_verdict"), \\
-                 mock.patch.object(preflight, "check_settings"), \\
-                 mock.patch.object(preflight, "check_format_agent"), \\
-                 mock.patch.object(preflight, "check_projects"), \\
-                 mock.patch.object(preflight, "check_samples_layout"), \\
-                 mock.patch.object(preflight, "_ensure_skill_path"), \\
-                 mock.patch.object(preflight.subprocess, "run",
-                                    return_value=child_result) as child_run:
-                sys.argv = [PF, "--work", work, "--harness", "zcode",
-                            "--config-path", config_path,
-                            "--project-name", "Проект Б"]
-                with redirect_stdout(captured):
-                    try:
-                        preflight.main()
-                    except SystemExit as exc:
-                        exit_code = exc.code
-            self.assertEqual(exit_code, 0, captured.getvalue()[-500:])
-        finally:
-            sys.argv = saved_argv
+        args = SimpleNamespace(work=work, harness="zcode",
+                               phase="A", run_id=None)
+        with mock.patch.object(preflight, "check_write", return_value=True), \\
+             mock.patch.object(preflight, "check_harness"), \\
+             mock.patch.object(preflight, "check_deps"), \\
+             mock.patch.object(preflight, "_check_renderer_verdict"), \\
+             mock.patch.object(preflight, "check_settings"), \\
+             mock.patch.object(preflight, "check_format_agent"), \\
+             mock.patch.object(preflight, "_emit_handoff",
+                                return_value=(True, "")), \\
+             mock.patch.object(preflight.subprocess, "run") as child_run:
+            preflight._reset_results()
+            preflight._main_body(args)
+        child_run.assert_not_called()
 
-        command = child_run.call_args.args[0]
-        self.assertIn("--path", command)
-        self.assertEqual(command[command.index("--path") + 1], config_path)
-        self.assertIn("--work", command)
-        self.assertEqual(command[command.index("--work") + 1], work)
-        self.assertIn("--name", command)
-        self.assertEqual(command[command.index("--name") + 1], "Проект Б")
+    def test_final_phase_b_does_not_invoke_find_config(self):
+        import preflight
+
+        work = _mkwork()
+        args = SimpleNamespace(work=work, harness="zcode",
+                               phase="B", run_id="a" * 32)
+        with mock.patch.object(preflight, "check_write", return_value=True), \\
+             mock.patch.object(preflight, "_phase_b_handoff", return_value=True), \\
+             mock.patch.object(preflight, "check_deps"), \\
+             mock.patch.object(preflight, "check_projects"), \\
+             mock.patch.object(preflight, "check_samples_layout") as samples, \\
+             mock.patch.object(preflight, "_ensure_skill_path"), \\
+             mock.patch.object(preflight.subprocess, "run") as child_run:
+            preflight._reset_results()
+            preflight._main_body(args)
+        child_run.assert_not_called()
+        samples.assert_called_once_with(work, read_only=True)
 
     def test_phase_b_requires_same_run_handoff(self):
         work = _mkwork()
