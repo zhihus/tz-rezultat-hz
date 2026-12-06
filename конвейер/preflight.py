@@ -80,6 +80,7 @@ _FIXED = "ИСПРАВЛЕНО"
 # один результат; ДЕЙСТВИЕ/прогресс-строки в реестр НЕ попадают.
 _RESULTS = []
 _CHILD_BLOCKING_MESSAGE_FORWARDED = False
+_PROJECT_SELECTION_PAUSED = False
 
 
 def _register(status, name, required=None, detail=""):
@@ -181,9 +182,11 @@ def _line(status, name, detail="", required=None, user_message=None):
 
 def _reset_results():
     global _CHILD_BLOCKING_MESSAGE_FORWARDED
+    global _PROJECT_SELECTION_PAUSED
     global _HANDOFF_STATE, _HANDOFF_ERROR
     _RESULTS.clear()
     _CHILD_BLOCKING_MESSAGE_FORWARDED = False
+    _PROJECT_SELECTION_PAUSED = False
     _HANDOFF_STATE = "none"
     _HANDOFF_ERROR = ""
 
@@ -197,11 +200,11 @@ def _blocking_results():
 def _final_exit_code(phase="all"):
     """Итоговый код возврата (контракт 0/1/2):
     1 — обязательные FAIL/INCOMPLETE/SKIP;
-    2 — --phase A без блокеров (Phase B отложена, проект ещё не готов);
+    2 — Phase B отложена либо выбор проекта приостановил подготовку;
     0 — запрошенный объём завершён."""
     if _blocking_results():
         return 1
-    if phase == "A":
+    if phase == "A" or _PROJECT_SELECTION_PAUSED:
         return 2
     return 0
 
@@ -673,8 +676,10 @@ def _sample_kind(name):
     return "unknown"
 
 
-def check_samples_layout(work):
-    """Классификация образцов по типу (урок 2026-11-20). Эталон:
+def check_samples_layout(work, read_only=False):
+    """Классификация образцов; read_only=True запрещает mkdir/move в финальном Phase B.
+
+    Эталон:
     references/business/ — ТОЛЬКО бизнес-образцы, references/tech/ — ТОЛЬКО
     тех. Безопасность (PF-04):
       - обход ТОЛЬКО прямых файлов references/ + тех/business (без
@@ -737,6 +742,12 @@ def check_samples_layout(work):
                          "раскладка по типам чиста (references/business/ — "
                          "бизнес-ТЗ (сами ТЗ), references/tech/ — тех-ТЗ "
                          "(приложения к ТЗ))"))
+        return out
+
+    if read_only:
+        out.append(_line(_FAIL, "образцы",
+                         "раскладка требует подготовки (%d перенос(ов)); "
+                         "финальный Phase B работает только на чтение" % len(moves)))
         return out
 
     os.makedirs(tech, exist_ok=True)
@@ -2275,6 +2286,10 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--work", required=True, help="рабочая папка проекта пользователя")
     ap.add_argument("--harness", default="zcode", choices=["zcode", "claude-code", "codex", "other"])
+    ap.add_argument("--config-path", default=None,
+                    help="путь к выбранной конфигурации для find_config; по умолчанию --work")
+    ap.add_argument("--project-name", default=None,
+                    help="явно выбранное имя проекта из projects.yaml для find_config")
     ap.add_argument("--phase", choices=["A", "B", "all"], default="all",
                     help="A — только Phase A (Phase B → DEFERRED, код 2); "
                          "B — только Phase B; all — обе фазы (дефолт)")
@@ -2284,6 +2299,10 @@ def main():
     args = ap.parse_args()
     if args.run_id and args.phase != "B":
         print("[FAIL] --run-id допустим только с --phase B")
+        sys.exit(1)
+    if args.phase == "B" and not args.run_id:
+        print("[FAIL] финальный --phase B требует --run-id из успешной Phase A")
+        print("ДЕЙСТВИЕ: повторить Phase A и передать тот же run_id в Phase B")
         sys.exit(1)
 
     print("== PREFLIGHT tz-rezultat-hz ==")
@@ -2318,6 +2337,9 @@ def _print_final_report(phase="all", run_id=None):
         for b in blocking[:10]:
             print("  [%s] %s" % (b["status"], b["name"]))
         print("действий: выполнить ДЕЙСТВИЯ из отчёта; ничего не запускать поверх [FAIL]")
+    elif _PROJECT_SELECTION_PAUSED:
+        print("Подготовка приостановлена: требуется явный выбор конфигурации и/или проекта; "
+              "после выбора повторите Preflight с --config-path и/или --project-name.")
     elif phase == "A":
         if _HANDOFF_STATE == "ok":
             print("Phase A завершена; handoff записан — Phase B в отдельном процессе: --phase B --run-id <token>")
@@ -3390,14 +3412,17 @@ def _main_body(args):
         consumed = _phase_b_handoff(args)
         if not consumed:
             return
-    # В2/W02: find_config — child-process, зависим от рабочей папки, идёт
-    # после check_write; в фазе A не запускаем (preparation action Phase B —
-    # W07). Код 42 (v8project создан/обновлён → перезапуск) больше не
-    # прокидывается наружу: это блокер, код 1 (контракт 0/1/2).
+    # W07: find_config отвечает только за association/selection в
+    # projects.yaml. Он запускается после check_write в orchestration path
+    # (--phase all); Phase B verification остаётся read-only (W08).
     fc = os.path.join(os.path.dirname(os.path.abspath(__file__)),
                       "find_config.py")
-    fc_args = [sys.executable, "-I", fc, "--path", args.work,
+    config_path = getattr(args, "config_path", None) or args.work
+    fc_args = [sys.executable, "-I", fc, "--path", config_path,
                "--work", args.work]
+    project_name = getattr(args, "project_name", None)
+    if project_name:
+        fc_args.extend(["--name", project_name])
     if phase == "all":
         try:
             r = subprocess.run(fc_args, capture_output=True, text=True,
@@ -3407,15 +3432,19 @@ def _main_body(args):
                 print(r.stdout.strip())
             if (r.stderr or "").strip():
                 print(r.stderr.strip(), file=sys.stderr)
-            if r.returncode == 42:
-                # v8project.yaml создан/обновлён → перезапуск: блокер, код 1
+            if r.returncode == 3:
+                # Неоднозначность — ожидаемое состояние выбора, не ошибка и
+                # не повод для MCP restart. Останавливаем весь последующий
+                # dispatch, чтобы не заявлять готовность и не менять проект.
                 if "[USER_MESSAGE]" in (r.stdout or ""):
                     _CHILD_BLOCKING_MESSAGE_FORWARDED = True
-                _line(_FAIL, "find_config",
-                      "v8project.yaml создан/обновлён — перезапуск сессии",
+                _PROJECT_SELECTION_PAUSED = True
+                _line(_WARN, "find_config",
+                      "ассоциация неоднозначна — требуется явный выбор конфигурации и/или проекта",
                       user_message=False)
                 _line("ДЕЙСТВИЕ", "",
-                      "агент: перезапустить сессию и повторить preflight")
+                      "агент: запросить выбор у пользователя и повторить Preflight с "
+                      "--config-path <путь> и/или --project-name <имя>")
                 return
             if r.returncode != 0:
                 # Дочерний find_config уже вывел готовое сообщение; не дублировать.
@@ -3445,7 +3474,7 @@ def _main_body(args):
         check_projects(args.work)
         # раскладка образцов: строки уже напечатаны внутри (_line печатает
         # сразу)
-        check_samples_layout(args.work)
+        check_samples_layout(args.work, read_only=(phase == "B"))
         _ensure_skill_path()
         import check_layout
         if os.path.exists(os.path.join(args.work, "projects")):

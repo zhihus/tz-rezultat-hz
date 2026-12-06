@@ -16,17 +16,17 @@ Is MCP alive? (not the same as preflight): log `~/.zcode/cli/log/zcode-YYYY-MM-D
 ## Operating conditions (all four mandatory)
 
 1. **1С configuration INSIDE the work folder.** `v8project.yaml` outside does not work by design: `source-set[].path` must lie inside the workspace (no `..`, no absolute/symlinked paths outward — errors `invalid_source_root` / `source_set.path_unsafe`). Config outside the project → copy it into the work folder (e.g. `1c-shared/cf`, `1c-shared/cfe`).
-2. **`v8project.yaml` in the work-folder root**, relative paths: `source-set: [{name: main, path: '1c-shared/cf'}, …]`. Created by `find_config.py` automatically after the config path is fixed (idempotent; cfe omitted when absent). The model NEVER creates it manually.
+2. **`v8project.yaml` in the work-folder root**, with relative source paths. It is created/updated during Phase B preparation from the actual `unica.view {}` result; local `find_config.py` discovery does NOT create it or infer Unica source sets. The model must use the live view as the source of truth.
 3. **Plugin enabled**: `~/.zcode/cli/config.json` → `plugins.enabledPlugins` → `"unica@unica": true` (explicit entry wins).
-4. **A NEW ZCode session** in that folder: the MCP server connects ONLY at session start. A file/entry created mid-session is not picked up — find_config.py prints «Чтобы продолжить составление ТЗ, перезапустите {ХАРНЕСС}.» itself and exits with code 42 ({ХАРНЕСС} from --harness: ZCode / Claude Code / Codex); preflight does NOT forward that code — it reports `[FAIL]` + the restart line and exits with code 1. The model's reply — VERBATIM PASTE of that one line, nothing else (no retelling: zero explanations, analogies, «what is already ready» — 2026-11-20 lesson: a wall of text and «smart» analysis waste time and tokens).
+4. **A NEW ZCode session** in that folder is required when the Unica plugin/MCP registration changes. A project-association ambiguity is different: find_config returns exit 3; preflight reports WARN, pauses preparation with exit 2 and asks for explicit selection. Resolve it by rerunning preflight with `--config-path` and/or `--project-name`; exit 3 MUST NOT trigger an MCP restart.
 
 ## Model actions (by step)
 
 1. Step 1: preflight — the Unica line of the report. `[ИСПРАВЛЕНО]`/`[OK]` → proceed; `[FAIL]`/`[ДЕЙСТВИЕ]` — follow the prescription.
-2. Preflight pack §1: config path → `find_config.py` (writes the link into projects.yaml and generates `v8project.yaml` itself).
+2. Preflight association → `find_config.py` (writes only the link into projects.yaml). If exit 3 is returned, pause for explicit configuration/project selection and rerun preflight with `--config-path` and/or `--project-name`. After the first live `unica.view {}`, prepare `v8project.yaml` from the returned workspace/source-set data, then perform Git/policy preparation and repeat `unica.view {}` before the final read-only Phase B.
 3. User asks «проверь Юник» mid-session: dig to the CAUSE, not the symptom — plugin in cache (`~/.zcode/cli/plugins/cache/unica`)? runtime in `data/unica@unica/runtimes` (`bin/win-x64/unica.exe`)? `v8project.yaml` in the root? paths INSIDE the workspace? process/handshake? An «unavailable» report without a cause is an error (E-56 style).
 4. Network: direct HTTPS may be blocked (VPN/proxy, e.g. Clash `127.0.0.1:7897`). Preflight finds the proxy (env + Windows registry) and downloads the runtime through it ITSELF (`[ИСПРАВЛЕНО]`). Manual path — set `HTTPS_PROXY`/`HTTP_PROXY` before bootstrap.
-5. After any «create file / enable plugin» — stop with one short message «Чтобы продолжить составление ТЗ, перезапустите {ХАРНЕСС}.» ({ХАРНЕСС} — the actual environment name, см. п.4); continuing without Unica is possible ONLY for business-ТЗ (tech-ТЗ = blocker, «уточнить по конфигурации» marks).
+5. Restart the ZCode session only when plugin/MCP registration changes require a new session. Creating/updating `v8project.yaml` is workspace preparation: verify it with the post-preparation live `unica.view {}` before final read-only Phase B. An unresolved exit 3 from find_config pauses the process; it is not a restart condition.
 
 ## Health check
 
