@@ -1731,8 +1731,9 @@ def _unica_index_verdict(msg):
     прогрева, unica-live-session-warmup §4). Готовность — только OK:
     OK — валидный результат (индекс готов); FAIL — ошибка RPC / isError /
     invalid_state (невалидный v8project.yaml); WORKING — асинхронный ответ
-    (taskId), индекс НЕ готов — опрашивать unica_task_result с шагом 7 с;
-    WARN — пустая/неоднозначная сигнатура (не готов, повтор через 7 с)."""
+    (taskId), индекс НЕ готов — агент опрашивает unica_task_result с бэкоффом
+    вариант C (retryAfterMs 1-30 с, fallback 2/4/8/16/30 с, ≤20 опросов / ≤5 мин);
+    WARN — пустая/неоднозначная сигнатура (не готов)."""
     if "error" in msg:
         return ("FAIL",
                 "проба вернула ошибку: %s" % json.dumps(msg["error"], ensure_ascii=False)[:120])
@@ -1750,7 +1751,7 @@ def _unica_index_verdict(msg):
     if "invalid_state" in txt or "is present but invalid" in txt:
         return ("FAIL", "конфигурация проекта невалидна (invalid_state)")
     # асинхронный ответ «working» (taskId) — НЕ готовность: индекс строится
-    # в RAM живой сессии; агент опрашивает unica_task_result с шагом 7 с
+    # в RAM живой сессии; агент опрашивает unica_task_result (бэкофф вариант C)
     sc = result.get("structuredContent")
     if isinstance(sc, dict) and (sc.get("status") == "working"
                                  or ("taskId" in sc and "result" not in sc
@@ -1766,6 +1767,300 @@ def _unica_index_verdict(msg):
         # пустая сигнатура — не факт готовности, но и не ошибка: INCOMPLETE-сигнал
         return ("WARN", "проба ответила пустой сигнатурой — индекс, вероятно, не готов")
     return ("OK", "")
+
+
+# ---- W09: первый вызов индексации и native task wait (бэкофф вариант C) ----
+# Контракт — unica-initial-setup-process W09/Стадия 8:
+# первый живой unica.search пришёл (и должен прийти) ТОЛЬКО после успешного
+# final read-only Phase B; polling сохраняется исходный taskId;
+# retryAfterMs-first (1-30 с), fallback 2/4/8/16/30 с (потолок 30 с);
+# не более 20 опросов и 5 мин общего ожидания; waitMs native task-result
+# не более 7000 мс; cancellation и provider_absent — незамедлительная остановка.
+# Ничего не выдумывает о формате ответа: детекция терпима, точные поля
+# ответа не хватает без живой сессии — это INCOMPLETE риск, не PASS.
+UNICA_WAIT_MAX_POLLS = 20
+UNICA_WAIT_MAX_TOTAL_MS = 300_000
+UNICA_WAIT_MAX_WAIT_MS = 7000
+UNICA_WAIT_MIN_DELAY_SECONDS = 1
+UNICA_WAIT_MAX_DELAY_SECONDS = 30
+UNICA_WAIT_FALLBACK_DELAYS = (2, 4, 8, 16, 30)
+
+
+def _unica_payload_walk(payload, _depth=0, _seen=None):
+    """Глубокое обход по вложенному payload: yield (key, value) для каждого
+    элемента dict/список/скаляра (ограниченная глубина против циклов)."""
+    if _seen is None:
+        _seen = set()
+    if _depth > 12:
+        return
+    if isinstance(payload, dict):
+        if id(payload) in _seen:
+            return
+        _seen.add(id(payload))
+        for k, v in payload.items():
+            yield k, v
+            yield from _unica_payload_walk(v, _depth + 1, _seen)
+    elif isinstance(payload, list):
+        if id(payload) in _seen:
+            return
+        _seen.add(id(payload))
+        for v in payload:
+            yield from _unica_payload_walk(v, _depth + 1, _seen)
+
+
+def _unica_task_id_from(payload):
+    """Ищет исходный taskId в payload (любое вложение, structuredContent/content/text).
+    Возвращает строку taskId или None."""
+    if not isinstance(payload, dict):
+        return None
+    for key, value in _unica_payload_walk(payload):
+        if isinstance(key, str) and key == "taskId" and isinstance(value, str) and value.strip():
+            return value.strip()
+    return None
+
+
+def _unica_retry_after_ms_from(payload):
+    """Ищет retryAfterMs (любой регистр/эквивалент) в любом месте ответа.
+    Возвращает положительное число мс или None."""
+    if not isinstance(payload, dict):
+        return None
+    for key, value in _unica_payload_walk(payload):
+        if isinstance(key, str) and key.lower() in ("retryafterms", "retry_after_ms",
+                                                     "retryaftertimems", "retryaftermilliseconds"):
+            try:
+                ms = float(value)
+            except (TypeError, ValueError):
+                continue
+            if ms > 0:
+                return ms
+    return None
+
+
+def _unica_wait_delay_ms(payload, poll_index):
+    """retryAfterMs-first: 1-30 с; иначе fallback 2/4/8/16/30 с (потолок 30)."""
+    hint = _unica_retry_after_ms_from(payload)
+    if hint is not None:
+        sec = max(UNICA_WAIT_MIN_DELAY_SECONDS,
+                  min(UNICA_WAIT_MAX_DELAY_SECONDS, hint / 1000.0))
+        return int(sec * 1000)
+    idx = min(max(int(poll_index), 0), len(UNICA_WAIT_FALLBACK_DELAYS) - 1)
+    return UNICA_WAIT_FALLBACK_DELAYS[idx] * 1000
+
+
+def _unica_wait_result_present(payload):
+    """Признак завершённого результата (status done/complete/ok / ok==True)."""
+    if not isinstance(payload, dict):
+        return False
+    for key, value in _unica_payload_walk(payload):
+        if isinstance(key, str) and key.lower() in ("status", "state") and isinstance(value, str):
+            if value.lower() in ("done", "complete", "completed", "finished", "ok", "success"):
+                return True
+        if isinstance(key, str) and key.lower() == "ok" and value is True:
+            return True
+    return False
+
+
+def _unica_wait_is_pending(payload):
+    """True, если ответ явно описывает ожидание (dependencyPending/indexing/
+    work.status=working / taskId без результата)."""
+    if not isinstance(payload, dict):
+        return False
+    for key, value in _unica_payload_walk(payload):
+        if isinstance(value, str):
+            low = value.lower()
+            if "dependencypending" in low or "indexing" in low or "provider_absent" in low:
+                return True
+            if low.strip() == "working" or low.startswith("working:"):
+                return True
+        if isinstance(key, str) and key.lower() in ("status", "state", "work") and isinstance(value, str):
+            if value.lower() in ("working", "pending", "indexing", "running"):
+                return True
+    if _unica_task_id_from(payload) and not _unica_wait_result_present(payload):
+        return True
+    return False
+
+
+def _unica_wait_is_provider_absent(payload):
+    """True, если ответ явно сообщает provider_absent."""
+    if not isinstance(payload, dict):
+        return False
+    for _k, value in _unica_payload_walk(payload):
+        if isinstance(value, str) and "provider_absent" in value.lower():
+            return True
+    return False
+
+
+def _unica_wait_decision(polls_done, elapsed_ms, payload, cancelled=False):
+    """Одно решение опроса индекса (W09).
+
+    Возвращает dict {action, reason, delay_ms, task_id}:
+    - cancellation → stop;
+    - provider_absent → stop (передача шага пользователю);
+    - исчерпание попыток/времени → stop;
+    - завершённый результат → stop (готовность — не ожидание);
+    - не pending → stop;
+    - иначе wait с delay_ms.
+
+    'wait' НЕ означает readiness: readiness — отдельное решение (W10).
+    """
+    task_id = _unica_task_id_from(payload)
+    if cancelled:
+        return {"action": "stop", "reason": "cancellation", "delay_ms": 0, "task_id": task_id}
+    if _unica_wait_is_provider_absent(payload):
+        return {"action": "stop", "reason": "provider_absent", "delay_ms": 0, "task_id": task_id}
+    if polls_done >= UNICA_WAIT_MAX_POLLS:
+        return {"action": "stop", "reason": "max_polls_reached", "delay_ms": 0, "task_id": task_id}
+    if elapsed_ms >= UNICA_WAIT_MAX_TOTAL_MS:
+        return {"action": "stop", "reason": "max_total_wait_reached", "delay_ms": 0, "task_id": task_id}
+    if _unica_wait_result_present(payload):
+        return {"action": "stop", "reason": "result_present", "delay_ms": 0, "task_id": task_id}
+    if not _unica_wait_is_pending(payload):
+        return {"action": "stop", "reason": "not_pending", "delay_ms": 0, "task_id": task_id}
+    return {"action": "wait", "reason": "pending",
+            "delay_ms": _unica_wait_delay_ms(payload, polls_done),
+            "task_id": task_id}
+
+
+def _unica_wait_native_wait_ms(payload, poll_index):
+    """Bounded waitMs для native task-result (≤7000 мс)."""
+    delay = _unica_wait_delay_ms(payload, poll_index)
+    return max(0, min(UNICA_WAIT_MAX_WAIT_MS, delay))
+
+
+# ---- W10: control search, пагинация unica.check, metadata readiness ----
+
+def _unica_control_symbol_from_text(text):
+    """Извлекает реальное имя BSL метода/процедуры/функции из содержимого
+    модуля (Процедура X( / Функция X() / Метод X(. Возвращает имя или None —
+    ничего не выдумывать."""
+    if not isinstance(text, str):
+        return None
+    m = re.search(r"(?:Процедура|Функция|Метод)\s+([A-Za-z_А-Яа-яЁё][A-Za-z0-9_А-Яа-яЁё]*)\s*\(", text)
+    return m.group(1) if m else None
+
+
+def _unica_control_search_params(symbol):
+    """Точный control search: corpus text + role symbol."""
+    if not isinstance(symbol, str) or not symbol.strip():
+        return None
+    return {"query": symbol.strip(), "corpus": "text", "role": "symbol"}
+
+
+def _unica_check_page_complete(page):
+    """True, если страница check помечена завершённой (stoppedBy/complete /
+    отсутствие курсора). Не выдумывает завершение."""
+    if not isinstance(page, dict):
+        return False
+    if page.get("stoppedBy") == "complete" or page.get("stopped_by") == "complete":
+        return True
+    if page.get("complete") is True:
+        return True
+    if not page.get("next") and not page.get("nextCursor") and not page.get("cursor") \
+       and not page.get("hasMore") and not page.get("has_more"):
+        return True
+    return False
+
+
+def _unica_check_page_has_cursor_loop(pages, seen_cursors=None):
+    """Обнаружение цикла по курсорам (повторяющийся nextCursor)."""
+    if not isinstance(pages, list):
+        return False
+    if seen_cursors is None:
+        seen_cursors = set()
+    for p in pages:
+        if not isinstance(p, dict):
+            continue
+        cur = p.get("nextCursor") or p.get("cursor") or p.get("next")
+        if cur is not None:
+            key = str(cur)
+            if key in seen_cursors:
+                return True
+            seen_cursors.add(key)
+    return False
+
+
+def _unica_check_page_verdict_ok(page):
+    """Вердикт страницы: НЕ fail/NotRun. ok:true при status failed не
+    перезаписывает. (Точный формат не проверен живым вызовом.)"""
+    if not isinstance(page, dict):
+        return False
+    for key, value in _unica_payload_walk(page):
+        if isinstance(key, str) and key.lower() in ("status", "state") and isinstance(value, str):
+            if value.lower() in ("failed", "not_run", "notrun", "error", "errored"):
+                return False
+        if isinstance(value, str):
+            low = value.lower()
+            if "not_run" in low or "notrun" in low or "status: failed" in low:
+                return False
+    return True
+
+
+def _unica_check_page_has_ready_flags(page):
+    """Раскладка ready/repositoryReady на странице (любые вложенности)."""
+    ready = False
+    repo = False
+    if not isinstance(page, dict):
+        return ready, repo
+    for key, value in _unica_payload_walk(page):
+        if isinstance(key, str):
+            k = key.lower()
+            if k == "ready" and value is True:
+                ready = True
+            if k == "repositoryready" and value is True:
+                repo = True
+    return ready, repo
+
+
+def _unica_control_search_valid(results):
+    """Контрольный search: не пустой, не error."""
+    if not isinstance(results, dict):
+        return False
+    for key, value in _unica_payload_walk(results):
+        if isinstance(key, str) and key.lower() in ("iserror",) and value is True:
+            return False
+        if isinstance(value, str):
+            low = value.lower()
+            if "invalid_state" in low:
+                return False
+        if isinstance(key, str) and key.lower() == "status" and isinstance(value, str):
+            if value.lower() in ("empty", "error", "failed", "not_ready"):
+                return False
+    for key, value in _unica_payload_walk(results):
+        if isinstance(value, list) and value:
+            return True
+        if isinstance(key, str) and key.lower() in ("hits", "matches", "results", "items", "count"):
+            if isinstance(value, int) and value > 0:
+                return True
+            if isinstance(value, (list, tuple)) and len(value) > 0:
+                return True
+    return False
+
+
+def _unica_readiness_stage11_ok(control_search_results, check_pages, metadata_read_ok):
+    """Итоговая сборка Stage 11. Требует: контрольный search валиден, каждая
+    страница check помечена complete и не failed/NotRun, готовость —
+    (ready И repositoryReady) где-то в страницах, и metadata read подтверждён.
+    ok:true НЕ перезаписывает failed/NotRun/незавершённую пагинацию."""
+    if not _unica_control_search_valid(control_search_results):
+        return False
+    if not isinstance(check_pages, list) or not check_pages:
+        return False
+    for p in check_pages:
+        if not _unica_check_page_complete(p):
+            return False
+        if not _unica_check_page_verdict_ok(p):
+            return False
+    ready = False
+    repo = False
+    for p in check_pages:
+        r, b = _unica_check_page_has_ready_flags(p)
+        ready = ready or r
+        repo = repo or b
+    if not (ready and repo):
+        return False
+    if not metadata_read_ok:
+        return False
+    return True
 
 
 def _wait_for_response(resp, want_id, timeout, progress_every=30):

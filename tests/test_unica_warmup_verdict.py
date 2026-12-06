@@ -75,6 +75,16 @@ st, why = V({"result": {"content": [
     {"type": "text", "text": "task result: Конфигурация найдена"}]}})
 run("task-result-ready", st == "OK")
 
+# --- W09: бэкофф вариант C (retryAfterMs-first) ---
+_WM2 = preflight._unica_wait_delay_ms
+run("w09-warmup-retry-after-honored",
+    _WM2({"taskId": "t", "retryAfterMs": 7000}, 0) == 7000)
+run("w09-warmup-fallback-cap-30s",
+    _WM2({}, 10) == 30000 and _WM2({}, 2) == 8000)
+run("w09-warmup-task-id-from-working",
+    preflight._unica_task_id_from({"result": {"structuredContent": {"status": "working", "taskId": "11111111-2222-4333-8444-555555555555"}}})
+    == "11111111-2222-4333-8444-555555555555")
+
 fails = [n for n, ok in results if not ok]
 print(f"ИТОГ: {'PASS' if not fails else 'FAIL'} ({len(results) - len(fails)}/{len(results)})")
 sys.exit(1 if fails else 0)
