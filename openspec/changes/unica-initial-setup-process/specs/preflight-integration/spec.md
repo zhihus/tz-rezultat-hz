@@ -253,9 +253,11 @@ explicit user selection; 4 = unexpected script failure with diagnostics.
 
 Exit 3 MUST be reported by `find_config.py` as WARN and with its existing
 `config_association_required` user message. The orchestrator MUST pause all
-later Phase B preparation actions, ask the user to select the configuration
-and/or project, then rerun `find_config.py` with explicit `--path` and/or
-`--name`. Preparation may continue only after exit 0. Exit 3 MUST NOT be
+later Phase B preparation actions and resolve the cause stated in the
+script diagnostic: correct the configuration path, choose a unique project,
+create/initialize a missing project where required, or correct duplicate
+project records. Rerun `find_config.py` with `--path` and/or `--name` where
+applicable. Preparation may continue only after exit 0. Exit 3 MUST NOT be
 mapped to a Preflight exit code and MUST NOT trigger an MCP restart. Exit 1,
 2, 4 and undocumented codes are failures with diagnostics.
 
@@ -273,10 +275,10 @@ project checks.
 
 #### Scenario: user resolves the association
 
-- **WHEN** the user explicitly selects the configuration path and/or project
-  name after exit 3
-- **THEN** the orchestrator reruns `find_config.py` with `--path` and/or
-  `--name`; preparation continues only when the script returns exit 0
+- **WHEN** the cause identified by find_config is resolved (path corrected,
+  project created/selected, or duplicate records corrected)
+- **THEN** the orchestrator reruns `find_config.py` with the applicable
+  `--path` and/or `--name`; preparation continues only when exit 0
 
 #### Scenario: final Phase B is read-only
 
