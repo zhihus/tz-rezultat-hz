@@ -1,14 +1,15 @@
 # -*- coding: utf-8 -*-
 """Тест авто-ремонта мёртвого pywin32 gen_py-кэша в preflight.
 
-Негатив (до фикса): preflight только печатает WARN, не ремонтирует.
-Позитив: папка gen_py со .pyc-без-.py перемещается в резервную папку,
+Preflight не изменяет повреждённый gen_py-кэш; отдельный helper может перенести
+папку со .pyc-без-.py в резервную папку по явному вызову,
 и Word COM проверка повторяется.
 """
 import os
 import shutil
 import sys
 import tempfile
+from unittest import mock
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
@@ -57,11 +58,13 @@ corrupt2 = os.path.join(work, "gen_py", "3.11", "22222222-2222-2222-2222-2222222
 os.makedirs(corrupt2)
 open(os.path.join(corrupt2, "Stale.cpython-311.pyc"), "w").write("x")
 buf = io.StringIO()
-with contextlib.redirect_stdout(buf):
-    preflight.check_word_com(gen_py_root=os.path.join(work, "gen_py"))
+with mock.patch.object(preflight, "_target", return_value="win-x64"):
+    with contextlib.redirect_stdout(buf):
+        preflight.check_word_com(gen_py_root=os.path.join(work, "gen_py"))
 joined = buf.getvalue()
 run("word-probe-reports", "Word COM" in joined)
-run("corrupt-folded-away", not os.path.exists(corrupt2))
+run("corrupt-cache-warns", "[WARN]" in joined and "gen_py" in joined)
+run("phase-a-does-not-move-corrupt-cache", os.path.isdir(corrupt2))
 
 shutil.rmtree(work, ignore_errors=True)
 

@@ -57,9 +57,13 @@ class TestOrder(unittest.TestCase):
         import preflight
 
         work = _mkwork()
+        project = os.path.join(work, "projects", "demo")
+        os.makedirs(project, exist_ok=True)
         args = SimpleNamespace(work=work, harness="zcode",
                                phase="B", run_id="a" * 32)
-        with mock.patch.multiple(
+        import check_layout
+        with mock.patch.object(check_layout, "check_project", return_value=True) as layout_check, \
+             mock.patch.multiple(
             preflight,
             check_write=mock.DEFAULT,
             _phase_b_handoff=mock.DEFAULT,
@@ -75,6 +79,38 @@ class TestOrder(unittest.TestCase):
         child_run.assert_not_called()
         patched["check_samples_layout"].assert_called_once_with(
             work, read_only=True)
+        layout_check.assert_called_once_with(project, work, read_only=True)
+
+    def test_phase_all_uses_read_only_layout_checks(self):
+        import preflight
+        import check_layout
+
+        work = _mkwork()
+        project = os.path.join(work, "projects", "demo")
+        os.makedirs(project, exist_ok=True)
+        args = SimpleNamespace(work=work, harness="zcode",
+                               phase="all", run_id=None)
+        with mock.patch.multiple(
+            preflight,
+            check_write=mock.DEFAULT,
+            check_harness=mock.DEFAULT,
+            check_deps=mock.DEFAULT,
+            _check_renderer_verdict=mock.DEFAULT,
+            check_settings=mock.DEFAULT,
+            check_format_agent=mock.DEFAULT,
+            check_projects=mock.DEFAULT,
+            check_samples_layout=mock.DEFAULT,
+            _ensure_skill_path=mock.DEFAULT,
+            _emit_handoff=mock.DEFAULT,
+        ) as patched, mock.patch.object(
+            check_layout, "check_project", return_value=True) as layout_check:
+            patched["check_write"].return_value = True
+            patched["_emit_handoff"].return_value = (True, "")
+            preflight._reset_results()
+            preflight._main_body(args)
+        patched["check_samples_layout"].assert_called_once_with(
+            work, read_only=True)
+        layout_check.assert_called_once_with(project, work, read_only=True)
 
     def test_phase_b_requires_same_run_handoff(self):
         work = _mkwork()
@@ -120,11 +156,43 @@ class TestOrder(unittest.TestCase):
             preflight._check_unica_session.return_value = []
             lines = preflight.check_unica(work, do_handshake=False)
             preflight._check_unica_index.assert_not_called()
+            preflight._check_unica_v8project.assert_not_called()
         joined = "\n".join(lines)
         self.assertNotIn("Unica index", joined,
                          "preflight заявляет готовность индекса")
         self.assertIn("первым живым вызовом", joined,
                        "нет информационной строки о прогреве в сессии")
+
+    def test_v8project_dependency_is_dispatched_only_in_phase_b(self):
+        import preflight
+
+        work = _mkwork()
+        ready = os.path.join(ROOT, ".zcode", "skills", "tz-rezultat-hz",
+                             "references", "deps.yaml")
+        template = os.path.join(ROOT, ".zcode", "skills", "tz-rezultat-hz",
+                                "references", "deps.template.ru.yaml")
+
+        def dispatch(name, dispatch_work, ctx):
+            if name == "v8project.yaml (work folder)":
+                return preflight._deps_dispatch(name, dispatch_work, ctx)
+            return []
+
+        with mock.patch.object(
+            preflight, "_check_unica_v8project",
+            return_value=[preflight._line(preflight._OK, "Unica v8project", "test")]) as check:
+            preflight._reset_results()
+            phase_a = preflight.check_deps(
+                work, ready_path=ready, template_path=template,
+                dispatch=dispatch, phase="A")
+            check.assert_not_called()
+            assert any("[DEFERRED]" in line and "v8project" in line for line in phase_a)
+
+            preflight._reset_results()
+            phase_b = preflight.check_deps(
+                work, ready_path=ready, template_path=template,
+                dispatch=dispatch, phase="B")
+            check.assert_called_once_with(work)
+            assert any("Unica v8project" in line for line in phase_b)
 
     def test_v3_network_warn_not_fail(self):
         import preflight
