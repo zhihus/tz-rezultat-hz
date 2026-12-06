@@ -95,19 +95,16 @@ run("phase-a-reports-deferred", "DEFERRED" in out3)
 run("phase-a-does-not-claim-ready", "не готов" in out3.lower() or "ожида" in out3.lower() or "отложен" in out3.lower())
 run("phase-a-exit-not-0", r3.returncode != 0)
 
-# --phase B через subprocess: Phase B rows dispatched, Phase A пропущен (не DEFERRED)
+# Final --phase B requires the same-run Phase A handoff before any dispatch.
 r4 = subprocess.run([PY, "-I", PF, "--work", work2, "--phase", "B", "--harness", "zcode"],
                     capture_output=True, text=True, encoding="utf-8",
                     errors="replace")
-out4 = r4.stdout or ""
-run("phase-b-no-findconfig", "[FAIL] find_config" not in out4
-    and "запуск не удался" not in out4
-    and "перезапустить сессию" not in out4)
-run("phase-b-reports-not-deferred", "[DEFERRED]" not in out4
-    and "Phase B отложена" not in out4)
-run("phase-b-skips-phase-a-harness", "[WARN] харнесс" not in out4)
-run("phase-b-does-not-claim-unica-ready",
-    "не подтверждение полной готовности Unica" in out4)
+out4 = (r4.stdout or "") + (r4.stderr or "")
+run("phase-b-requires-same-run-handoff",
+    r4.returncode == 1 and "--run-id" in out4 and "успешной Phase A" in out4)
+run("phase-b-missing-handoff-no-mutation",
+    not os.path.exists(os.path.join(work2, "references", "tech"))
+    and not os.path.exists(os.path.join(work2, "references", "business")))
 
 saved_argv = sys.argv[:]
 phase_main_output = io.StringIO()

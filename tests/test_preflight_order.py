@@ -96,11 +96,30 @@ class TestOrder(unittest.TestCase):
         work = _mkwork()
         open(os.path.join(work, "v8project.yaml"), "w", encoding="utf-8").write(
             "source-set:\n- name: main\n  path: cf\n")
-        called = []
-        with mock.patch.object(preflight, "_check_unica_index",
-                               lambda *a, **k: called.append(a) or []):
+        plugin_root = tempfile.mkdtemp(prefix="fake-unica-plugin-")
+        for item in (".mcp.json", "runtime-manifest.json"):
+            open(os.path.join(plugin_root, item), "w", encoding="utf-8").write("{}")
+        os.makedirs(os.path.join(plugin_root, "bootstrap"), exist_ok=True)
+        boot = os.path.join(plugin_root, "bootstrap", "unica-bootstrap")
+        open(boot, "w", encoding="utf-8").write("fake")
+        with mock.patch.multiple(
+            preflight,
+            _check_unica_plugin_link=mock.DEFAULT,
+            _unica_plugin_root=mock.DEFAULT,
+            _check_unica_v8project=mock.DEFAULT,
+            _runtime_cache_slice=mock.DEFAULT,
+            _unica_bootstrap=mock.DEFAULT,
+            _check_unica_session=mock.DEFAULT,
+            _check_unica_index=mock.DEFAULT,
+        ):
+            preflight._check_unica_plugin_link.return_value = ([], True)
+            preflight._unica_plugin_root.return_value = (plugin_root, {"pluginVersion": "1.0.0"})
+            preflight._check_unica_v8project.return_value = []
+            preflight._runtime_cache_slice.return_value = []
+            preflight._unica_bootstrap.return_value = boot
+            preflight._check_unica_session.return_value = []
             lines = preflight.check_unica(work, do_handshake=False)
-        self.assertFalse(called, "preflight прогревает индекс отдельным процессом")
+        preflight._check_unica_index.assert_not_called()
         joined = "\n".join(lines)
         self.assertNotIn("Unica index", joined,
                          "preflight заявляет готовность индекса")
@@ -109,10 +128,15 @@ class TestOrder(unittest.TestCase):
 
     def test_v3_network_warn_not_fail(self):
         import preflight
-        with mock.patch("urllib.request.urlopen",
-                        side_effect=OSError("blocked")):
+        opener = mock.Mock()
+        opener.open.side_effect = OSError("proxy TLS blocked")
+        with mock.patch.dict(os.environ, {"HTTPS_PROXY": "http://127.0.0.1:8080"}), \\
+             mock.patch("urllib.request.urlopen", side_effect=OSError("blocked")), \\
+             mock.patch("socket.create_connection", return_value=mock.Mock()), \\
+             mock.patch("urllib.request.build_opener", return_value=opener):
             proxy, lines = preflight._check_unica_network()
         joined = "\n".join(lines)
+        self.assertEqual(proxy, "http://127.0.0.1:8080")
         self.assertNotIn("[FAIL]", joined)
         self.assertIn("[WARN]", joined)
         self.assertIn("не блокер", joined)
