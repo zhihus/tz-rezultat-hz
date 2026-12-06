@@ -124,7 +124,7 @@ class TestOrder(unittest.TestCase):
         self.assertFalse(os.path.exists(os.path.join(work, "references", "tech")))
         self.assertFalse(os.path.exists(os.path.join(work, "references", "business")))
 
-    def test_v1_warmup_not_called_with_v8project(self):
+    def test_phase_a_plugin_row_does_not_check_v8project_or_index(self):
         """unica-live-session-warmup §3: preflight НЕ прогревает индекс
         отдельным процессом даже при живом v8project.yaml; прогрев — первым
         живым вызовом в активной сессии (оркестрация скилла)."""
@@ -154,9 +154,14 @@ class TestOrder(unittest.TestCase):
             preflight._runtime_cache_slice.return_value = []
             preflight._unica_bootstrap.return_value = boot
             preflight._check_unica_session.return_value = []
-            lines = preflight.check_unica(work, do_handshake=False)
+            plugin_row = preflight._check_unica_plugin_row(
+                work, plugin_base=plugin_root, do_handshake=False)
             preflight._check_unica_index.assert_not_called()
             preflight._check_unica_v8project.assert_not_called()
+            combined = preflight.check_unica(work, do_handshake=False)
+            preflight._check_unica_index.assert_not_called()
+            preflight._check_unica_v8project.assert_not_called()
+        lines = plugin_row + combined
         joined = "\n".join(lines)
         self.assertNotIn("Unica index", joined,
                          "preflight заявляет готовность индекса")
