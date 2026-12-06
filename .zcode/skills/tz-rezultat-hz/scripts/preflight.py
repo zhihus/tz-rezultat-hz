@@ -2633,6 +2633,11 @@ def _runtime_cache_slice(plugin_root, manifest, runtime_base=None,
     target = _unica_target()
     rbase = os.path.expanduser(runtime_base or _UNICA_RUNTIME_BASE)
 
+    def emit(status, name, detail="", **kwargs):
+        line = _line(status, name, detail, **kwargs)
+        lines.append(line)
+        return line
+
     def inspect_artifacts():
         inspected = []
         for artifact, art in (manifest.get("artifacts") or {}).items():
@@ -2660,7 +2665,7 @@ def _runtime_cache_slice(plugin_root, manifest, runtime_base=None,
                     issue = "%s: файл недоступен для проверки: %s" % (rel, str(e)[:120])
                     break
                 if actual != entry.get("sha256"):
-                    issue = "%s: SHA-256 не совпадает" % rel
+                    issue = "%s: хеш не совпадает (SHA-256)" % rel
                     break
             inspected.append({
                 "artifact": artifact,
@@ -2673,10 +2678,10 @@ def _runtime_cache_slice(plugin_root, manifest, runtime_base=None,
     def emit_inspection(inspected):
         for row in inspected:
             if row["issue"]:
-                _line(_FAIL, "Unica runtime",
+                emit(_FAIL, "Unica runtime",
                       "%s: %s" % (row["artifact"], row["issue"]))
             else:
-                _line(_OK, "Unica runtime",
+                emit(_OK, "Unica runtime",
                       "%s v%s: %d файл(ов) проверено" %
                       (row["artifact"], row["version"], row["file_count"]))
 
@@ -2691,7 +2696,7 @@ def _runtime_cache_slice(plugin_root, manifest, runtime_base=None,
             for sub in sorted(os.listdir(partial)):
                 sp = os.path.join(partial, sub)
                 if os.path.isdir(sp) and os.listdir(sp):
-                    _line(_WARN, "Unica runtime",
+                    emit(_WARN, "Unica runtime",
                           "незавершённая докачка: .partial/%s" % sub)
 
     if not missing:
@@ -2707,21 +2712,21 @@ def _runtime_cache_slice(plugin_root, manifest, runtime_base=None,
 
     if not proxied:
         emit_inspection(initial)
-        _line("ДЕЙСТВИЕ", "",
+        emit("ДЕЙСТВИЕ", "",
               "агент: отсутствует доступный прокси; проверьте сеть и runtime cache")
         report_partial()
         return lines
 
-    _line("ДЕЙСТВИЕ", "",
+    emit("ДЕЙСТВИЕ", "",
           "докачиваю runtime через bootstrap prefetch (target=%s)" % target)
     if not _unica_prefetch(plugin_root, target, proxied):
         emit_inspection(initial)
-        _line(_FAIL, "Unica runtime", "bootstrap prefetch завершился ошибкой")
-        _line("ДЕЙСТВИЕ", "",
+        emit(_FAIL, "Unica runtime", "bootstrap prefetch завершился ошибкой")
+        emit("ДЕЙСТВИЕ", "",
               "агент: изучите диагностику bootstrap; не запускайте workspace-вызовы")
         diagnostic = globals().get("_UNICA_PREFETCH_DIAGNOSTIC", "")
         if diagnostic:
-            _line("ДИАГНОСТИКА", "Unica prefetch", diagnostic, required=False,
+            emit("ДИАГНОСТИКА", "Unica prefetch", diagnostic, required=False,
                   user_message=False)
         report_partial()
         return lines
@@ -2733,20 +2738,20 @@ def _runtime_cache_slice(plugin_root, manifest, runtime_base=None,
     emit_inspection(refreshed)
     if remaining:
         names = ", ".join(row["artifact"] for row in remaining)
-        _line(_FAIL, "Unica runtime",
+        emit(_FAIL, "Unica runtime",
               "bootstrap завершился с кодом 0, но артефакты не прошли повторную проверку: %s" %
               names)
-        _line("ДЕЙСТВИЕ", "",
+        emit("ДЕЙСТВИЕ", "",
               "агент: проверьте runtime-manifest.json, runtime cache path, распаковку и .partial; "
               "код 0 bootstrap не подтверждает установку")
         diagnostic = globals().get("_UNICA_PREFETCH_DIAGNOSTIC", "")
         if diagnostic:
-            _line("ДИАГНОСТИКА", "Unica prefetch", diagnostic, required=False,
+            emit("ДИАГНОСТИКА", "Unica prefetch", diagnostic, required=False,
                   user_message=False)
         report_partial()
         return lines
 
-    _line(_FIXED, "Unica runtime",
+    emit(_FIXED, "Unica runtime",
           "bootstrap prefetch завершён; все объявленные файлы и SHA-256 повторно проверены")
     report_partial()
     return lines
