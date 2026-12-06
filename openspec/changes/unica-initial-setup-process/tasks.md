@@ -39,7 +39,7 @@
 
 ## Финальный критерий
 
-- [ ] Все волны W00–W19 завершены в указанном порядке.
+- [ ] Все волны W00–W19 и обязательная corrective wave W06R завершены в указанном порядке.
 - [ ] Все focused и full regression tests выполнены; команды и результаты записаны.
 - [ ] openspec validate --strict (сравнение с W00 baseline: новые WARNING/ERROR — blocker), sync_check.py и scripts/build_release.py выполнены.
 - [ ] Нет неподтверждённых PASS, неучтённых dependencies, противоречащих operational instructions или mirror drift.

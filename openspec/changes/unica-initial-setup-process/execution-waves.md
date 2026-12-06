@@ -459,6 +459,7 @@ W00 — исходное состояние и базовые проверки
 - запустить `scripts/sync_check.py` — обязателен PASS (нулевой drift: нет пропусков, лишних или отличающихся файлов);
 - запустить `scripts/build_release.py` и проверить содержимое package: canonical scripts/references included, OpenSpec matrix/dev-only files excluded, ZIP правильно собран; записать результат;
 - повторно запустить целевые VERIFY-тесты матрицы (map/kitchen/layout/lint_draft/diff_description/run_all_verdict/verify_template/build_from_spec/no_pii); их PASS не должен опираться только на W19;
+- проверить, что W06R отмечена [x], все её multi-artifact runtime tests прошли, а runtime dependency closure по manifest доказана; незакрытая W06R блокирует завершение change и live Unica readiness;
 - выполнить stale-contract search по текущим, неархивным файлам (search-first, exit-42 restart, fixed waits, v8project auto-generation, Step5 pack, code-from-filename);
 - выполнить privacy/no-PII scan;
 - проверить полный diff, impact-matrix coverage, все новые/изменённые файлы и отсутствие неучтённых dependencies;
