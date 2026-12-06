@@ -77,7 +77,7 @@ def fake_dispatch(name, work, ctx):
 ready = mk_ready(TMP, [("skills", "grilling", True),
                         ("rendering", "libreoffice", True)])
 out = " ".join(preflight.check_deps(TMP, ready_path=ready, dispatch=fake_dispatch))
-run("enabled-rows-dispatch", "grilling" in out and "powershell" in out)
+run("enabled-rows-dispatch", "grilling" in out and "libreoffice" in out)
 
 
 def spy_dispatch(name, work, ctx):
