@@ -610,58 +610,78 @@ def check_libreoffice():
         shutil.rmtree(tmp, ignore_errors=True)
 
 
-def check_format_agent(work):
-    """Развернуть format-agent в рабочую папку ИЗ РАНТАЙМА (не из локального
-    бандла): источник — <runtime>/<версия>/format-agent, установленный
-    Bootstrap'ом по пиннутому коммиту upstream.
+def check_format_agent(work, prepare=False, require_work_copy=False):
+    """Проверка format-agent без неявной записи в work-folder.
 
-    PF-09: существующий dst НЕ принимается по наличию каталога — проверяется
-    состав и контент-хэш (bootstrap.verify_format_agent): «SKILL.md и всё»
-    → FAIL. Источник и dst сверяются одним механизмом. Повреждённый dst
-    НЕ перезаписывается скриптом (данные пользователя) — FAIL + ДЕЙСТВИЕ.
+    Phase A проверяет runtime source; его копирование в work-folder является
+    отдельной Phase B preparation action (--prepare-format-agent). Финальная
+    Phase B только проверяет подготовленную копию.
     """
     _ensure_skill_path()
     import bootstrap
     root = bootstrap._resolve_root()
-    m = bootstrap.read_manifest(root)
-    ver = (m.get("active") or {}).get("python") if m else None
-    src = os.path.join(root, ver, "format-agent") if ver else None
+    manifest = bootstrap.read_manifest(root)
+    version = (manifest.get("active") or {}).get("python") if manifest else None
+    src = os.path.join(root, version, "format-agent") if version else None
     dst = os.path.join(work, "format-agent-skill")
 
-    if os.path.isdir(dst):
+    if not src or not os.path.isdir(src):
+        _line(_FAIL, "format-agent",
+              "нет активного runtime source/версии — набор не готов")
+        _line("ДЕЙСТВИЕ", "",
+              "агент: запустите Bootstrap --rebuild — bootstrap.ps1 (Windows) / bootstrap.sh (Linux)")
+        return
+
+    ok, detail = bootstrap.verify_format_agent(src, ignore_pycache=True)
+    if not ok:
+        _line(_FAIL, "format-agent", "набор в runtime не сверен: %s" % detail)
+        _line("ДЕЙСТВИЕ", "",
+              "агент: запустите Bootstrap --rebuild — bootstrap.ps1 (Windows) / bootstrap.sh (Linux)")
+        return
+
+    if os.path.exists(dst):
+        if not os.path.isdir(dst):
+            _line(_FAIL, "format-agent",
+                  "путь назначения существует, но не является каталогом: %s" % dst)
+            _line("ДЕЙСТВИЕ", "", "агент: устранить конфликт пути вручную; пользовательские данные не перезаписывать")
+            return
         ok, detail = bootstrap.verify_format_agent(dst, ignore_pycache=True)
         if ok:
             _line(_OK, "format-agent", "установлена в рабочей папке (%s)" % dst)
-            return
-        _line(_FAIL, "format-agent",
-              "копия в рабочей папке повреждена/неполна: %s" % detail)
-        _line("ДЕЙСТВИЕ", "",
-              "агент: устранить %s (удалить/переименовать самим или скопировать %s → %s), "
-              "затем запустите Bootstrap — bootstrap.ps1 (Windows) / bootstrap.sh (Linux)"
-              % (dst, src or "<runtime>", dst))
+        else:
+            _line(_FAIL, "format-agent",
+                  "копия в рабочей папке повреждена/неполна: %s" % detail)
+            _line("ДЕЙСТВИЕ", "",
+                  "агент: устранить %s вручную или переименовать; скрипт не перезаписывает данные"
+                  % dst)
         return
 
-    if not src:
-        _line(_FAIL, "format-agent", "нет активного рантайма/версии в манифесте — набор не готов")
-        _line("ДЕЙСТВИЕ", "", "агент: запустите Bootstrap — bootstrap.ps1 (Windows) / bootstrap.sh (Linux)")
+    if prepare:
+        try:
+            shutil.copytree(src, dst, ignore=shutil.ignore_patterns("__pycache__"))
+        except Exception as e:
+            _line(_FAIL, "format-agent", "копирование не удалось: %s" % str(e)[:120])
+            _line("ДЕЙСТВИЕ", "", "агент: проверить источник и права записи в рабочую папку")
+            return
+        ok, detail = bootstrap.verify_format_agent(dst, ignore_pycache=True)
+        if not ok:
+            _line(_FAIL, "format-agent", "копия не прошла сверку после копирования: %s" % detail)
+            _line("ДЕЙСТВИЕ", "", "агент: устранить неполную копию вручную и повторить явную подготовку")
+            return
+        _line("ИСПРАВЛЕНО", "format-agent",
+              "скопирован из проверенного runtime source в %s" % dst)
         return
-    ok, detail = bootstrap.verify_format_agent(src, ignore_pycache=True)
-    if not ok:
-        _line(_FAIL, "format-agent", "набор в рантайме не сверен: %s" % detail)
-        _line("ДЕЙСТВИЕ", "", "агент: запустите Bootstrap --rebuild — bootstrap.ps1 (Windows) / bootstrap.sh (Linux)")
+
+    if require_work_copy:
+        _line(_FAIL, "format-agent",
+              "копия в рабочей папке не подготовлена: %s" % dst)
+        _line("ДЕЙСТВИЕ", "",
+              "агент: после Phase A/view выполнить scripts/preflight.py --work <workdir> --prepare-format-agent")
         return
-    try:
-        shutil.copytree(src, dst, ignore=shutil.ignore_patterns("__pycache__"))
-    except Exception as e:
-        _line(_FAIL, "format-agent", "копирование не удалось: %s" % str(e)[:120])
-        _line("ДЕЙСТВИЕ", "", "агент: скопировать %s → %s вручную" % (src, dst))
-        return
-    ok, detail = bootstrap.verify_format_agent(dst, ignore_pycache=True)
-    if not ok:
-        _line(_FAIL, "format-agent", "копия не прошла сверку после копирования: %s" % detail)
-        _line("ДЕЙСТВИЕ", "", "агент: скопировать %s → %s вручную" % (src, dst))
-        return
-    _line(_OK, "format-agent", "скопирован из рантайма в %s" % dst)
+
+    _line(_OK, "format-agent",
+          "runtime source проверен; копирование в рабочую папку отложено до Phase B preparation",
+          required=False)
 
 
 BIZ_NAME = "_ТЗ_"          # бизнес-ТЗ: «Заказчик_ТЗ_{КОД}_V{ВЕРСИЯ}»
@@ -2299,7 +2319,18 @@ def main():
     ap.add_argument("--run-id", default=None, metavar="RUN_ID",
                     help="W06: token same-run handoff (--phase B only); "
                          "получен от Phase A ([PHASE_A_HANDOFF])")
+    ap.add_argument("--prepare-format-agent", action="store_true",
+                    help="явно скопировать проверенный runtime format-agent в <work>/format-agent-skill; отдельный шаг Phase B preparation")
     args = ap.parse_args()
+    if args.prepare_format_agent:
+        if args.phase != "all" or args.run_id:
+            ap.error("--prepare-format-agent запускается отдельно, без --phase B и --run-id")
+        print("== PREPARE FORMAT-AGENT ==")
+        _reset_results()
+        if check_write(args.work):
+            check_format_agent(args.work, prepare=True)
+        _print_final_report("all")
+        sys.exit(_final_exit_code("all"))
     if args.run_id and args.phase != "B":
         print("[FAIL] --run-id допустим только с --phase B")
         sys.exit(1)
@@ -3416,8 +3447,10 @@ def _main_body(args):
     if phase in ("all", "A"):
         _check_renderer_verdict()
         check_settings(args.work)
-        check_format_agent(args.work)
+    if phase == "A":
+        check_format_agent(args.work, require_work_copy=False)
     if phase in ("all", "B"):
+        check_format_agent(args.work, require_work_copy=True)
         check_projects(args.work)
         # раскладка образцов: строки уже напечатаны внутри (_line печатает
         # сразу)
