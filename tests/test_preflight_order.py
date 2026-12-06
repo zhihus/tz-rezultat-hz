@@ -67,13 +67,13 @@ class TestOrder(unittest.TestCase):
             check_projects=mock.DEFAULT,
             check_samples_layout=mock.DEFAULT,
             _ensure_skill_path=mock.DEFAULT,
-        ), mock.patch.object(preflight.subprocess, "run") as child_run:
+        ) as patched, mock.patch.object(preflight.subprocess, "run") as child_run:
             preflight.check_write.return_value = True
             preflight._phase_b_handoff.return_value = True
             preflight._reset_results()
             preflight._main_body(args)
         child_run.assert_not_called()
-        preflight.check_samples_layout.assert_called_once_with(
+        patched["check_samples_layout"].assert_called_once_with(
             work, read_only=True)
 
     def test_phase_b_requires_same_run_handoff(self):
@@ -119,7 +119,7 @@ class TestOrder(unittest.TestCase):
             preflight._unica_bootstrap.return_value = boot
             preflight._check_unica_session.return_value = []
             lines = preflight.check_unica(work, do_handshake=False)
-        preflight._check_unica_index.assert_not_called()
+            preflight._check_unica_index.assert_not_called()
         joined = "\n".join(lines)
         self.assertNotIn("Unica index", joined,
                          "preflight заявляет готовность индекса")
