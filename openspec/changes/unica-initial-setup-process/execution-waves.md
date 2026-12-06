@@ -198,8 +198,10 @@ W00 — исходное состояние и базовые проверки
 - оставить find_config только для association/selection и projects.yaml;
 - полностью исключить генерацию/изменение v8project.yaml и управление restart;
 - сохранить exits 0/1/2/3/4;
-- exit 3 означает неоднозначность: запросить явный выбор и приостановить project-scoped mutations;
-- проверить отсутствие побочных изменений файлов проекта.
+- интегрировать association в orchestration Preflight: `--config-path` и `--project-name` передаются в find_config как `--path` и `--name`;
+- exit 3 означает WARN + существующее сообщение пользователю + остановку последующего dispatch; Preflight возвращает exit 2 (pending), не заявляет завершение и не инициирует restart;
+- после явного выбора пользовательских значений повторный Preflight может продолжить только при exit 0;
+- проверить отсутствие побочных изменений файлов проекта и покрыть exit 3 → WARN/pause отдельным integration test.
 
 **Граница:** find_config не обнаруживает source sets и не выполняет подготовку workspace.
 
