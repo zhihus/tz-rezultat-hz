@@ -20,7 +20,8 @@ and enabled state in the shared dependency manifest.
 
 Phase A covers host-level prerequisites: Harness applicability, writable
 work folder guard, Python/bootstrap runtime, pinned package probes, settings,
-format-agent integrity, grilling, tz-1c-style and other installed-skill
+format-agent runtime-source integrity (the work-folder copy is a separate
+Phase B preparation action), grilling, tz-1c-style and other installed-skill
 integrity, Word COM/LibreOffice renderer availability and trial render,
 PowerShell, WScript, and the Unica plugin/runtime/transport slice. The Unica
 slice includes local registration/artifact validation, MCP initialize and
@@ -32,7 +33,10 @@ Phase A is verification, not project repair. It MUST NOT deploy a bundled
 skill into `<work>/.zcode/skills`, create/copy other project files, or move
 pre-existing user cache entries such as pywin32 `gen_py`. A skill available
 only in the bundle is reported as missing/not installed with an action; a
-corrupt `gen_py` cache is reported without moving it. Temporary artifacts
+corrupt `gen_py` cache is reported without moving it. The verified runtime
+format-agent is copied to `<work>/format-agent-skill` only by the explicit
+Phase B preparation command `preflight.py --prepare-format-agent`; Phase A
+checks the source only. Temporary artifacts
 created solely for bounded renderer probes MAY be written under the system
 temporary directory and MUST be cleaned up.
 
@@ -76,14 +80,17 @@ selection using `find_config.py`/`projects.yaml`; (2) create or update
 `v8project.yaml` from the actual view; (3) prepare the Git repository and
 approved policy files; (4) re-run `unica.view {}` to verify the current
 workspace against the expected `v8project.yaml` after configuration and Git
-preparation changes. If project association is ambiguous, pause for explicit
-user selection before later preparation steps.
+preparation changes; (5) explicitly stage the verified format-agent runtime
+copy with `preflight.py --prepare-format-agent` before final verification.
+If project association is ambiguous, pause for explicit user selection
+before later preparation steps.
 
 The final `preflight.py --phase B` dispatch runs only after this preparation
 stage. It validates the resulting association, project manifest, project and
-sample layout, v8project/source sets, Git and repository state. It MUST NOT
-repeat mutating setup actions. All project/sample/layout checks in the final
-dispatch are read-only: `check_samples_layout(..., read_only=True)` and
+sample layout, v8project/source sets, Git and repository state, and the
+prepared format-agent copy. It MUST NOT repeat mutating setup actions. The
+format-agent copy is validated only; no copy or repair occurs in final B.
+All project/sample/layout checks in the final dispatch are read-only: `check_samples_layout(..., read_only=True)` and
 `check_layout.check_project(..., read_only=True)`. The layout verifier MUST
 NOT create missing directories or move root strays, old versions or newer
 archived documents; these conditions are FAIL with remediation instructions.
@@ -93,8 +100,8 @@ Phase B orchestration, while the final Phase B checker invocation is
 deliberately after their creation.
 
 The legacy `--phase all` invocation is also verification-only for
-project/sample/layout state and MUST use the same read-only checks. It MUST
-NOT be used as an implicit repair path.
+project/sample/layout and format-agent state and MUST use the same read-only
+checks. It MUST NOT be used as an implicit repair path or deploy format-agent.
 
 #### Scenario: Phase B entry is available before preparation
 
@@ -115,6 +122,14 @@ NOT be used as an implicit repair path.
   project layout
 - **THEN** both checkers run in read-only mode and do not create or move
   workspace/project files
+
+#### Scenario: format-agent is staged only during Phase B preparation
+
+- **WHEN** Phase A verifies a valid format-agent runtime source and the work
+  folder does not yet contain `format-agent-skill`
+- **THEN** Phase A reports the source as verified without copying files; the
+  orchestrator runs `preflight.py --prepare-format-agent` as a separate Phase B
+  preparation action, and final Phase B verifies the copy read-only
 
 #### Scenario: Phase A does not deploy or relocate artifacts
 

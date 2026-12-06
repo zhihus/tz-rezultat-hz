@@ -218,10 +218,11 @@ W00 — исходное состояние и базовые проверки
 - отдельный процесс Phase B должен проверить run-scoped handoff: `--run-id` → вывод sidecar из `<system-temp>/tz-rezultat-hz/preflight/<run_id>/phase-a.json`; проверить payload_sha256, run identity (run_id/work_root_sha256/host_fingerprint_sha256/deps_sha256/preflight_build_sha256), created_at/expires_at (max 4 ч); при любой невалидности — exit 1 с инструкцией перезапуска через Phase A;
 - Phase B переиспользует только stable-rows с совпадающими fingerprints; session-bound rows перевалидируются в новом процессе; session_id_sha256 mismatch invalidates только session-bound results, другие rows не задействованы;
 - проверить все Phase B dependencies и подготовленные project artifacts; B5/v8project запускается только как отдельная Phase B manifest row, не внутри Phase A plugin/runtime/helper;
+- format-agent runtime source проверяется в Phase A без копирования; work-folder copy создаётся только явным `preflight.py --prepare-format-agent` в Phase B preparation и проверяется read-only в финальной B;
 - `check_samples_layout` и `check_layout.check_project` вызываются с `read_only=True` в финальной Phase B; `--phase all` также использует read-only режим;
 - отсутствующие папки, root strays и документы, требующие переноса, дают FAIL/action без mkdir/move;
 - финальный dispatcher не вызывает find_config, не создаёт v8project.yaml, не меняет Git и не повторяет подготовительные мутации;
-- Phase A не разворачивает bundle skills в work-folder и не перемещает corrupt gen_py cache; renderer probe temp artifacts остаются scoped/cleaned;
+- Phase A не разворачивает bundle skills/format-agent в work-folder и не перемещает corrupt gen_py cache; format-agent копируется только отдельной командой `--prepare-format-agent` в Phase B preparation; renderer probe temp artifacts остаются scoped/cleaned;
 - до успешного Phase B индексация запрещена.
 
 **Граница:** не вызывать unica.search внутри подготовительной части Phase B.

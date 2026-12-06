@@ -206,7 +206,7 @@ Proposal/design/tasks перечисленных соседних changes про
 
 | Файл | Статус | Целевое содержание | Проверка |
 |---|---|---|---|
-| .zcode/skills/tz-rezultat-hz/scripts/preflight.py | UPDATE | Phase A/B orchestration; B5 is Phase B only; final B and `--phase all` use read-only sample/project layout; Phase A does not deploy a bundled skill into work or move gen_py cache; same-run handoff and exits 0/1/2 preserved. | Phase dispatch, read-only mutation regression, handoff, exit and mirror parity tests. |
+| .zcode/skills/tz-rezultat-hz/scripts/preflight.py | UPDATE | Phase A/B orchestration; B5 is Phase B only; final B/all are read-only for project/sample/layout and format-agent copy; Phase A does not deploy bundled skills/format-agent into work or move gen_py cache; `--prepare-format-agent` is an explicit Phase B prep action. | Phase dispatch, read-only mutation regression, handoff, exit and mirror parity tests. |
 | .zcode/skills/tz-rezultat-hz/scripts/find_config.py | UPDATE | Только project association/selection и projects.yaml; не подтверждает source-set discovery; не создаёт/исправляет v8project.yaml; не инициирует restart; exits 0/1/2/3/4. | Каждый exit code; ambiguous selection; проверка отсутствия side effect в v8project. |
 | .zcode/skills/tz-rezultat-hz/scripts/check_layout.py | UPDATE | Add `read_only=True`: report missing root folders, root strays, old versions and newer archived finals as FAIL/action without mkdir/move; default standalone repair mode remains compatible. | test_check_layout_read_only + existing layout suite. |
 | .zcode/skills/tz-rezultat-hz/scripts/final_gate.py | UPDATE | Cross-checks claimed production Steps against script PASS records; Step 8 record uses workspace-relative artifact refs. Progress is never live Unica readiness. | Progress tests cover missing records, relative refs and no live readiness. |
@@ -337,7 +337,7 @@ Proposal/design/tasks перечисленных соседних changes про
 | tests/test_gen_deps.py | ADD (W01) | Generator/registry: determinism, unique ids, exact phases A|B, order, required-missing rejection, id/name string-type rejection, drift/parity generated↔template, invalid generated file. Owner: W01. Статус: PASS (29/29). |
 | tests/test_deps_walk.py | VERIFY (W01) + UPDATE (W02) | W01 verifies name-based dispatch/order; W02 adds Phase A/B dispatch isolation and phase-specific status behavior. | W01 VERIFY: PASS (3/3); W02: focused phase dispatch tests. Owner of W02 changes: W02. |
 
-| tests/test_preflight_format_agent.py | VERIFY | format-agent integrity remains Phase A. |
+| tests/test_preflight_format_agent.py | UPDATE | Phase A validates source only; explicit `--prepare-format-agent` copies from the verified runtime; final B rejects a missing copy and never creates it. |
 | tests/test_preflight_grilling.py | VERIFY | grilling remains Phase A with requiredness preserved. |
 | tests/test_preflight_libreoffice.py | VERIFY | Renderer probe remains Phase A with optionality preserved. |
 | tests/test_preflight_soffice.py | VERIFY | Renderer detection matches aggregate verdict. |

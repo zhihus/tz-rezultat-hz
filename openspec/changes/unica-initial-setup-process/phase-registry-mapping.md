@@ -26,7 +26,7 @@ Rules:
 | A3 | Python/bootstrap runtime | Manifest row `runtime.bootstrap` (name: «tz-rezultat-hz bootstrap (python runtime)») | W01 ✅ | Yes |
 | A4 | Pinned package probes | Manifest row `runtime.pinned-packages` (name: «pinned packages: python-docx, PyYAML, PyMuPDF, lxml, pywin32») | W01 ✅ | Yes |
 | A5 | Settings | Separate check (`check_settings`) — not a dependency probe | W02 | No |
-| A6 | format-agent integrity | Separate check (`check_format_agent`) — not a registry row | W04 | No |
+| A6 | format-agent runtime-source integrity | Separate check (`check_format_agent`) — Phase A verifies runtime source only; no work-folder copy | W04/W08 corrective | No |
 | A7 | grilling | Manifest row `skill.grilling` | W01 ✅ | Yes |
 | A8 | tz-1c-style + other installed-skill integrity | Manifest rows `skill.tz-1c-style`, `skill.tz-rezultat-hz` (self-skill); `_skill_check` is read-only in Phase A/all: bundle-only skill is FAIL/action, no copy into work folder | W01/W08 corrective | Yes (2 rows) |
 | A9 | Word COM / LibreOffice renderer | Manifest rows `rendering.word-com` (required=false, win-x64), `rendering.libreoffice` (required=false); corrupt gen_py is WARN/action and is not moved by Phase A | W01/W08 corrective | Yes |
@@ -45,6 +45,7 @@ Rules:
 | B5 | v8project / source sets | Manifest row `unica.v8project` (name: «v8project.yaml (work folder)», required=true, Phase B); dispatched only as its own Phase B row, never inside Phase A plugin/runtime helper | W01/W08 corrective | Yes |
 | B6 | Git root and policy | Separate Phase B guard (cf/cfe path guard — runs after workspace/project context, before final read-only B) | W02 (orchestration) / W18 | No |
 | B7 | Repository readiness | Later Unica gate (search/control verification) — not a Preflight manifest entry | W13/W16 | No |
+| B8 | format-agent work-folder copy | Explicit Phase B preparation action `preflight.py --prepare-format-agent`; copies only a verified runtime source, refuses to overwrite an existing corrupt destination; final B/all validate read-only | W08 corrective | No |
 
 ## What is deliberately NOT a registry entry
 
@@ -60,6 +61,6 @@ Rules:
 
 - Phase A registry rows: 11 (A3, A4, A7, A8×2, A9×2, A10, A11, A12×2).
 - Phase B registry rows: 1 (B5).
-- Shared guards: 1 (A2). Preparation actions: 1 (B1). Separate checks: A1, A5,
+- Shared guards: 1 (A2). Preparation actions: 2 (B1, B8). Separate checks: A1, A5,
   A6, A8-tail, B2, B3, B4, B6, B7 — one owner and wave each, not listed as
   registry rows.

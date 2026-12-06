@@ -46,7 +46,7 @@ class TestOrder(unittest.TestCase):
             check_settings=mock.DEFAULT,
             check_format_agent=mock.DEFAULT,
             _emit_handoff=mock.DEFAULT,
-        ), mock.patch.object(preflight.subprocess, "run") as child_run:
+        ) as patched, mock.patch.object(preflight.subprocess, "run") as child_run:
             preflight.check_write.return_value = True
             preflight._emit_handoff.return_value = (True, "")
             preflight._reset_results()
