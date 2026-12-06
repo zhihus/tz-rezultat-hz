@@ -164,6 +164,45 @@ finally:
 run("missing-no-proxy → ДЕЙСТВИЕ без prefetch",
     "ДЕЙСТВИЕ" in out and "агент" in out and not calls)
 
+# --- W10: multi-page check, incomplete pagination, ready vs repositoryReady ---
+GREEN_PAGE = {"ok": True, "data": {"status": "ok", "ready": True,
+                                   "repositoryReady": True,
+                                   "readinessState": "complete", "checks": [],
+                                   "diagnostics": []},
+              "page": {"stoppedBy": "complete"}}
+READY_ONLY_PAGE = {"ok": True, "data": {"status": "ok", "ready": True,
+                                        "repositoryReady": False,
+                                        "readinessState": "complete",
+                                        "checks": [], "diagnostics": []},
+                    "page": {"stoppedBy": "complete"}}
+INCOMPLETE_PAGE = {"ok": True, "data": {"status": "ok", "ready": True,
+                                        "repositoryReady": True,
+                                        "readinessState": "working",
+                                        "checks": [], "diagnostics": []},
+                    "page": {"stoppedBy": "cursor"},
+                    "nextCursor": "cursor-2"}
+
+run("w10-multipage-both-pages-complete",
+    preflight._unica_readiness_stage11_ok({"hits": [{"x": 1}]},
+                                          [GREEN_PAGE, GREEN_PAGE], True) is True)
+run("w10-page-incomplete-stoppedBy-cursor",
+    preflight._unica_check_page_complete(INCOMPLETE_PAGE) is False)
+run("w10-page-incomplete-stage11-rejected",
+    preflight._unica_readiness_stage11_ok({"hits": [{"x": 1}]},
+                                          [GREEN_PAGE, INCOMPLETE_PAGE], True) is False)
+run("w10-ready-alone-not-sufficient",
+    preflight._unica_readiness_stage11_ok({"hits": [{"x": 1}]},
+                                          [READY_ONLY_PAGE], True) is False)
+run("w10-ready-and-repository-ready-sufficient",
+    preflight._unica_readiness_stage11_ok({"hits": [{"x": 1}]},
+                                          [GREEN_PAGE], True) is True)
+run("w10-cursor-loop-detected",
+    preflight._unica_check_page_has_cursor_loop(
+        [{"nextCursor": "abc"}, {"nextCursor": "abc"}]) is True)
+run("w10-cursor-loop-not-detected-on-distinct",
+    preflight._unica_check_page_has_cursor_loop(
+        [{"nextCursor": "a"}, {"nextCursor": "b"}]) is False)
+
 fails = [n for n, ok in results if not ok]
 print(f"ИТОГ: {'PASS' if not fails else 'FAIL'} "
       f"({len(results) - len(fails)}/{len(results)})")

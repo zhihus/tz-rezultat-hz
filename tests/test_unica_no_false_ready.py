@@ -78,6 +78,49 @@ run("info-warmup-line",
     "прогрев" in out and "первым живым вызовом" in out)
 run("session-check-wired", bool(sess_calls))
 
+# --- W10: failed/NotRun несмотря на ok:true + rejection paths ---
+GREEN = {"ok": True, "data": {"status": "ok", "ready": True,
+                              "repositoryReady": True,
+                              "readinessState": "complete", "checks": [],
+                              "diagnosticCount": 0, "diagnostics": []},
+         "page": {"stoppedBy": "complete"}}
+FAILED_OK = {"ok": True, "summary": "workspace readiness reported findings",
+             "data": {"status": "failed", "ready": False,
+                      "repositoryReady": False,
+                      "readinessState": "complete", "checks": [],
+                      "diagnosticCount": 1,
+                      "diagnostics": [{"code": "source_roots_missing",
+                                       "message": "No v8project.yaml ..."}]},
+             "page": {"stoppedBy": "complete"}}
+NOT_RUN = {"ok": True, "data": {"status": "not_run", "ready": True,
+                                "repositoryReady": True,
+                                "readinessState": "complete", "checks": [],
+                                "diagnostics": []},
+           "page": {"stoppedBy": "complete"}}
+
+run("w10-failed-with-ok-true-verdict-not-ok",
+    preflight._unica_check_page_verdict_ok(FAILED_OK) is False)
+run("w10-failed-with-ok-true-not-stage11",
+    preflight._unica_readiness_stage11_ok({"hits": [{"x": 1}]}, [FAILED_OK], True) is False)
+run("w10-not-run-not-stage11",
+    preflight._unica_readiness_stage11_ok({"hits": [{"x": 1}]}, [NOT_RUN], True) is False)
+run("w10-control-search-ok-false-not-stage11",
+    preflight._unica_readiness_stage11_ok({"ok": False, "hits": [{"x": 1}]}, [GREEN], True) is False)
+run("w10-control-search-empty-not-stage11",
+    preflight._unica_readiness_stage11_ok({"ok": True, "hits": []}, [GREEN], True) is False)
+run("w10-control-search-empty-rejected",
+    preflight._unica_control_search_valid({"ok": True, "hits": []}) is False)
+run("w10-control-search-valid-hits",
+    preflight._unica_control_search_valid({"ok": True, "hits": [{"x": 1}]}) is True)
+run("w10-stage11-full-evidence-ok",
+    preflight._unica_readiness_stage11_ok({"hits": [{"x": 1}]}, [GREEN], True) is True)
+run("w10-stage11-metadata-failure-not-ready",
+    preflight._unica_readiness_stage11_ok({"hits": [{"x": 1}]}, [GREEN], False) is False)
+run("w10-stage11-no-premature-readiness-empty-pages",
+    preflight._unica_readiness_stage11_ok({"hits": [{"x": 1}]}, [], True) is False)
+run("w10-stage11-no-premature-readiness-non-dict-page",
+    preflight._unica_readiness_stage11_ok({"hits": [{"x": 1}]}, ["not-a-dict"], True) is False)
+
 fails = [n for n, ok in results if not ok]
 print(f"ИТОГ: {'PASS' if not fails else 'FAIL'} ({len(results) - len(fails)}/{len(results)})")
 sys.exit(1 if fails else 0)

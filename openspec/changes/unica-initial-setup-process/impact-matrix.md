@@ -206,7 +206,7 @@ Proposal/design/tasks перечисленных соседних changes про
 
 | Файл | Статус | Целевое содержание | Проверка |
 |---|---|---|---|
-| .zcode/skills/tz-rezultat-hz/scripts/preflight.py | UPDATE | Phase A/B orchestration; B5 is Phase B only; final B/all are read-only for project/sample/layout and format-agent copy; Phase A does not deploy bundled skills/format-agent into work or move gen_py cache; `--prepare-format-agent` is an explicit Phase B prep action. | Phase dispatch, read-only mutation regression, handoff, exit and mirror parity tests. |
+| .zcode/skills/tz-rezultat-hz/scripts/preflight.py | UPDATE | Phase A/B orchestration; W10 readiness tail (pure helpers): check-page evidence/completeness (stoppedBy complete or readinessState complete), verdict ok (ok:true does NOT override failed/NotRun), ready AND repositoryReady required, diagnostics/checks empty, metadata read gate; cursor-loop detection. B5 is Phase B only; final B/all are read-only for project/sample/layout and format-agent copy; Phase A does not deploy bundled skills/format-agent into work or move gen_py cache; `--prepare-format-agent` is an explicit Phase B prep action. | Phase dispatch, read-only mutation regression, handoff, exit and mirror parity tests. |
 | .zcode/skills/tz-rezultat-hz/scripts/find_config.py | UPDATE | Только project association/selection и projects.yaml; не подтверждает source-set discovery; не создаёт/исправляет v8project.yaml; не инициирует restart; exits 0/1/2/3/4. | Каждый exit code; ambiguous selection; проверка отсутствия side effect в v8project. |
 | .zcode/skills/tz-rezultat-hz/scripts/check_layout.py | UPDATE | Add `read_only=True`: report missing root folders, root strays, old versions and newer archived finals as FAIL/action without mkdir/move; default standalone repair mode remains compatible. | test_check_layout_read_only + existing layout suite. |
 | .zcode/skills/tz-rezultat-hz/scripts/final_gate.py | UPDATE | Cross-checks claimed production Steps against script PASS records; Step 8 record uses workspace-relative artifact refs. Progress is never live Unica readiness. | Progress tests cover missing records, relative refs and no live readiness. |
@@ -328,7 +328,7 @@ Proposal/design/tasks перечисленных соседних changes про
 | tests/test_preflight_restart.py | UPDATE | No restart on v8project; reconnect only on proven mismatch/link failure. | Owner W02 (preflight orchestration contract); re-run in W19 full suite. |
 | tests/test_preflight_unica_index.py | UPDATE | Search only after final B; known control symbol; no false ready. |
 | tests/test_preflight_unica_mcp.py | UPDATE | Active-session evidence; initialize alone is insufficient. |
-| tests/test_preflight_unica_pf12.py | UPDATE | Phase order, handoff, structured results and full report. |
+| tests/test_preflight_unica_pf12.py | UPDATE | Phase order, handoff, structured results and full report. W10: multi-page check; incomplete pagination (stoppedBy cursor / working readinessState) not READY; ready without repositoryReady not READY; cursor-loop detection. |
 | tests/test_preflight_proc_cleanup.py | VERIFY | Child process cleanup/resource safety preserved. |
 | tests/test_preflight_harness.py | UPDATE | ZCode-only evidence; no inference from missing session ID; non-ZCode explicitly NOT supported in this change — missing ZCode evidence yields INCOMPLETE; absence of non-ZCode support does not block W19. |
 | tests/test_preflight_skills.py | UPDATE | Preserve full-depth skill integrity checks; Phase A/all bundle-only skills report missing/action without writing into work. |
@@ -346,10 +346,10 @@ Proposal/design/tasks перечисленных соседних changes про
 | tests/test_proxy_host_port.py | VERIFY | Registry proxy parser remains correct. |
 | tests/test_proxy_scheme.py | VERIFY | Proxy schemes and transport diagnostics remain correct. |
 | tests/test_preflight_platform_tools.py | ADD (W05 corrective) | PowerShell/WScript absence → non-blocking WARN (diagnostics + ДЕЙСТВИЕ preserved, no user-facing blocking message); Windows x64 arch detection (`_target`/`_unica_target`); pywin32 gating; host-probes take no workspace args. Owner: W05. |
-| tests/test_unica_first_call_order.py | UPDATE | First live view; final B before first search. |
+| tests/test_unica_first_call_order.py | UPDATE | First live view; final B before first search. W10: control BSL symbol selection and exact (corpus=text, role=symbol) control search params; stale doc-order assertions updated to the W07/W08 INDEXING contract (INDEXING marker before DESCRIPTION GATE). |
 | tests/test_unica_session_check.py | UPDATE | Active-session identity/evidence; reconnect only on failure. |
-| tests/test_unica_no_false_ready.py | UPDATE | Handshake/view/search/check/metadata are not conflated. |
-| tests/test_unica_probe_verdict.py | UPDATE | Empty/error/pending/valid outcomes. |
+| tests/test_unica_no_false_ready.py | UPDATE | Handshake/view/search/check/metadata are not conflated. W10: failed/NotRun despite ok:true not Stage 11; empty control search / ok:false not ready; metadata failure not READY. |
+| tests/test_unica_probe_verdict.py | UPDATE | Empty/error/pending/valid outcomes. W10: metadata read required; check-evidence gate enforced before metadata success. |
 | tests/test_unica_warmup_verdict.py | UPDATE | Current task contract, same taskId and bounded wait. |
 | tests/test_unica_mcp_config.py | VERIFY | Package identity and active MCP config remain verified. | Owner W06 (Unica Phase A handshake/session evidence); re-run in W19. |
 | tests/test_find_config_exitcodes.py | UPDATE | Exit 0/1/2/3/4 and selection pause. |

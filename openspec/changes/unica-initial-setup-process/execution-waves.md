@@ -274,6 +274,8 @@ W00 — исходное состояние и базовые проверки
 
 **Граница:** успешный search сам по себе не означает readiness.
 
+**Evidence (2026-12-06, workspace uninitialized):** helper contracts implemented and proven by focused tests (control symbol selection, exact control search params, multi-page completeness, ready AND repositoryReady, verdicts, cursor-loop detection, metadata gate). Live control-symbol selection from an actually-read BSL module is INCOMPLETE — workspace has no source roots (`unica.view {}` → `sourceSets: []`, `effectiveSourceSet: null`; `unica.check {}` → `status: "failed"` + `source_roots_missing` despite `ok: true`). Re-run the live part after a v8project.yaml/source-set exists.
+
 ## W11. Durable progress, fingerprints и resume
 
 **Зависит от:** W10.  
