@@ -163,18 +163,18 @@ def main():
 
     for path in standalone:
         label = os.path.basename(path)
-        results.append((label, *run(label, [PY, "-I", path], args.timeout)))
+        results.append((label, *run(label, [PY, "-X", "utf8", "-I", path], args.timeout)))
 
     if args.mode in ("regression", "full"):
         results.append(("run_stage2_tests.py", *run(
             "run_stage2_tests.py",
-            [PY, os.path.join(HERE, "run_stage2_tests.py")],
+            [PY, "-X", "utf8", os.path.join(HERE, "run_stage2_tests.py")],
             args.timeout)))
 
     if args.mode == "full":
         results.append(("run_tests.py --all --require-samples", *run(
             "run_tests.py --all --require-samples",
-            [PY, os.path.join(HERE, "run_tests.py"), "--all",
+            [PY, "-X", "utf8", os.path.join(HERE, "run_tests.py"), "--all",
              "--require-samples"],
             args.element_timeout)))
 
