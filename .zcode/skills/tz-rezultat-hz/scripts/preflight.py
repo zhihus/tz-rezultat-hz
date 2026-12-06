@@ -2085,18 +2085,35 @@ def _unica_check_item_ok(item):
 
 
 def _unica_check_pages_complete(pages):
-    """Промежуточные страницы имеют nextCursor/next; последняя — stoppedBy=complete."""
+    """Проверяет полную последовательность страниц без пропусков и циклов.
+
+    Поддерживаются два фактически используемых представления:
+    1) каждая page-запись уже имеет stoppedBy=complete и не несёт cursor;
+    2) промежуточные записи имеют nextCursor/next, последняя — stoppedBy=complete.
+    Неизвестные/не-словарные записи всегда означают INCOMPLETE.
+    """
     if not isinstance(pages, list) or not pages:
         return False
+    if any(not isinstance(page, dict) for page in pages):
+        return False
+
+    def has_continuation(page):
+        cursor = page.get("nextCursor") or page.get("next")
+        return bool(cursor or page.get("hasMore") or page.get("has_more"))
+
+    # Некоторые Unica responses return each collected page as independently
+    # complete. Accept this only when no page advertises further pagination.
+    if all(_unica_check_page_complete(page) and not has_continuation(page)
+           for page in pages):
+        return not _unica_check_page_has_cursor_loop(pages)
+
+    # Cursor-chain representation: every non-terminal page must expose its
+    # outgoing cursor; the terminal page must be explicitly complete.
     for page in pages[:-1]:
-        if not isinstance(page, dict) or _unica_check_page_complete(page):
-            return False
-        next_cursor = page.get("nextCursor") or page.get("next")
-        if next_cursor is None or next_cursor == "" or next_cursor == [] or next_cursor == {}:
+        if _unica_check_page_complete(page) or not has_continuation(page):
             return False
     last = pages[-1]
-    if (last.get("nextCursor") or last.get("next")
-            or last.get("hasMore") or last.get("has_more")):
+    if has_continuation(last):
         return False
     return (_unica_check_page_complete(last)
             and not _unica_check_page_has_cursor_loop(pages))
