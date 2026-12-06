@@ -95,6 +95,7 @@ with tempfile.TemporaryDirectory() as td:
     r = invoke("--path", td, "--work", td)
     run("no-hits-exit-3", r.returncode == 3)
     run("no-hits-report", "признаки конфигурации 1С не найдены" in (r.stdout or ""))
+    run("no-hits-warn", "[WARN] ассоциация конфигурации и проекта не определена" in (r.stdout or ""))
     run("no-hits-pauses-project", "Подготовка проекта приостановлена" in (r.stdout or ""))
     run("no-hits-blocking-message", "Работа остановлена." in (r.stdout or ""))
 

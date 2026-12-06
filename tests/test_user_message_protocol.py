@@ -93,6 +93,7 @@ class UserMessageProtocolTests(unittest.TestCase):
     def test_find_config_exit3_emits_pause_not_restart(self):
         output = self.capture(find_config._pause_for_association)
         self.assertEqual(output.count("[USER_MESSAGE]"), 1)
+        self.assertIn("[WARN] ассоциация конфигурации и проекта не определена", output)
         self.assertIn("Подготовка проекта приостановлена", output)
         self.assertIn("Работа остановлена.", output)
         self.assertNotIn("перезапуст", output.lower())
