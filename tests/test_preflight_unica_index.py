@@ -107,7 +107,7 @@ run("w09-decision-provider-absent",
     and _WD(0, 0, {"result": {"content": [{"text": "provider_absent: index not available"}]}})["reason"] == "provider_absent")
 run("w09-decision-result-present-stops",
     _WD(0, 0, {"status": "done"})["reason"] == "result_present"
-    and _WD(0, 0, {"ok": True})["reason"] == "result_present")
+    and _WD(0, 0, {"ok": True})["reason"] == "not_pending")
 run("w09-decision-not-pending-stops",
     _WD(0, 0, {"result": {"content": [{"text": "неожиданный ответ"}]}})["reason"] == "not_pending")
 run("w09-decision-task-id-preserved",

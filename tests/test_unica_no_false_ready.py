@@ -189,6 +189,18 @@ run("w10-unrecognized-page-shape-fails-closed-without-recursion",
 run("w10-english-bsl-procedure-signature",
     preflight._unica_control_symbol_from_text("Procedure BuildDocument()") == "BuildDocument")
 
+run("w10-final-complete-with-next-cursor-is-inconsistent",
+    preflight._unica_check_pages_complete([
+        {"ok": True, "data": {"status": "ok", "ready": True,
+                              "repositoryReady": True, "readinessState": "complete",
+                              "checks": [], "diagnostics": []},
+         "page": {"stoppedBy": "complete"}, "nextCursor": "unexpected"}
+    ]) is False)
+run("w10-empty-hit-item-is-not-control-search",
+    preflight._unica_control_search_valid({"hits": [{}]}) is False)
+run("w10-indexing-status-is-not-control-search-ready",
+    preflight._unica_control_search_valid({"status": "indexing", "hits": [{"id": 1}]}) is False)
+
 fails = [n for n, ok in results if not ok]
 print(f"ИТОГ: {'PASS' if not fails else 'FAIL'} ({len(results) - len(fails)}/{len(results)})")
 sys.exit(1 if fails else 0)

@@ -1863,7 +1863,7 @@ def _unica_wait_is_error(payload):
 
 
 def _unica_wait_result_present(payload):
-    """Признак завершённого результата (status done/complete/ok / ok==True)."""
+    """Признак завершения по terminal status; ok:true — только transport success."""
     if not isinstance(payload, dict) or _unica_wait_is_error(payload):
         return False
     states = []
@@ -2025,6 +2025,7 @@ _UNICA_SUCCESS_STATES = frozenset((
 ))
 _UNICA_FAILURE_STATES = frozenset((
     "failed", "not_run", "notrun", "error", "errored", "not_ready",
+    "working", "pending", "indexing", "incomplete", "partial", "cancelled", "canceled",
 ))
 
 
@@ -2093,7 +2094,11 @@ def _unica_check_pages_complete(pages):
         next_cursor = page.get("nextCursor") or page.get("next")
         if next_cursor is None or next_cursor == "" or next_cursor == [] or next_cursor == {}:
             return False
-    return (_unica_check_page_complete(pages[-1])
+    last = pages[-1]
+    if (last.get("nextCursor") or last.get("next")
+            or last.get("hasMore") or last.get("has_more")):
+        return False
+    return (_unica_check_page_complete(last)
             and not _unica_check_page_has_cursor_loop(pages))
 
 
@@ -2137,7 +2142,7 @@ def _unica_control_search_valid(results):
         if not isinstance(key, str):
             continue
         low_key = key.lower()
-        if low_key in hit_fields and isinstance(value, (list, tuple)) and len(value) > 0:
+        if low_key in hit_fields and isinstance(value, (list, tuple)) and any(bool(item) for item in value):
             return True
         if low_key in ("count", "total", "totalhits") and isinstance(value, int) and not isinstance(value, bool):
             if value > 0:
