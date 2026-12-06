@@ -123,13 +123,8 @@ class UserMessageProtocolTests(unittest.TestCase):
         self.capture(lambda: user_messages.emit_user_message("grilling_optional"))
         self.assertFalse(user_messages.has_emitted_blocking_user_message())
 
-    def test_restart_is_emitted_once_as_ready_user_message(self):
-        output = self.capture(lambda: find_config._print_restart("zcode"))
-        self.assertEqual(output.count("[USER_MESSAGE]"), 1)
-        self.assertIn("Текущая сессия ZCode", output)
-        self.assertIn("Работа остановлена до перезапуска сессии.", output)
-        self.assertNotIn("Чтобы продолжить составление ТЗ", output)
-
+    def test_find_config_has_no_session_restart_contract(self):
+        self.assertFalse(hasattr(find_config, "_print_restart"))
     def test_unica_session_failure_is_not_mislabeled_as_new_config_restart(self):
         key = preflight._user_message_for(
             preflight._FAIL, "Unica session", "сервер не подключён")
