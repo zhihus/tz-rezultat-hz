@@ -209,7 +209,7 @@ W00 — исходное состояние и базовые проверки
 
 **Зависит от:** W07.  
 **Основной файл:** scripts/preflight.py.  
-**Тесты:** test_preflight_deps.py, test_preflight_order.py, test_check_projects.py, test_check_layout_read_only.py, test_preflight_skills.py, test_preflight_gen_py.py, test_run59_preflight_guard.py, test_preflight_phase_handoff.py.
+**Тесты:** test_preflight_deps.py, test_preflight_order.py, test_check_projects.py, test_check_layout_read_only.py, test_preflight_skills.py, test_preflight_gen_py.py, test_preflight_format_agent.py, test_run59_preflight_guard.py, test_preflight_phase_handoff.py.
 
 **Предварительное условие процесса:** агент уже получил фактические данные через unica.view {}, выполнил association, подготовил v8project.yaml по этим данным, выполнил Git/policy preparation и повторный unica.view {}.
 
