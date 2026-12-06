@@ -1847,17 +1847,34 @@ def _unica_wait_delay_ms(payload, poll_index):
     return UNICA_WAIT_FALLBACK_DELAYS[idx] * 1000
 
 
-def _unica_wait_result_present(payload):
-    """Признак завершённого результата (status done/complete/ok / ok==True)."""
+def _unica_wait_is_error(payload):
+    """True только для явной ошибки transport/task."""
     if not isinstance(payload, dict):
         return False
     for key, value in _unica_payload_walk(payload):
-        if isinstance(key, str) and key.lower() in ("status", "state") and isinstance(value, str):
-            if value.lower() in ("done", "complete", "completed", "finished", "ok", "success"):
-                return True
-        if isinstance(key, str) and key.lower() == "ok" and value is True:
+        if isinstance(key, str) and key.lower() == "error" and value:
             return True
+        if isinstance(key, str) and key.lower() == "iserror" and value is True:
+            return True
+        if isinstance(key, str) and key.lower() in ("status", "state") and isinstance(value, str):
+            if value.strip().lower() in ("failed", "error", "errored", "cancelled", "canceled"):
+                return True
     return False
+
+
+def _unica_wait_result_present(payload):
+    """Признак завершённого результата (status done/complete/ok / ok==True)."""
+    if not isinstance(payload, dict) or _unica_wait_is_error(payload):
+        return False
+    states = []
+    for key, value in _unica_payload_walk(payload):
+        if isinstance(key, str) and key.lower() in ("status", "state") and isinstance(value, str):
+            states.append(value.strip().lower())
+    # Pending state takes precedence over an outer MCP ok:true wrapper.
+    if any(v in ("working", "pending", "indexing", "running") for v in states):
+        return False
+    return any(v in ("done", "complete", "completed", "finished", "ok", "success", "succeeded")
+               for v in states)
 
 
 def _unica_wait_is_pending(payload):
@@ -1890,33 +1907,68 @@ def _unica_wait_is_provider_absent(payload):
     return False
 
 
-def _unica_wait_decision(polls_done, elapsed_ms, payload, cancelled=False):
-    """Одно решение опроса индекса (W09).
+def _unica_wait_is_search_retry(payload):
+    """dependencyPending/indexing без taskId требует повторить search после паузы."""
+    if not isinstance(payload, dict):
+        return False
+    for _key, value in _unica_payload_walk(payload):
+        if isinstance(value, str):
+            low = value.strip().lower()
+            if "dependencypending" in low or low == "indexing" or low.startswith("indexing:"):
+                return True
+    return False
 
-    Возвращает dict {action, reason, delay_ms, task_id}:
-    - cancellation → stop;
-    - provider_absent → stop (передача шага пользователю);
-    - исчерпание попыток/времени → stop;
-    - завершённый результат → stop (готовность — не ожидание);
-    - не pending → stop;
-    - иначе wait с delay_ms.
 
-    'wait' НЕ означает readiness: readiness — отдельное решение (W10).
+def _unica_wait_decision(polls_done, elapsed_ms, payload, cancelled=False,
+                         expected_task_id=None):
+    """Решение следующего шага ожидания (W09).
+
+    expected_task_id — исходный taskId первого async-ответа. Если poll-ответ
+    его не повторяет, возвращается исходный ID; другой ID блокирует polling.
+    Ожидание никогда само по себе не означает readiness.
     """
-    task_id = _unica_task_id_from(payload)
+    actual_task_id = _unica_task_id_from(payload)
     if cancelled:
-        return {"action": "stop", "reason": "cancellation", "delay_ms": 0, "task_id": task_id}
+        return {"action": "stop", "reason": "cancellation", "delay_ms": 0,
+                "task_id": expected_task_id or actual_task_id}
     if _unica_wait_is_provider_absent(payload):
-        return {"action": "stop", "reason": "provider_absent", "delay_ms": 0, "task_id": task_id}
-    if polls_done >= UNICA_WAIT_MAX_POLLS:
-        return {"action": "stop", "reason": "max_polls_reached", "delay_ms": 0, "task_id": task_id}
-    if elapsed_ms >= UNICA_WAIT_MAX_TOTAL_MS:
-        return {"action": "stop", "reason": "max_total_wait_reached", "delay_ms": 0, "task_id": task_id}
+        return {"action": "stop", "reason": "provider_absent", "delay_ms": 0,
+                "task_id": expected_task_id or actual_task_id}
+    if _unica_wait_is_error(payload):
+        return {"action": "stop", "reason": "task_error", "delay_ms": 0,
+                "task_id": expected_task_id or actual_task_id}
+
+    if expected_task_id is not None:
+        expected = str(expected_task_id).strip()
+        if not expected:
+            return {"action": "stop", "reason": "invalid_expected_task_id",
+                    "delay_ms": 0, "task_id": None}
+        if actual_task_id is not None and actual_task_id != expected:
+            return {"action": "stop", "reason": "task_id_mismatch",
+                    "delay_ms": 0, "task_id": expected}
+        task_id = expected
+    else:
+        task_id = actual_task_id
+
+    # Успех на последнем разрешённом poll должен быть принят; ok:true без
+    # terminal status не считается завершённым task.
     if _unica_wait_result_present(payload):
-        return {"action": "stop", "reason": "result_present", "delay_ms": 0, "task_id": task_id}
+        return {"action": "stop", "reason": "result_present",
+                "delay_ms": 0, "task_id": task_id}
+    if polls_done >= UNICA_WAIT_MAX_POLLS:
+        return {"action": "stop", "reason": "max_polls_reached",
+                "delay_ms": 0, "task_id": task_id}
+    if elapsed_ms >= UNICA_WAIT_MAX_TOTAL_MS:
+        return {"action": "stop", "reason": "max_total_wait_reached",
+                "delay_ms": 0, "task_id": task_id}
     if not _unica_wait_is_pending(payload):
-        return {"action": "stop", "reason": "not_pending", "delay_ms": 0, "task_id": task_id}
+        return {"action": "stop", "reason": "not_pending",
+                "delay_ms": 0, "task_id": task_id}
+    if task_id is None and not _unica_wait_is_search_retry(payload):
+        return {"action": "stop", "reason": "missing_task_id",
+                "delay_ms": 0, "task_id": None}
     return {"action": "wait", "reason": "pending",
+            "mode": "task_poll" if task_id else "search_retry",
             "delay_ms": _unica_wait_delay_ms(payload, polls_done),
             "task_id": task_id}
 
@@ -1954,59 +2006,48 @@ def _unica_check_page_evidence(page):
             "repositoryReady": data.get("repositoryReady") is True,
             "readinessState": data.get("readinessState"),
             "stoppedBy": page_obj.get("stoppedBy") or page.get("stoppedBy"),
+            "diagnostics": data.get("diagnostics") if isinstance(data.get("diagnostics"), list) else None,
+            "diagnosticCount": data.get("diagnosticCount"),
             "diagnosticCodes": [
                 d.get("code") for d in (data.get("diagnostics") or [])
                 if isinstance(d, dict) and d.get("code")
             ],
-            "checksCount": len(data.get("checks") or []),
+            "checks": data.get("checks") if isinstance(data.get("checks"), list) else None,
+            "checksCount": len(data.get("checks") or []) if isinstance(data.get("checks"), list) else -1,
         }
     # fallback (не сверенная форма): защищающий обход
-    return {
-        "status": None,
-        "ready": _unica_check_page_has_ready_flags(page)[0],
-        "repositoryReady": _unica_check_page_has_ready_flags(page)[1],
-        "readinessState": None,
-        "stoppedBy": page.get("stoppedBy") or page.get("stopped_by"),
-        "diagnosticCodes": None,
-        "checksCount": -1,
-    }
+    return {}
 
 
-def _unica_check_page_complete(page):
-    """True, если страница check завершена (page.stoppedBy === "complete" —
-    подтверждённый маркер; data.readinessState === "complete"; иначе —
-    fallback: отсутствие курсора и отсутствие признака продолжения)."""
-    if not isinstance(page, dict):
-        return False
-    ev = _unica_check_page_evidence(page)
-    if ev.get("stoppedBy") == "complete":
-        return True
-    if ev.get("readinessState") == "complete":
-        return True
-    if not page.get("next") and not page.get("nextCursor") and not page.get("cursor") \
-       and not page.get("hasMore") and not page.get("has_more"):
-        return True
-    return False
+_UNICA_SUCCESS_STATES = frozenset((
+    "ok", "ready", "success", "succeeded", "passed", "pass",
+    "complete", "completed",
+))
+_UNICA_FAILURE_STATES = frozenset((
+    "failed", "not_run", "notrun", "error", "errored", "not_ready",
+))
 
 
 def _unica_check_page_verdict_ok(page):
-    """Вердикт страницы: status НЕ in {failed, not_run, notrun, error, errored}.
-    ok:true при status=failed/NotRun НЕ считается успехом."""
-    if not isinstance(page, dict):
+    """Страница валидна только при явном ok:true и успешном data.status."""
+    if not isinstance(page, dict) or page.get("ok") is not True:
+        return False
+    ev = _unica_check_page_evidence(page)
+    status = ev.get("status")
+    if not isinstance(status, str) or status.strip().lower() not in _UNICA_SUCCESS_STATES:
+        return False
+    readiness_state = ev.get("readinessState")
+    if not isinstance(readiness_state, str) or readiness_state.strip().lower() not in _UNICA_SUCCESS_STATES:
         return False
     for key, value in _unica_payload_walk(page):
         if isinstance(key, str) and key.lower() in ("status", "state") and isinstance(value, str):
-            if value.lower() in ("failed", "not_run", "notrun", "error", "errored"):
-                return False
-        if isinstance(value, str):
-            low = value.lower()
-            if "not_run" in low or "notrun" in low:
+            if value.strip().lower() in _UNICA_FAILURE_STATES:
                 return False
     return True
 
 
 def _unica_check_page_has_ready_flags(page):
-    """Раскладка ready/repositoryReady (сверенная форма data + fallback walk)."""
+    """Возвращает только явно присутствующие ready/repositoryReady flags."""
     if not isinstance(page, dict):
         return False, False
     ev = _unica_check_page_evidence(page)
@@ -2014,19 +2055,56 @@ def _unica_check_page_has_ready_flags(page):
 
 
 def _unica_check_page_diagnostics(page):
-    """Коды диагностики страницы (сверенная форма). Пустой список — нет
-    диагностик; None — fallback (несверено)."""
+    """Возвращает исходный diagnostics[]; None означает отсутствие evidence."""
     ev = _unica_check_page_evidence(page)
-    return ev.get("diagnosticCodes")
+    return ev.get("diagnostics")
+
+
+def _unica_check_page_complete(page):
+    """Только явный page.stoppedBy=complete подтверждает конец пагинации."""
+    if not isinstance(page, dict):
+        return False
+    ev = _unica_check_page_evidence(page)
+    return ev.get("stoppedBy") == "complete"
+
+
+def _unica_check_item_ok(item):
+    """Каждая непустая checks[] запись должна иметь явный положительный verdict."""
+    if not isinstance(item, dict) or item.get("ok") is False:
+        return False
+    states = []
+    for key, value in _unica_payload_walk(item):
+        if isinstance(key, str) and key.lower() in ("status", "verdict", "outcome", "result") and isinstance(value, str):
+            states.append(value.strip().lower())
+    if any(state in _UNICA_FAILURE_STATES for state in states):
+        return False
+    if states:
+        return all(state in _UNICA_SUCCESS_STATES for state in states)
+    return item.get("ok") is True
+
+
+def _unica_check_pages_complete(pages):
+    """Промежуточные страницы имеют nextCursor/next; последняя — stoppedBy=complete."""
+    if not isinstance(pages, list) or not pages:
+        return False
+    for page in pages[:-1]:
+        if not isinstance(page, dict) or _unica_check_page_complete(page):
+            return False
+        next_cursor = page.get("nextCursor") or page.get("next")
+        if next_cursor is None or next_cursor == "" or next_cursor == [] or next_cursor == {}:
+            return False
+    return (_unica_check_page_complete(pages[-1])
+            and not _unica_check_page_has_cursor_loop(pages))
 
 
 def _unica_control_symbol_from_text(text):
-    """Извлекает реальное имя BSL метода/процедуры/функции из содержимого
-    модуля (Процедура X( / Функция X() / Метод X(. Возвращает имя или None —
-    ничего не выдумывать."""
+    """Извлекает имя существующей BSL-процедуры/функции из реально прочитанного модуля."""
     if not isinstance(text, str):
         return None
-    m = re.search(r"(?:Процедура|Функция|Метод)\s+([A-Za-z_А-Яа-яЁё][A-Za-z0-9_А-Яа-яЁё]*)\s*\(", text)
+    m = re.search(
+        r"(?:Процедура|Функция|Метод|Procedure|Function|Method)\s+"
+        r"([A-Za-z_А-Яа-яЁё][A-Za-z0-9_А-Яа-яЁё]*)\s*\(",
+        text, re.IGNORECASE)
     return m.group(1) if m else None
 
 
@@ -2038,74 +2116,72 @@ def _unica_control_search_params(symbol):
 
 
 def _unica_control_search_valid(results):
-    """Контрольный search: не пустой, не error, не status empty."""
+    """Search валиден только при явном непустом hit/result payload, не content-text."""
     if not isinstance(results, dict):
         return False
-    if results.get("ok") is False:
-        return False
+    hit_fields = ("hits", "matches", "results", "items")
     for key, value in _unica_payload_walk(results):
-        if isinstance(key, str) and key.lower() in ("iserror",) and value is True:
+        if not isinstance(key, str):
+            continue
+        low_key = key.lower()
+        if low_key == "error" and value:
             return False
-        if isinstance(value, str) and "invalid_state" in value.lower():
+        if low_key == "iserror" and value is True:
             return False
-        if isinstance(key, str) and key.lower() == "status" and isinstance(value, str):
-            if value.lower() in ("empty", "error", "failed", "not_ready"):
+        if low_key == "ok" and value is False:
+            return False
+        if low_key in ("status", "state") and isinstance(value, str):
+            if value.strip().lower() in _UNICA_FAILURE_STATES | {"empty"}:
                 return False
     for key, value in _unica_payload_walk(results):
-        if isinstance(value, list) and value:
+        if not isinstance(key, str):
+            continue
+        low_key = key.lower()
+        if low_key in hit_fields and isinstance(value, (list, tuple)) and len(value) > 0:
             return True
-        if isinstance(key, str) and key.lower() in ("hits", "matches", "results", "items", "count", "total"):
-            if isinstance(value, int) and value > 0:
-                return True
-            if isinstance(value, (list, tuple)) and len(value) > 0:
+        if low_key in ("count", "total", "totalhits") and isinstance(value, int) and not isinstance(value, bool):
+            if value > 0:
                 return True
     return False
 
 
 def _unica_readiness_stage11_ok(control_search_results, check_pages, metadata_read_ok):
-    """Итоговая сборка Stage 11. Требует: контрольный search валиден, каждая
-    страница check помечена complete, status не failed/NotRun, ready И
-    repositoryReady обои true в data, списки диагностик и checks пусты (или
-    не сверены), и metadata read подтверждён. ok:true НЕ перезаписывает
-    failed/NotRun/незавершённую пагинацию."""
+    """Stage 11 gate: control search, все страницы/checks, diagnostics и metadata."""
     if not _unica_control_search_valid(control_search_results):
         return False
-    if not isinstance(check_pages, list) or not check_pages:
+    if not _unica_check_pages_complete(check_pages):
         return False
-    for p in check_pages:
-        ev = _unica_check_page_evidence(p)
-        if not ev:
-            return False
-        if not _unica_check_page_complete(p):
-            return False
-        if not _unica_check_page_verdict_ok(p):
-            return False
-        if ev.get("status") in ("failed", "not_run", "notrun", "error", "errored"):
+    for page in check_pages:
+        ev = _unica_check_page_evidence(page)
+        if not ev or not _unica_check_page_verdict_ok(page):
             return False
         if ev.get("ready") is not True or ev.get("repositoryReady") is not True:
             return False
-        diags = ev.get("diagnosticCodes")
-        if diags is None or diags:
+        diagnostics = ev.get("diagnostics")
+        if not isinstance(diagnostics, list) or diagnostics:
             return False
-        if ev.get("checksCount", -1) != 0:
+        diagnostic_count = ev.get("diagnosticCount")
+        if diagnostic_count is not None:
+            if isinstance(diagnostic_count, bool) or diagnostic_count != len(diagnostics):
+                return False
+        checks = ev.get("checks")
+        if not isinstance(checks, list) or not all(_unica_check_item_ok(item) for item in checks):
             return False
-    if not metadata_read_ok:
-        return False
-    return True
+    return metadata_read_ok is True
 
 
 def _unica_check_page_has_cursor_loop(pages, seen_cursors=None):
-    """Обнаружение цикла по курсорам (повторяющийся nextCursor/nextPage)."""
+    """Обнаружение повторного nextCursor/next; current cursor не считается next."""
     if not isinstance(pages, list):
         return False
     if seen_cursors is None:
         seen_cursors = set()
-    for p in pages:
-        if not isinstance(p, dict):
+    for page in pages:
+        if not isinstance(page, dict):
             continue
-        cur = p.get("nextCursor") or p.get("cursor") or p.get("next")
-        if cur is not None:
-            key = str(cur)
+        cursor = page.get("nextCursor") or page.get("next")
+        if cursor is not None:
+            key = json.dumps(cursor, sort_keys=True, ensure_ascii=False, default=str)
             if key in seen_cursors:
                 return True
             seen_cursors.add(key)

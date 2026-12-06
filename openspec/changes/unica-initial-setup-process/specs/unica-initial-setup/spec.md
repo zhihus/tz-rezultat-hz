@@ -168,9 +168,10 @@ project association, `v8project.yaml`, Git и остальных project-scoped 
 Агент MUST ожидать завершения по фактическому контракту: native MCP Tasks, если
 хост их поддерживает, либо task-result operation, объявленная текущей схемой
 Unica. Агент MUST сохранять исходный taskId, соблюдать допустимые wait/deadline
-и не повторять исходный вызов для polling. Фиксированный polling interval или
-максимум 7000 мс не является постоянным контрактом; значения берутся из текущей
-схемы инструмента/task contract.
+и не повторять исходный вызов для polling. Ни polling interval, ни лимит waitMs
+не являются универсальным контрактом Unica: их берут из актуальной схемы.
+Для проверенной сейчас task-result operation действует ограничение waitMs ≤ 7000 мс;
+при изменении схемы предел необходимо перепроверить, а не считать постоянным SLA.
 
 #### Scenario: native Tasks
 - **WHEN** хост поддерживает native MCP Tasks
@@ -237,11 +238,17 @@ Unica. Агент MUST сохранять исходный taskId, соблюд�
 ### Requirement: Стадия 9 — unica.check со всеми страницами
 После валидного контрольного поиска агент MUST выполнить `unica.check {}` и
 полностью разобрать результат: вердикт (`ready`/`repositoryReady`/
-readinessState), `checks[]` и `diagnostics[]` по всем страницам
-(курсор/`next`), до `page.stoppedBy: complete`. `ok: true` при `status: failed`,
-`NotRun`, неполной/незавершённой странице или незавершённом Task НЕ считается
-успехом. Различается `ready` (структура workspace) и `repositoryReady` (Git)
-— оба обязательны; `repositoryReady` требуется явно.
+readinessState), все записи `checks[]` и `diagnostics[]` по всем страницам
+(курсор/`next`). Каждая промежуточная страница должна иметь следующий курсор;
+только последняя страница с явным `page.stoppedBy: complete` подтверждает
+завершение. Отсутствие курсора само по себе НЕ доказывает полноту. `checks[]`
+может содержать успешные проверки: каждая запись должна иметь явный положительный
+verdict; failed/NotRun/неизвестный verdict блокирует. `diagnostics[]` должен быть
+явно пустым; если присутствует `diagnosticCount`, он должен совпадать с длиной
+массива. `ok: true` при `status: failed`, `NotRun`, неполной/незавершённой
+странице или незавершённом Task НЕ считается успехом. Различается `ready`
+(структура workspace) и `repositoryReady` (Git) — оба обязательны;
+`repositoryReady` требуется явно.
 
 #### Scenario: все страницы зелёные
 - **WHEN** все страницы `unica.check {}` дают зелёный вердикт и `page.stoppedBy: complete`

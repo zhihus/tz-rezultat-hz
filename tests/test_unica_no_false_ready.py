@@ -121,6 +121,74 @@ run("w10-stage11-no-premature-readiness-empty-pages",
 run("w10-stage11-no-premature-readiness-non-dict-page",
     preflight._unica_readiness_stage11_ok({"hits": [{"x": 1}]}, ["not-a-dict"], True) is False)
 
+# --- W10 review regressions ---
+run("w10-no-stopped-by-complete-is-incomplete",
+    preflight._unica_check_page_complete({
+        "ok": True,
+        "data": {"status": "ok", "ready": True, "repositoryReady": True,
+                 "readinessState": "complete", "checks": [], "diagnostics": []}
+    }) is False)
+run("w10-content-array-without-hit-evidence-is-not-control-search",
+    preflight._unica_control_search_valid({
+        "ok": True, "result": {"content": [{"type": "text", "text": "No matches"}]}
+    }) is False)
+run("w10-hits-with-error-are-not-control-search-success",
+    preflight._unica_control_search_valid({
+        "ok": True, "hits": [{"id": 1}], "error": {"message": "failed"}
+    }) is False)
+run("w10-diagnostics-entry-without-code-still-blocks",
+    preflight._unica_readiness_stage11_ok(
+        {"hits": [{"id": 1}]},
+        [{"ok": True, "data": {"status": "ok", "ready": True,
+                               "repositoryReady": True, "readinessState": "complete",
+                               "checks": [], "diagnostics": [{"message": "warning"}]},
+          "page": {"stoppedBy": "complete"}}],
+        True) is False)
+run("w10-checks-may-contain-explicitly-green-items",
+    preflight._unica_readiness_stage11_ok(
+        {"hits": [{"id": 1}]},
+        [{"ok": True, "data": {"status": "ok", "ready": True,
+                               "repositoryReady": True, "readinessState": "complete",
+                               "checks": [{"name": "workspace", "status": "ok"}],
+                               "diagnosticCount": 0, "diagnostics": []},
+          "page": {"stoppedBy": "complete"}}],
+        True) is True)
+run("w10-failed-check-item-blocks",
+    preflight._unica_readiness_stage11_ok(
+        {"hits": [{"id": 1}]},
+        [{"ok": True, "data": {"status": "ok", "ready": True,
+                               "repositoryReady": True, "readinessState": "complete",
+                               "checks": [{"name": "workspace", "status": "failed"}],
+                               "diagnosticCount": 0, "diagnostics": []},
+          "page": {"stoppedBy": "complete"}}],
+        True) is False)
+run("w10-multipage-intermediate-cursor-final-complete",
+    preflight._unica_check_pages_complete([
+        {"ok": True, "data": {"status": "ok", "ready": True,
+                              "repositoryReady": True, "readinessState": "complete",
+                              "checks": [], "diagnostics": []},
+         "page": {"stoppedBy": "cursor"}, "nextCursor": "cursor-2"},
+        {"ok": True, "data": {"status": "ok", "ready": True,
+                              "repositoryReady": True, "readinessState": "complete",
+                              "checks": [], "diagnostics": []},
+         "page": {"stoppedBy": "complete"}}
+    ]) is True)
+run("w10-multipage-cycle-blocks",
+    preflight._unica_check_pages_complete([
+        {"ok": True, "data": {"status": "ok", "ready": True,
+                              "repositoryReady": True, "readinessState": "complete",
+                              "checks": [], "diagnostics": []},
+         "page": {"stoppedBy": "cursor"}, "nextCursor": "same"},
+        {"ok": True, "data": {"status": "ok", "ready": True,
+                              "repositoryReady": True, "readinessState": "complete",
+                              "checks": [], "diagnostics": []},
+         "page": {"stoppedBy": "complete"}, "nextCursor": "same"}
+    ]) is False)
+run("w10-unrecognized-page-shape-fails-closed-without-recursion",
+    preflight._unica_check_page_evidence({"ok": True, "ready": True}) == {})
+run("w10-english-bsl-procedure-signature",
+    preflight._unica_control_symbol_from_text("Procedure BuildDocument()") == "BuildDocument")
+
 fails = [n for n, ok in results if not ok]
 print(f"ИТОГ: {'PASS' if not fails else 'FAIL'} ({len(results) - len(fails)}/{len(results)})")
 sys.exit(1 if fails else 0)

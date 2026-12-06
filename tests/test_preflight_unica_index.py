@@ -113,6 +113,23 @@ run("w09-decision-not-pending-stops",
 run("w09-decision-task-id-preserved",
     _WD(0, 0, {"taskId": "keep-me", "status": "working"})["task_id"] == "keep-me")
 
+# --- W09 review regressions ---
+run("w09-ok-wrapper-with-working-task-remains-pending",
+    _WD(0, 0, {"ok": True, "data": {"status": "working", "taskId": "task-1"}})["action"] == "wait")
+run("w09-ok-wrapper-alone-is-not-task-completion",
+    _WD(0, 0, {"ok": True})["reason"] == "not_pending")
+run("w09-expected-task-id-survives-poll-response-without-id",
+    _WD(1, 1000, {"status": "working"}, expected_task_id="original")["task_id"] == "original")
+run("w09-task-id-mismatch-fails-closed",
+    _WD(1, 1000, {"status": "working", "taskId": "other"},
+        expected_task_id="original")["reason"] == "task_id_mismatch")
+run("w09-terminal-result-on-last-poll-wins-over-limit",
+    _WD(20, 300000, {"status": "completed", "result": {"hits": [1]}})["reason"] == "result_present")
+run("w09-working-without-task-id-does-not-poll",
+    _WD(0, 0, {"status": "working"})["reason"] == "missing_task_id")
+run("w09-dependency-pending-without-task-id-retries-search",
+    _WD(0, 0, {"status": "dependencyPending"})["mode"] == "search_retry")
+
 fails = [n for n, ok in results if not ok]
 print(f"ИТОГ: {'PASS' if not fails else 'FAIL'} ({len(results) - len(fails)}/{len(results)})")
 sys.exit(1 if fails else 0)
