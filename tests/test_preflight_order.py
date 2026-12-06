@@ -37,15 +37,18 @@ class TestOrder(unittest.TestCase):
         work = _mkwork()
         args = SimpleNamespace(work=work, harness="zcode",
                                phase="A", run_id=None)
-        with mock.patch.object(preflight, "check_write", return_value=True), \\
-             mock.patch.object(preflight, "check_harness"), \\
-             mock.patch.object(preflight, "check_deps"), \\
-             mock.patch.object(preflight, "_check_renderer_verdict"), \\
-             mock.patch.object(preflight, "check_settings"), \\
-             mock.patch.object(preflight, "check_format_agent"), \\
-             mock.patch.object(preflight, "_emit_handoff",
-                                return_value=(True, "")), \\
-             mock.patch.object(preflight.subprocess, "run") as child_run:
+        with mock.patch.multiple(
+            preflight,
+            check_write=mock.DEFAULT,
+            check_harness=mock.DEFAULT,
+            check_deps=mock.DEFAULT,
+            _check_renderer_verdict=mock.DEFAULT,
+            check_settings=mock.DEFAULT,
+            check_format_agent=mock.DEFAULT,
+            _emit_handoff=mock.DEFAULT,
+        ), mock.patch.object(preflight.subprocess, "run") as child_run:
+            preflight.check_write.return_value = True
+            preflight._emit_handoff.return_value = (True, "")
             preflight._reset_results()
             preflight._main_body(args)
         child_run.assert_not_called()
@@ -56,17 +59,22 @@ class TestOrder(unittest.TestCase):
         work = _mkwork()
         args = SimpleNamespace(work=work, harness="zcode",
                                phase="B", run_id="a" * 32)
-        with mock.patch.object(preflight, "check_write", return_value=True), \\
-             mock.patch.object(preflight, "_phase_b_handoff", return_value=True), \\
-             mock.patch.object(preflight, "check_deps"), \\
-             mock.patch.object(preflight, "check_projects"), \\
-             mock.patch.object(preflight, "check_samples_layout") as samples, \\
-             mock.patch.object(preflight, "_ensure_skill_path"), \\
-             mock.patch.object(preflight.subprocess, "run") as child_run:
+        with mock.patch.multiple(
+            preflight,
+            check_write=mock.DEFAULT,
+            _phase_b_handoff=mock.DEFAULT,
+            check_deps=mock.DEFAULT,
+            check_projects=mock.DEFAULT,
+            check_samples_layout=mock.DEFAULT,
+            _ensure_skill_path=mock.DEFAULT,
+        ), mock.patch.object(preflight.subprocess, "run") as child_run:
+            preflight.check_write.return_value = True
+            preflight._phase_b_handoff.return_value = True
             preflight._reset_results()
             preflight._main_body(args)
         child_run.assert_not_called()
-        samples.assert_called_once_with(work, read_only=True)
+        preflight.check_samples_layout.assert_called_once_with(
+            work, read_only=True)
 
     def test_phase_b_requires_same_run_handoff(self):
         work = _mkwork()
