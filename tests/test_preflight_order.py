@@ -10,7 +10,6 @@ import subprocess
 import sys
 import tempfile
 import unittest
-import sys
 from types import SimpleNamespace
 from unittest import mock
 
