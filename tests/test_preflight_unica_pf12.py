@@ -118,21 +118,47 @@ finally:
 run("ready-with-partial-no-network", not calls
     and "незавершённая докачка" in out and "Unica network" not in out)
 
-# --- 3. отсутствие + прокси + prefetch ОК → ИСПРАВЛЕНО (не FAIL) ───────────
+# --- 3. prefetch exit=0 + реально установил файл → повторная проверка PASS ---
 rt_missing = tempfile.mkdtemp(prefix="pf12-missing-")
 _mk_runtime(rt_missing, present=False)  # .ready.json без бинарника
 orig_prefetch = preflight._unica_prefetch
-preflight._unica_prefetch = lambda *a, **k: True
+
+
+def _prefetch_install(*a, **k):
+    art_dir = os.path.join(
+        rt_missing, "unica", "9.9.9--abc123def456", TARGET)
+    bin_dir = os.path.join(art_dir, "bin", TARGET)
+    os.makedirs(bin_dir, exist_ok=True)
+    with open(os.path.join(bin_dir, "unica.exe"), "wb") as f:
+        f.write(BIN_CONTENT)
+    return True
+
+
+preflight._unica_prefetch = _prefetch_install
 try:
     out = " ".join(preflight._runtime_cache_slice(
         plugin_root, _manifest(), runtime_base=rt_missing,
         network=("http://127.0.0.1:1", [])))
 finally:
     preflight._unica_prefetch = orig_prefetch
-run("missing-proxied-prefetch-ok → ИСПРАВЛЕНО",
-    "ИСПРАВЛЕНО" in out and "докачан" in out)
+run("prefetch-success-revalidated-no-fail",
+    "ИСПРАВЛЕНО" in out and "проверено" in out and "FAIL" not in out)
 
-# --- 4. отсутствие + прокси + prefetch провален → FAIL + ДЕЙСТВИЕ ──────────
+# --- 4. bootstrap exit=0, но ожидаемый файл отсутствует → не считать исправленным ---
+rt_false_success = tempfile.mkdtemp(prefix="pf12-false-success-")
+_mk_runtime(rt_false_success, present=False)
+preflight._unica_prefetch = lambda *a, **k: True
+try:
+    out = " ".join(preflight._runtime_cache_slice(
+        plugin_root, _manifest(), runtime_base=rt_false_success,
+        network=("http://127.0.0.1:1", [])))
+finally:
+    preflight._unica_prefetch = orig_prefetch
+run("prefetch-exit-zero-with-missing-artifact-stays-fail",
+    "FAIL" in out and "ИСПРАВЛЕНО" not in out
+    and "не прошли повторную проверку" in out)
+
+# --- 5. отсутствие + прокси + prefetch провален → FAIL + ДЕЙСТВИЕ ─────────
 preflight._unica_prefetch = lambda *a, **k: False
 try:
     out = " ".join(preflight._runtime_cache_slice(
@@ -141,7 +167,7 @@ try:
 finally:
     preflight._unica_prefetch = orig_prefetch
 run("missing-proxied-prefetch-fail → FAIL + ДЕЙСТВИЕ",
-    "FAIL" in out and "докачка через прокси не удалась" in out
+    "FAIL" in out and "bootstrap prefetch завершился ошибкой" in out
     and "агент" in out)
 
 # --- 5. отсутствие + прокси нет → ДЕЙСТВИЕ, prefetch НЕ вызывается ─────────
