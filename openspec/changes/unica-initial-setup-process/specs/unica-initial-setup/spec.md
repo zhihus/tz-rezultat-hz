@@ -75,31 +75,7 @@ runtime manifest); запуск MCP-сервера; подключение в т
 - **THEN** блокирующее сообщение с причиной; агент не продолжает в обход Unica
 
 ### Requirement: Полнота runtime-зависимостей Unica по runtime-manifest
-Для выбранного plugin root и версии плагина `runtime-manifest.json` MUST быть
-единственным источником состава Unica runtime. `pluginVersion` идентифицирует
-версию плагина; версии компонентов берутся из `artifacts.*.version`.
-Phase A MUST определить фактическую host-платформу/архитектуру и проверить
-каждый объявленный в manifest артефакт, применимый к этому target, и каждый
-объявленный для него файл. Ожидаемый путь вычисляется из runtime root,
-имени артефакта, его версии, asset SHA-256, target и относительного
-`files[].path`; каждый файл MUST существовать и иметь SHA-256, совпадающий
-с manifest. Старые версии в соседних каталогах не заменяют требуемую версию.
-Отсутствующий target для другой платформы не является ошибкой; некорректная
-или неполная запись для текущего target — INCOMPLETE/FAIL, не пропуск.
-
-Если хотя бы один обязательный файл отсутствует или не совпадает по SHA-256,
-Phase A MUST вызвать штатный `unica-bootstrap prefetch --plugin-root <selected-plugin-root>`
-с действующей конфигурацией сети/прокси и runtime root, согласованным с MCP.
-После завершения MUST заново прочитать manifest и проверить весь набор
-артефактов, а не только ранее отсутствовавшие файлы. Успешный exit code
-bootstrap сам по себе не является PASS. Наличие только `unica.exe`,
-MCP handshake или корректного `mcp.servers.unica.command` не доказывает
-готовность зависимостей. До полного PASS рабочие вызовы Unica запрещены.
-
-Артефакты Unica устанавливаются в её внешний runtime cache. Phase A MAY
-пополнять этот cache штатным bootstrap, но MUST NOT создавать/изменять
-файлы проекта/workspace. Ручная загрузка, pip install, обход SHA-256,
-подмена версии и очистка старых каталогов запрещены.
+Use the selected plugin's `runtime-manifest.json` as the sole Unica runtime inventory. Phase A MUST verify every file of every host-applicable artifact at its manifest-derived path and SHA-256; old versions do not count. Missing/invalid files require supported prefetch and full revalidation before PASS. Block workspace calls until PASS; writes are limited to the external runtime cache. Manual downloads, pip, SHA bypass, version substitution and cache cleanup are forbidden.
 
 #### Scenario: основной executable установлен, дополнительные артефакты отсутствуют
 - **WHEN** `unica.exe` соответствует manifest, но один или несколько других
@@ -118,6 +94,10 @@ MCP handshake или корректного `mcp.servers.unica.command` не д�
   manifest отсутствует
 - **THEN** старая версия не засчитывается; требуется штатная установка
   требуемой версии или блокирующая диагностика
+
+#### Scenario: версии, target и пути manifest
+- **WHEN** Phase A разбирает выбранный `runtime-manifest.json`
+- **THEN** `pluginVersion` означает версию плагина, а `artifacts.*.version` — версии компонентов; проверяются только артефакты текущего host target. Путь каждого файла строится из runtime root, имени/версии артефакта, asset SHA-256, target и `files[].path`. Другой target пропускается; неполная или некорректная запись текущего target даёт INCOMPLETE/FAIL.
 
 ### Requirement: Стадия 3 — обнаружение через unica.view
 Агент MUST выполнить первый живой вызов `unica.view {}` и получить фактический
@@ -210,13 +190,7 @@ project association, `v8project.yaml`, Git и остальных project-scoped 
 - **THEN** `unica.search` — первым вызовом индексации; аналитические действия — только после зелёного `unica.check`
 
 ### Requirement: Стадия 8 — ожидание по контракту Unica
-Агент MUST ожидать завершения по фактическому контракту: native MCP Tasks, если
-хост их поддерживает, либо task-result operation, объявленная текущей схемой
-Unica. Агент MUST сохранять исходный taskId, соблюдать допустимые wait/deadline
-и не повторять исходный вызов для polling. Ни polling interval, ни лимит waitMs
-не являются универсальным контрактом Unica: их берут из актуальной схемы.
-Для проверенной сейчас task-result operation действует ограничение waitMs ≤ 7000 мс;
-при изменении схемы предел необходимо перепроверить, а не считать постоянным SLA.
+Ожидание MUST использовать текущий контракт Unica: native MCP Tasks, если доступны, иначе объявленную task-result operation. Агент сохраняет исходный `taskId`, не повторяет исходный вызов и соблюдает wait/deadline и ограничения текущей схемы; `waitMs ≤ 7000 мс` — только проверенный сейчас предел, не постоянный SLA.
 
 #### Scenario: native Tasks
 - **WHEN** хост поддерживает native MCP Tasks
@@ -281,19 +255,7 @@ Unica. Агент MUST сохранять исходный taskId, соблюд�
 - **THEN** символ получен из реального `unica.view {}` + `unica.view {at}`; поиск выполняется `corpus: text` + `role: symbol`; пустой/ошибочный результат ≠ готовность
 
 ### Requirement: Стадия 9 — unica.check со всеми страницами
-После валидного контрольного поиска агент MUST выполнить `unica.check {}` и
-полностью разобрать результат: вердикт (`ready`/`repositoryReady`/
-readinessState), все записи `checks[]` и `diagnostics[]` по всем страницам
-(курсор/`next`). Каждая промежуточная страница должна иметь следующий курсор;
-только последняя страница с явным `page.stoppedBy: complete` подтверждает
-завершение. Отсутствие курсора само по себе НЕ доказывает полноту. `checks[]`
-может содержать успешные проверки: каждая запись должна иметь явный положительный
-verdict; failed/NotRun/неизвестный verdict блокирует. `diagnostics[]` должен быть
-явно пустым; если присутствует `diagnosticCount`, он должен совпадать с длиной
-массива. `ok: true` при `status: failed`, `NotRun`, неполной/незавершённой
-странице или незавершённом Task НЕ считается успехом. Различается `ready`
-(структура workspace) и `repositoryReady` (Git) — оба обязательны;
-`repositoryReady` требуется явно.
+`unica.check {}` MUST be read across all pages. PASS requires `page.stoppedBy: complete`, an explicit positive verdict for every `checks[]` entry, an explicitly empty `diagnostics[]` (and matching `diagnosticCount` when present), and both `ready: true` and `repositoryReady: true`. Incomplete pages/Tasks, failed, NotRun or unknown verdicts block analysis; `ok: true` does not override them.
 
 #### Scenario: все страницы зелёные
 - **WHEN** все страницы `unica.check {}` дают зелёный вердикт и `page.stoppedBy: complete`
