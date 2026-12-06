@@ -416,6 +416,10 @@ def check_word_com(gen_py_root=None, repair_cache=False):
     PDF обязан существовать, быть непустым и читаемым; COM-объекты
     закрываются в finally.
 
+    Повреждённый gen_py-кэш по умолчанию не перемещается: Preflight сообщает
+    WARN и оставляет его без изменений. repair_cache=True предназначен только
+    для отдельного явного вызова обслуживания, не для фазового Preflight.
+
     Изоляция от пользователя: Preflight НЕ подключается к пользовательскому
     экземпляру Word — GetActiveObject запрещён. Всегда создаём свой
     экземпляр через DispatchEx и закрываем только его. Документ закрывается
@@ -1281,10 +1285,10 @@ _SKILL_REQUIRED_FILES = {
 
 
 def _skill_check(name, work, extra_bases=None, bundle_dir=None, read_only=False):
-    """Одна строка skills: наличие скилла (авто-развёртывание из bundle).
+    """Проверка состава установленного скилла.
 
-    PF-10: «SKILL.md есть → OK» НЕДОСТАТОЧЕН: проверяется минимальный
-    состав (состав _SKILL_REQUIRED_FILES) и что frontmatter несёт это имя.
+    read_only=True запрещает развёртывание bundle в рабочую папку. Это режим
+    Phase A/all: при отсутствии установки возвращается блокирующий результат.
     """
     if hasattr(sys.stdout, "reconfigure"):
         # печать «→» при разворачивании из bundle падает в cp1251-пайп
@@ -2135,9 +2139,9 @@ def _unica_plugin_block(work, plugin_base=None, do_handshake=True):
 
 def _runtime_cache_slice(plugin_root, manifest, runtime_base=None,
                          network=None, extra_lines=None):
-    """Единый фрагмент «unica runtime (unica.exe)»: целостность кэша
-    рантайма (файлы + sha256), незавершённые докачки, дополнительные строки
-    (v8project.yaml — только в check_unica), сеть/прокси и авто-исправление."""
+    """Единый фрагмент runtime: целостность кэша (файлы + sha256),
+    незавершённые докачки, опциональные диагностические строки,
+    сеть/прокси и авто-исправление runtime-cache."""
     lines = []
     target = _unica_target()
     rbase = os.path.expanduser(runtime_base or _UNICA_RUNTIME_BASE)

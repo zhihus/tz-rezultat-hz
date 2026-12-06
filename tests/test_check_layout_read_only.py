@@ -52,8 +52,8 @@ run("stray-root-file-not-moved",
 work, project = make_project()
 tz = os.path.join(project, "тз", "APP")
 os.makedirs(tz)
-old_file = os.path.join(tz, "Demo_TZ_APP_V1.docx")
-new_file = os.path.join(tz, "Demo_TZ_APP_V2.docx")
+old_file = os.path.join(tz, "Demo_ТЗ_APP_V1.docx")
+new_file = os.path.join(tz, "Demo_ТЗ_APP_V2.docx")
 for path in (old_file, new_file):
     with open(path, "wb") as stream:
         stream.write(b"docx")
