@@ -149,7 +149,8 @@ def _print_candidates(candidates):
 
 
 def _pause_for_association():
-    """Единое блокирующее сообщение для всех исходов exit 3."""
+    """Единый WARN и блокирующее сообщение для всех исходов exit 3."""
+    print("[WARN] ассоциация конфигурации и проекта не определена; подготовка приостановлена.")
     emit_user_message("config_association_required")
 
 
