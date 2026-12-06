@@ -130,10 +130,16 @@ class TestOrder(unittest.TestCase):
         import preflight
         opener = mock.Mock()
         opener.open.side_effect = OSError("proxy TLS blocked")
-        with mock.patch.dict(os.environ, {"HTTPS_PROXY": "http://127.0.0.1:8080"}), \\
-             mock.patch("urllib.request.urlopen", side_effect=OSError("blocked")), \\
-             mock.patch("socket.create_connection", return_value=mock.Mock()), \\
-             mock.patch("urllib.request.build_opener", return_value=opener):
+        from contextlib import ExitStack
+        with ExitStack() as stack:
+            stack.enter_context(mock.patch.dict(
+                os.environ, {"HTTPS_PROXY": "http://127.0.0.1:8080"}))
+            stack.enter_context(mock.patch(
+                "urllib.request.urlopen", side_effect=OSError("blocked")))
+            stack.enter_context(mock.patch(
+                "socket.create_connection", return_value=mock.Mock()))
+            stack.enter_context(mock.patch(
+                "urllib.request.build_opener", return_value=opener))
             proxy, lines = preflight._check_unica_network()
         joined = "\n".join(lines)
         self.assertEqual(proxy, "http://127.0.0.1:8080")
