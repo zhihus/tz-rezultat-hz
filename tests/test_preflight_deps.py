@@ -75,7 +75,7 @@ def fake_dispatch(name, work, ctx):
 
 # --- enabled-строка → вызван dispatch; порядок файлов сохранён
 ready = mk_ready(TMP, [("skills", "grilling", True),
-                        ("tools", "powershell", True)])
+                        ("rendering", "libreoffice", True)])
 out = " ".join(preflight.check_deps(TMP, ready_path=ready, dispatch=fake_dispatch))
 run("enabled-rows-dispatch", "grilling" in out and "powershell" in out)
 
@@ -88,11 +88,11 @@ def spy_dispatch(name, work, ctx):
 spy = {"names": []}
 ready = mk_ready(TMP, [("unica", "unica MCP plugin", True),
                        ("skills", "grilling", True),
-                       ("tools", "wscript", True)])
+                       ("rendering", "libreoffice", True)])
 # шаблонный состав нужен — верим настоящему шаблону
 preflight._load_dep_template(TEMPLATE)
 preflight.check_deps(TMP, ready_path=ready, template_path=TEMPLATE, dispatch=spy_dispatch)
-run("file-order-preserved", spy["names"] == ["unica MCP plugin", "grilling", "wscript"])
+run("file-order-preserved", spy["names"] == ["unica MCP plugin", "grilling", "libreoffice"])
 
 # --- disabled-строка → [SKIP], dispatch НЕ вызывается для неё
 spy2 = {"names": []}
@@ -101,10 +101,10 @@ def spy2_dispatch(name, work, ctx):
     return ["[OK]"]
 
 ready = mk_ready(TMP, [("skills", "grilling", True),
-                       ("tools", "wscript", False)])
+                       ("rendering", "libreoffice", False)])
 out = " ".join(preflight.check_deps(TMP, ready_path=ready, template_path=TEMPLATE, dispatch=spy2_dispatch))
-run("disabled-row-skip", "[SKIP]" in out and "wscript" in out)
-run("disabled-row-not-dispatched", "wscript" not in spy2["names"] and "grilling" in spy2["names"])
+run("disabled-row-skip", "[SKIP]" in out and "libreoffice" in out)
+run("disabled-row-not-dispatched", "libreoffice" not in spy2["names"] and "grilling" in spy2["names"])
 
 # --- запись вне шаблона → [FAIL]
 ready = mk_ready(TMP, [("tools", "totally-unknown-dep", True)])
@@ -141,7 +141,7 @@ except ImportError:
 
 # --- некорректное enabled не должно молча превращаться в disabled
 for invalid in ("tru", "enabled", "", "2"):
-    ready = mk_ready(TMP, [("tools", "powershell", True)])
+    ready = mk_ready(TMP, [("rendering", "libreoffice", True)])
     with open(ready, encoding="utf-8") as f:
         raw = f.read()
     # safe_dump may quote strings; replace the generated boolean explicitly.
@@ -155,7 +155,7 @@ for invalid in ("tru", "enabled", "", "2"):
 
 # --- допустимые строковые значения false/true сохраняют ожидаемую семантику
 for value, expected_skip in (("false", True), ("true", False), ("off", True), ("on", False)):
-    ready = mk_ready(TMP, [("tools", "powershell", True)])
+    ready = mk_ready(TMP, [("rendering", "libreoffice", True)])
     with open(ready, encoding="utf-8") as f:
         raw = f.read()
     raw = raw.replace("enabled: true", "enabled: " + value)
