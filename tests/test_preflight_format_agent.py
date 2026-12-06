@@ -79,6 +79,26 @@ def _work():
     return tempfile.mkdtemp(prefix="format-agent-work-")
 
 
+# Explicit preparation is exposed as a distinct CLI action.
+work_cli = _work()
+original_argv = sys.argv[:]
+preflight._reset_results()
+try:
+    with mock.patch.object(preflight, "check_write", return_value=True) as write_check, \\
+         mock.patch.object(preflight, "check_format_agent") as format_check, \\
+         mock.patch.object(sys, "argv", [
+             "preflight.py", "--work", work_cli, "--prepare-format-agent"]):
+        with redirect_stdout(io.StringIO()):
+            try:
+                preflight.main()
+            except SystemExit as exc:
+                cli_exit = exc.code
+    write_check.assert_called_once_with(work_cli)
+    format_check.assert_called_once_with(work_cli, prepare=True)
+    run("explicit-prepare-cli", cli_exit == 0)
+finally:
+    sys.argv = original_argv
+
 # Existing valid work copy is checked and left untouched.
 runtime = _mk_runtime(tempfile.mkdtemp(prefix="format-agent-runtime-"))
 work = _work()

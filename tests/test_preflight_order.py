@@ -52,6 +52,8 @@ class TestOrder(unittest.TestCase):
             preflight._reset_results()
             preflight._main_body(args)
         child_run.assert_not_called()
+        patched["check_format_agent"].assert_called_once_with(
+            work, require_work_copy=False)
 
     def test_final_phase_b_does_not_invoke_find_config(self):
         import preflight
@@ -70,6 +72,7 @@ class TestOrder(unittest.TestCase):
             check_deps=mock.DEFAULT,
             check_projects=mock.DEFAULT,
             check_samples_layout=mock.DEFAULT,
+            check_format_agent=mock.DEFAULT,
             _ensure_skill_path=mock.DEFAULT,
         ) as patched, mock.patch.object(preflight.subprocess, "run") as child_run:
             preflight.check_write.return_value = True
@@ -79,6 +82,8 @@ class TestOrder(unittest.TestCase):
         child_run.assert_not_called()
         patched["check_samples_layout"].assert_called_once_with(
             work, read_only=True)
+        patched["check_format_agent"].assert_called_once_with(
+            work, require_work_copy=True)
         layout_check.assert_called_once_with(project, work, read_only=True)
 
     def test_phase_all_uses_read_only_layout_checks(self):
@@ -110,6 +115,8 @@ class TestOrder(unittest.TestCase):
             preflight._main_body(args)
         patched["check_samples_layout"].assert_called_once_with(
             work, read_only=True)
+        patched["check_format_agent"].assert_called_once_with(
+            work, require_work_copy=True)
         layout_check.assert_called_once_with(project, work, read_only=True)
 
     def test_phase_b_requires_same_run_handoff(self):
