@@ -3395,7 +3395,7 @@ def _phase_b_handoff(args):
     return True
 
 def _main_body(args):
-    global _CHILD_BLOCKING_MESSAGE_FORWARDED
+    global _CHILD_BLOCKING_MESSAGE_FORWARDED, _PROJECT_SELECTION_PAUSED
     # R1/W02: check_write ДО любых внешних/процессовых зависимостей —
     # find_config, deps-dispatch (Unica/рендер/COM), дорогие проверки не
     # стартуют, пока рабочая папка недоступна для записи.
