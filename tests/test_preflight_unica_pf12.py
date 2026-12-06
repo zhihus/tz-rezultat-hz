@@ -233,6 +233,131 @@ run("w10-cursor-loop-not-detected-on-distinct",
     preflight._unica_check_page_has_cursor_loop(
         [{"nextCursor": "a"}, {"nextCursor": "b"}]) is False)
 
+# =============================================================================
+# W06R: multi-artifact ready (no network) + post-prefetch full revalidation
+# =============================================================================
+_W06R_T = preflight._unica_target()
+_W06R_BSL = b"bsl-analyzer-w06r"
+_W06R_V8 = b"v8-runner-w06r"
+
+
+def _w06r_manifest():
+    return {
+        "pluginVersion": "9.9.9",
+        "artifacts": {
+            "unica": {
+                "version": "1.2.3",
+                "targets": {_W06R_T: {
+                    "asset": {"sha256": "asset-unica-sha"},
+                    "files": [{"path": "bin/%s/unica.exe" % _W06R_T,
+                               "sha256": hashlib.sha256(BIN_CONTENT).hexdigest()}],
+                }},
+            },
+            "bsl-analyzer": {
+                "version": "2.0.0",
+                "targets": {_W06R_T: {
+                    "asset": {"sha256": "asset-bsl-sha"},
+                    "files": [{"path": "bin/%s/bsl-analyzer" % _W06R_T,
+                               "sha256": hashlib.sha256(_W06R_BSL).hexdigest()}],
+                }},
+            },
+            "v8-runner": {
+                "version": "3.1.4",
+                "targets": {_W06R_T: {
+                    "asset": {"sha256": "asset-v8-sha"},
+                    "files": [{"path": "bin/%s/v8-runner" % _W06R_T,
+                               "sha256": hashlib.sha256(_W06R_V8).hexdigest()}],
+                }},
+            },
+        },
+    }
+
+
+def _w06r_mk_plugin(base):
+    root = os.path.join(base, "9.9.9")
+    os.makedirs(root, exist_ok=True)
+    open(os.path.join(root, ".mcp.json"), "w").write("{}")
+    with open(os.path.join(root, "runtime-manifest.json"), "w", encoding="utf-8") as f:
+        json.dump(_w06r_manifest(), f)
+    return root
+
+
+def _w06r_mk_runtime(rt, excl):
+    spec = {
+        "unica": ("1.2.3--asset-unica-sha", "bin/%s/unica.exe" % _W06R_T, BIN_CONTENT),
+        "bsl-analyzer": ("2.0.0--asset-bsl-sha", "bin/%s/bsl-analyzer" % _W06R_T, _W06R_BSL),
+        "v8-runner": ("3.1.4--asset-v8-sha", "bin/%s/v8-runner" % _W06R_T, _W06R_V8),
+    }
+    for name, (dir_ver, rel, content) in spec.items():
+        if name in excl:
+            continue
+        art_dir = os.path.join(rt, name, dir_ver, _W06R_T)
+        os.makedirs(os.path.dirname(os.path.join(art_dir, rel)), exist_ok=True)
+        open(os.path.join(art_dir, ".ready.json"), "w").write("{}")
+        with open(os.path.join(art_dir, rel), "wb") as f:
+            f.write(content)
+
+
+# w06r-pf12-1. полный многоартефактный кэш: сеть НЕ вызывается, prefetch НЕ вызывается
+base = tempfile.mkdtemp(prefix="pf12-w06r-ready-")
+rt = tempfile.mkdtemp(prefix="pf12-w06r-ready-rt-")
+plugin_root = _w06r_mk_plugin(base)
+_w06r_mk_runtime(rt, excl=set())
+calls = []
+orig_net = preflight._check_unica_network
+orig_prefetch = preflight._unica_prefetch
+
+
+def _net_guard(*a, **k):
+    calls.append(1)
+    raise AssertionError("сеть вызвана для готового кэша")
+
+
+def _prefetch_guard(*a, **k):
+    calls.append(1)
+    return True
+
+
+preflight._check_unica_network = _net_guard
+preflight._unica_prefetch = _prefetch_guard
+try:
+    out = " ".join(preflight._runtime_cache_slice(
+        plugin_root, _w06r_manifest(), runtime_base=rt, network=None))
+finally:
+    preflight._check_unica_network = orig_net
+    preflight._unica_prefetch = orig_prefetch
+run("w06r-pf12-multiartifact-ready-no-network", not calls
+    and "FAIL" not in out and "ИСПРАВЛЕНО" not in out)
+
+# w06r-pf12-2. после prefetch пересчитывается весь набор: ранее валидный
+# основной файл, перезаписанный prefetch мусором, выявляет FAIL (а не только
+# ранее отсутствующие доп. артефакты)
+base = tempfile.mkdtemp(prefix="pf12-w06r-full-")
+rt = tempfile.mkdtemp(prefix="pf12-w06r-full-rt-")
+plugin_root = _w06r_mk_plugin(base)
+_w06r_mk_runtime(rt, excl={"bsl-analyzer", "v8-runner"})
+
+
+def _prefetch_corrupt_main(plugin_root, target, proxied):
+    art_dir = os.path.join(rt, "unica", "1.2.3--asset-unica-sha", _W06R_T)
+    bin_dir = os.path.join(art_dir, "bin", _W06R_T)
+    os.makedirs(bin_dir, exist_ok=True)
+    with open(os.path.join(bin_dir, "unica.exe"), "wb") as f:
+        f.write(b"corrupted-by-prefetch")
+    return True
+
+
+preflight._unica_prefetch = _prefetch_corrupt_main
+try:
+    out = " ".join(preflight._runtime_cache_slice(
+        plugin_root, _w06r_manifest(), runtime_base=rt,
+        network=("http://127.0.0.1:1", [])))
+finally:
+    preflight._unica_prefetch = orig_prefetch
+run("w06r-pf12-post-prefetch-full-recheck",
+    "FAIL" in out and "ИСПРАВЛЕНО" not in out and "unica" in out
+    and "хеш не совпадает" in out)
+
 fails = [n for n, ok in results if not ok]
 print(f"ИТОГ: {'PASS' if not fails else 'FAIL'} "
       f"({len(results) - len(fails)}/{len(results)})")

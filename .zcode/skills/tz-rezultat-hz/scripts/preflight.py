@@ -1446,6 +1446,95 @@ def _check_self_skill(skill_dir=None):
 _UNICA_PLUGIN_BASE = os.path.join("~", ".zcode", "cli", "plugins", "cache", "unica", "unica")
 _UNICA_RUNTIME_BASE = os.path.join("~", ".zcode", "cli", "plugins", "data", "unica@unica", "runtimes")
 
+_UNICA_VERSION_RE = re.compile(r"unica[\\/](\d+\.\d+\.\d+)")
+
+
+def _unica_config_path(config_path=None):
+    """config.json клиента ZCode: либо явная инъекция, либо дефолт."""
+    return os.path.expanduser(config_path or os.path.join("~", ".zcode", "cli", "config.json"))
+
+
+def _unica_mcp_server(config_path=None):
+    """mcp.servers.unica из config.json клиента (dict) или None."""
+    try:
+        with open(_unica_config_path(config_path), encoding="utf-8") as f:
+            cfg = json.load(f)
+    except Exception:
+        return None
+    mcp = cfg.get("mcp") if isinstance(cfg, dict) else None
+    servers = mcp.get("servers") if isinstance(mcp, dict) else None
+    srv = servers.get("unica") if isinstance(servers, dict) else None
+    return srv if isinstance(srv, dict) else None
+
+
+def _unica_declared_version(config_path=None):
+    """Заявленная версия плагина из config.json: enabledPlugins["unica@unica"]
+    (dict-запись с версией), иначе версия из mcp.servers.unica.command.
+    None — источник не читается/не содержит версии."""
+    try:
+        with open(_unica_config_path(config_path), encoding="utf-8") as f:
+            cfg = json.load(f)
+        plugins = cfg.get("plugins") if isinstance(cfg, dict) else None
+        enabled = plugins.get("enabledPlugins") if isinstance(plugins, dict) else None
+        if isinstance(enabled, dict):
+            ent = enabled.get("unica@unica")
+            if isinstance(ent, dict) and ent.get("version"):
+                return str(ent["version"])
+    except Exception:
+        pass
+    srv = _unica_mcp_server(config_path)
+    if srv:
+        command = srv.get("command")
+        if isinstance(command, str):
+            m = _UNICA_VERSION_RE.search(command)
+            if m:
+                return m.group(1)
+    return None
+
+
+def _unica_runtime_base(config_path=None):
+    """Эффективный runtime cache root: из env mcp.servers.unica.env
+    (UNICA_RUNTIME_CACHE_DIR) — тот же источник, что используется MCP-запуском,
+    иначе дефолт ~/.zcode/cli/plugins/data/unica@unica/runtimes."""
+    srv = _unica_mcp_server(config_path)
+    if srv:
+        env = srv.get("env") if isinstance(srv, dict) else None
+        if isinstance(env, dict):
+            value = env.get("UNICA_RUNTIME_CACHE_DIR")
+            if isinstance(value, str) and value.strip():
+                return os.path.expanduser(value.strip())
+    return os.path.expanduser(_UNICA_RUNTIME_BASE)
+
+
+def _unica_mcp_command(config_path=None):
+    """mcp.servers.unica.command из config.json (абсолютный путь) или None."""
+    srv = _unica_mcp_server(config_path)
+    if not srv:
+        return None
+    command = srv.get("command")
+    if not isinstance(command, str) or not command.strip():
+        return None
+    return os.path.expanduser(command.strip())
+
+
+def _unica_runtime_root_evidence(runtime_base, config_path=None):
+    """Доказательство согласованности runtime root: MCP command лежит под
+    эффективным runtime root. Возвращает (status, text) или None, если невозможно
+    проверить (command отсутствует — link-check его отловит)."""
+    command = _unica_mcp_command(config_path)
+    if not command:
+        return None
+    rbase = os.path.normpath(os.path.abspath(os.path.expanduser(runtime_base)))
+    cmd = os.path.normpath(os.path.abspath(command))
+    prefix = rbase + os.sep
+    try:
+        if cmd == rbase or cmd.lower().startswith(prefix.lower()):
+            return (_OK, "runtime root согласован с mcp.servers.unica: %s" % rbase)
+    except Exception:
+        pass
+    return (_WARN,
+            "MCP command не лежит под эффективным runtime root: %s (root: %s)" % (cmd, rbase))
+
 
 def _unica_target():
     """Платформенный таргет артефактов рантайма (win-x64 | linux-x64 | darwin-arm64).
@@ -1463,9 +1552,13 @@ def _unica_target():
     return None
 
 
-def _unica_plugin_root(plugin_base=None):
-    """Кэш плагина + runtime-manifest.json. Версия — из каталогов (не хардкод).
-    Возвращает (plugin_root, manifest_dict); (None, None) — кэша нет."""
+def _unica_plugin_root(plugin_base=None, declared_version=None,
+                       config_path=None):
+    """Кэш плагина + runtime-manifest.json. Выбор версии — по заявленной
+    версии из config.json (enabledPlugins/mcp command), НЕ по максимальному
+    имени каталога; инъекция (тесты с подменённым кэшем без своего
+    config.json) сохраняет прежний fallback. Возвращает (plugin_root,
+    manifest_dict); (None, None) — кэша нет/версия не найдена."""
     base = os.path.expanduser(plugin_base or _UNICA_PLUGIN_BASE)
     if not os.path.isdir(base):
         return None, None
@@ -1473,10 +1566,23 @@ def _unica_plugin_root(plugin_base=None):
     if not versions:
         return None, None
 
-    def _verkey(v):
-        return [int(x) for x in v.split(".") if x.isdigit()] or [0]
-    versions.sort(key=_verkey)
-    root = os.path.join(base, versions[-1])
+    if plugin_base is None and declared_version is None:
+        declared_version = _unica_declared_version(config_path)
+    if declared_version:
+        if declared_version not in versions:
+            # заявленная версия отсутствует в кэше — выбирать по макс. имени запрещено
+            return None, None
+        root = os.path.join(base, declared_version)
+    elif plugin_base is None:
+        # продовый путь без заявленной версии (config не читается/не содержит
+        # версии) — выбор по макс. имени запрещён
+        return None, None
+    else:
+        # инъекция в тестах: каталог кэша подменён, версия не заявлена
+        def _verkey(v):
+            return [int(x) for x in v.split(".") if x.isdigit()] or [0]
+        versions.sort(key=_verkey)
+        root = os.path.join(base, versions[-1])
     mpath = os.path.join(root, "runtime-manifest.json")
     if not os.path.isfile(mpath):
         return root, None
@@ -2500,7 +2606,18 @@ def _check_unica_plugin_link(plugin_base=None, config_path=None):
 
     versions = [d for d in (os.listdir(base) if os.path.isdir(base) else [])
                 if os.path.isdir(os.path.join(base, d))]
-    cache_version = max(versions, key=lambda v: [int(x) for x in v.split(".") if x.isdigit()]) if versions else None
+    if declared_version:
+        # заявленная версия — единственный источник выбора кэша плагина;
+        # отсутствие точного каталога = обновление не применено
+        if declared_version not in versions:
+            lines.append(_line(_FAIL, "Unica link",
+                               "обновление не применено: кэш не содержит заявленной "
+                               "версии v%s" % declared_version))
+            lines.append(_line("ДЕЙСТВИЕ", "", "перезапусти ZCode"))
+            return lines, False
+        cache_version = declared_version
+    else:
+        cache_version = max(versions, key=lambda v: [int(x) for x in v.split(".") if x.isdigit()]) if versions else None
     if cache_version and declared_version and cache_version != declared_version:
         lines.append(_line(_FAIL, "Unica link",
                            "обновление не применено: кэш v%s, заявлено v%s"
@@ -2631,16 +2748,25 @@ def _runtime_cache_slice(plugin_root, manifest, runtime_base=None,
     только после повторной проверки наличия и SHA-256 каждого файла."""
     lines = []
     target = _unica_target()
-    rbase = os.path.expanduser(runtime_base or _UNICA_RUNTIME_BASE)
+    rbase = os.path.expanduser(
+        runtime_base or _unica_runtime_base())
 
     def emit(status, name, detail="", **kwargs):
         line = _line(status, name, detail, **kwargs)
         lines.append(line)
         return line
 
-    def inspect_artifacts():
+    if runtime_base is None:
+        # Продовый путь: доказывать согласованность MCP command и эффективного
+        # runtime root (один cache root для Preflight / bootstrap / MCP).
+        evidence = _unica_runtime_root_evidence(rbase)
+        if evidence:
+            emit(evidence[0], "Unica runtime", evidence[1], required=False,
+                 user_message=False)
+
+    def inspect_artifacts(mset):
         inspected = []
-        for artifact, art in (manifest.get("artifacts") or {}).items():
+        for artifact, art in (mset.get("artifacts") or {}).items():
             t = (art.get("targets") or {}).get(target)
             if not t:
                 continue
@@ -2685,7 +2811,7 @@ def _runtime_cache_slice(plugin_root, manifest, runtime_base=None,
                       "%s v%s: %d файл(ов) проверено" %
                       (row["artifact"], row["version"], row["file_count"]))
 
-    initial = inspect_artifacts()
+    initial = inspect_artifacts(manifest)
     missing = [row for row in initial if row["issue"]]
     if extra_lines:
         lines.extend(extra_lines)
@@ -2731,9 +2857,27 @@ def _runtime_cache_slice(plugin_root, manifest, runtime_base=None,
         report_partial()
         return lines
 
-    # Bootstrap exit code 0 is not sufficient: re-read runtime-manifest paths
-    # and verify every declared file digest before clearing the blocker.
-    refreshed = inspect_artifacts()
+    # Bootstrap exit code 0 is not sufficient: freshly re-read
+    # runtime-manifest.json from the selected plugin root and verify every
+    # declared file digest before clearing the blocker. Reusing the stale
+    # in-memory manifest would accept files that were declared after it was
+    # read.
+    fresh_manifest = None
+    try:
+        with open(os.path.join(plugin_root, "runtime-manifest.json"),
+                  encoding="utf-8") as f:
+            fresh_manifest = json.load(f)
+    except Exception:
+        fresh_manifest = None
+    if not isinstance(fresh_manifest, dict):
+        emit(_FAIL, "Unica runtime",
+              "после prefetch runtime-manifest.json не читается снова")
+        emit("ДЕЙСТВИЕ", "",
+              "агент: проверьте runtime-manifest.json и runtime cache; "
+              "код 0 bootstrap не подтверждает установку")
+        report_partial()
+        return lines
+    refreshed = inspect_artifacts(fresh_manifest)
     remaining = [row for row in refreshed if row["issue"]]
     emit_inspection(refreshed)
     if remaining:
@@ -3464,7 +3608,7 @@ def _fingerprint_unica_runtime():
         if plugin_root is None or manifest is None:
             return None
         target = _unica_target()
-        runtime_base = os.path.expanduser(_UNICA_RUNTIME_BASE)
+        runtime_base = _unica_runtime_base()
         manifest_fp = _fingerprint_file_bytes(
             os.path.join(plugin_root, "runtime-manifest.json"))
         if manifest_fp is None:

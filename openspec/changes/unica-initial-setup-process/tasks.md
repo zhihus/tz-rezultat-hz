@@ -26,7 +26,7 @@
 - [x] W08. Финальный read-only Phase B после workspace preparation.
 - [x] W09. Первый unica.search и ожидание native task (backoff вариант C: retryAfterMs 1–30 с, fallback 2/4/8/16/30 с с потолком 30 с, ≤20 опросов и ≤5 мин; waitMs native task API не более 7000 мс, polling по той же сохранённой taskId).
 - [x] W10. Control search, полная пагинация unica.check и metadata readiness.
-- [ ] W06R. Корректирующее закрытие полного набора Unica runtime dependencies; обязательно до W11 и до возобновления live Phase A/Unica workspace calls.
+- [x] W06R. Корректирующее закрытие полного набора Unica runtime dependencies; обязательно до W11 и до возобновления live Phase A/Unica workspace calls.
 - [ ] W11. Progress fingerprints, source inventory и resume (зависит от W06R) (symlink/reparse escape за пределы workspaceRoot не допускается; отсутствие/нестабильность — INCOMPLETE).
 - [ ] W12. Stage 11 gates и протокол пользовательских сообщений.
 - [ ] W13. Step 3 samples pack: подтверждение, PII/code и persistence.
