@@ -209,7 +209,7 @@ W00 — исходное состояние и базовые проверки
 
 **Зависит от:** W07.  
 **Основной файл:** scripts/preflight.py.  
-**Тесты:** test_preflight_deps.py, test_preflight_order.py, test_check_projects.py, test_run59_preflight_guard.py, test_preflight_phase_handoff.py.
+**Тесты:** test_preflight_deps.py, test_preflight_order.py, test_check_projects.py, test_check_layout_read_only.py, test_preflight_skills.py, test_preflight_gen_py.py, test_run59_preflight_guard.py, test_preflight_phase_handoff.py.
 
 **Предварительное условие процесса:** агент уже получил фактические данные через unica.view {}, выполнил association, подготовил v8project.yaml по этим данным, выполнил Git/policy preparation и повторный unica.view {}.
 
@@ -217,8 +217,11 @@ W00 — исходное состояние и базовые проверки
 - реализовать final preflight.py --phase B как read-only verification dispatch;
 - отдельный процесс Phase B должен проверить run-scoped handoff: `--run-id` → вывод sidecar из `<system-temp>/tz-rezultat-hz/preflight/<run_id>/phase-a.json`; проверить payload_sha256, run identity (run_id/work_root_sha256/host_fingerprint_sha256/deps_sha256/preflight_build_sha256), created_at/expires_at (max 4 ч); при любой невалидности — exit 1 с инструкцией перезапуска через Phase A;
 - Phase B переиспользует только stable-rows с совпадающими fingerprints; session-bound rows перевалидируются в новом процессе; session_id_sha256 mismatch invalidates только session-bound results, другие rows не задействованы;
-- проверить все Phase B dependencies и подготовленные project artifacts;
+- проверить все Phase B dependencies и подготовленные project artifacts; B5/v8project запускается только как отдельная Phase B manifest row, не внутри Phase A plugin/runtime/helper;
+- `check_samples_layout` и `check_layout.check_project` вызываются с `read_only=True` в финальной Phase B; `--phase all` также использует read-only режим;
+- отсутствующие папки, root strays и документы, требующие переноса, дают FAIL/action без mkdir/move;
 - финальный dispatcher не вызывает find_config, не создаёт v8project.yaml, не меняет Git и не повторяет подготовительные мутации;
+- Phase A не разворачивает bundle skills в work-folder и не перемещает corrupt gen_py cache; renderer probe temp artifacts остаются scoped/cleaned;
 - до успешного Phase B индексация запрещена.
 
 **Граница:** не вызывать unica.search внутри подготовительной части Phase B.

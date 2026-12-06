@@ -28,12 +28,25 @@ active-session transport evidence; it MUST NOT call `unica.view`,
 `unica.search`, `unica.check` or another workspace-level tool. A standalone
 handshake does not prove that the active session is connected.
 
+Phase A is verification, not project repair. It MUST NOT deploy a bundled
+skill into `<work>/.zcode/skills`, create/copy other project files, or move
+pre-existing user cache entries such as pywin32 `gen_py`. A skill available
+only in the bundle is reported as missing/not installed with an action; a
+corrupt `gen_py` cache is reported without moving it. Temporary artifacts
+created solely for bounded renderer probes MAY be written under the system
+temporary directory and MUST be cleaned up.
+
 Phase B covers project-scoped prerequisites: project association, canonical
 project manifest, workspace/project layout, sample layout, v8project/source
 set validation, Git root and policy, repository readiness, and any other
 dependency whose inputs require selected project/workspace artifacts.
 Unica `view` provides the workspace-discovery handoff; it does not replace
 the other Phase B checks.
+
+The `unica.v8project` dependency is B5/Phase B only. It MUST be dispatched
+through its own manifest row after workspace preparation; it MUST NOT be
+embedded in the Phase A plugin/runtime/transport checker or in a combined
+host-only Unica helper.
 
 #### Scenario: all Phase A toolchain checks remain active
 
@@ -69,16 +82,46 @@ user selection before later preparation steps.
 The final `preflight.py --phase B` dispatch runs only after this preparation
 stage. It validates the resulting association, project manifest, project and
 sample layout, v8project/source sets, Git and repository state. It MUST NOT
-repeat mutating setup actions. `find_config.py` runs once during preparation;
-the final dispatch checks the resulting project association read-only.
-Thus the setup operations are inside Phase B orchestration, while the final
-Phase B checker invocation is deliberately after their creation.
+repeat mutating setup actions. All project/sample/layout checks in the final
+dispatch are read-only: `check_samples_layout(..., read_only=True)` and
+`check_layout.check_project(..., read_only=True)`. The layout verifier MUST
+NOT create missing directories or move root strays, old versions or newer
+archived documents; these conditions are FAIL with remediation instructions.
+`find_config.py` runs once during preparation; the final dispatch checks the
+resulting project association read-only. Thus the setup operations are inside
+Phase B orchestration, while the final Phase B checker invocation is
+deliberately after their creation.
+
+The legacy `--phase all` invocation is also verification-only for
+project/sample/layout state and MUST use the same read-only checks. It MUST
+NOT be used as an implicit repair path.
 
 #### Scenario: Phase B entry is available before preparation
 
 - **WHEN** Phase A passes and `unica.view {}` returns the selected workspace
 - **THEN** Phase B begins without requiring project association, v8project
   or Git to be completed already
+
+#### Scenario: final Phase B never repairs project layout
+
+- **WHEN** final Phase B finds missing root folders, stray root files, old
+  finals under `тз/` or newer finals in a version archive
+- **THEN** it reports blocking FAIL/action results and leaves every directory
+  and file at its original path; it performs no mkdir or move
+
+#### Scenario: combined verification remains read-only
+
+- **WHEN** the compatibility `--phase all` invocation checks sample and
+  project layout
+- **THEN** both checkers run in read-only mode and do not create or move
+  workspace/project files
+
+#### Scenario: Phase A does not deploy or relocate artifacts
+
+- **WHEN** a required skill exists only in the bundled source or a corrupt
+  pywin32 `gen_py` cache is detected during Phase A
+- **THEN** Preflight reports the state and required action without copying the
+  skill into the work folder or moving cache directories
 
 #### Scenario: final Phase B check runs after preparation
 

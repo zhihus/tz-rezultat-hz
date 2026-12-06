@@ -410,11 +410,15 @@ def _pdf_readable(path):
         return False, "чтение PDF не удалось: %s" % str(e)[:100]
 
 
-def check_word_com(gen_py_root=None):
+def check_word_com(gen_py_root=None, repair_cache=False):
     """Word COM (win-x64): реальный пробный рендер — открыть крошечный DOCX
     и экспортировать в PDF (не только «запустился и закрылся»). PF-11:
     PDF обязан существовать, быть непустым и читаемым; COM-объекты
     закрываются в finally.
+
+    Повреждённый gen_py-кэш по умолчанию не перемещается: Preflight сообщает
+    WARN и оставляет его без изменений. repair_cache=True предназначен только
+    для отдельного явного вызова обслуживания, не для фазового Preflight.
 
     Изоляция от пользователя: Preflight НЕ подключается к пользовательскому
     экземпляру Word — GetActiveObject запрещён. Всегда создаём свой
@@ -425,8 +429,15 @@ def check_word_com(gen_py_root=None):
         _line(_NOT_APPLICABLE, "Word COM", "не Windows (Word COM — только win-x64)", required=False)
         return
     corrupt = _gen_py_corrupt_dirs(gen_py_root)
-    if corrupt:
+    if corrupt and repair_cache:
         _repair_gen_py_cache(corrupt, gen_py_root)
+    elif corrupt:
+        _line(_WARN, "Word COM",
+              "обнаружен повреждённый pywin32 gen_py-кэш; Preflight не изменяет его")
+        _line("ДЕЙСТВИЕ", "",
+              "агент: восстановить gen_py отдельной операцией и повторить проверку Word COM; "
+              "при необходимости использовать LibreOffice")
+        return
     try:
         import win32com.client
     except ImportError:
@@ -995,6 +1006,7 @@ def check_deps(work, ready_path=None, template_path=None, dispatch=None,
                 _line("ДЕЙСТВИЕ", "", "агент: проверить references/deps.template.ru.yaml")]
     dispatch = dispatch or _deps_dispatch
     ctx = _ctx if _ctx is not None else {"runtime_py": None}
+    ctx["phase"] = phase
     target = _target()
     out = []
     seen_names = set()
@@ -1096,7 +1108,7 @@ def _deps_dispatch(name, work, ctx):
     if name == "grilling":
         return _grilling_runtime_check()
     if name == "tz-1c-style":
-        return _skill_check(name, work)
+        return _skill_check(name, work, read_only=ctx.get("phase") in ("A", "all"))
     if name == "tz-rezultat-hz":
         return _check_self_skill()
     if name == "tz-rezultat-hz bootstrap (python runtime)":
@@ -1272,11 +1284,11 @@ _SKILL_REQUIRED_FILES = {
 }
 
 
-def _skill_check(name, work, extra_bases=None, bundle_dir=None):
-    """Одна строка skills: наличие скилла (авто-развёртывание из bundle).
+def _skill_check(name, work, extra_bases=None, bundle_dir=None, read_only=False):
+    """Проверка состава установленного скилла.
 
-    PF-10: «SKILL.md есть → OK» НЕДОСТАТОЧЕН: проверяется минимальный
-    состав (состав _SKILL_REQUIRED_FILES) и что frontmatter несёт это имя.
+    read_only=True запрещает развёртывание bundle в рабочую папку. Это режим
+    Phase A/all: при отсутствии установки возвращается блокирующий результат.
     """
     if hasattr(sys.stdout, "reconfigure"):
         # печать «→» при разворачивании из bundle падает в cp1251-пайп
@@ -1309,6 +1321,13 @@ def _skill_check(name, work, extra_bases=None, bundle_dir=None):
         return out
     src = os.path.join(bundle_dir, name)
     if os.path.isdir(src):
+        if read_only:
+            out.append(_line(_FAIL, "skills",
+                             "%s: доступен в bundle, но не установлен; "
+                             "Phase A не разворачивает файлы в рабочую папку" % name))
+            out.append(_line("ДЕЙСТВИЕ", "",
+                             "агент: выполнить установку скилла отдельным шагом до повторного Preflight"))
+            return out
         try:
             dst = os.path.join(bases[0], name)
             shutil.copytree(src, dst)
@@ -2120,9 +2139,9 @@ def _unica_plugin_block(work, plugin_base=None, do_handshake=True):
 
 def _runtime_cache_slice(plugin_root, manifest, runtime_base=None,
                          network=None, extra_lines=None):
-    """Единый фрагмент «unica runtime (unica.exe)»: целостность кэша
-    рантайма (файлы + sha256), незавершённые докачки, дополнительные строки
-    (v8project.yaml — только в check_unica), сеть/прокси и авто-исправление."""
+    """Единый фрагмент runtime: целостность кэша (файлы + sha256),
+    незавершённые докачки, опциональные диагностические строки,
+    сеть/прокси и авто-исправление runtime-cache."""
     lines = []
     target = _unica_target()
     rbase = os.path.expanduser(runtime_base or _UNICA_RUNTIME_BASE)
@@ -2215,11 +2234,9 @@ def _check_unica_v8project_row(work):
 
 def check_unica(work, plugin_base=None, runtime_base=None,
                 do_handshake=True, network=None):
-    """Диагностика Unica (MCP-плагин) одним вызовом: кэш плагина, кэш
-    рантайма (целостность + рассинхрон .ready.json), v8project.yaml,
-    сеть/прокси, живой handshake. Авто-исправление: рантайм отсутствует и
-    есть живой прокси → докачка через него (bootstrap prefetch). Плоский
-    отчёт [OK]/[FAIL]/[ДЕЙСТВИЕ]/[ИСПРАВЛЕНО]; интерактив — нет."""
+    """Host/runtime диагностика Unica: плагин, runtime, сеть/прокси,
+    handshake и активная сессия. Workspace v8project проверяется отдельно
+    по Phase B dependency row; этот helper не должен запускать её."""
     lines = []
     link_lines, _link_ok = _check_unica_plugin_link(plugin_base)
     lines.extend(link_lines)
@@ -2254,8 +2271,7 @@ def check_unica(work, plugin_base=None, runtime_base=None,
     # кэш рантайма: бинарники по манифесту + целостность + рассинхрон,
     # незавершённые докачки, сеть/прокси, авто-исправление — единым фрагментом
     lines.extend(_runtime_cache_slice(plugin_root, manifest, runtime_base,
-                                      network,
-                                      extra_lines=_check_unica_v8project(work)))
+                                      network))
     # живой handshake (финальная проверка «Unica работает») — доказывает
     # работоспособность бинарника кэша, не сессию и не индекс
     if do_handshake:
@@ -3405,7 +3421,7 @@ def _main_body(args):
         check_projects(args.work)
         # раскладка образцов: строки уже напечатаны внутри (_line печатает
         # сразу)
-        check_samples_layout(args.work, read_only=(phase == "B"))
+        check_samples_layout(args.work, read_only=(phase in ("B", "all")))
         _ensure_skill_path()
         import check_layout
         if os.path.exists(os.path.join(args.work, "projects")):
@@ -3414,7 +3430,8 @@ def _main_body(args):
             for name in sorted(os.listdir(os.path.join(args.work, "projects"))):
                 p = os.path.join(args.work, "projects", name)
                 if os.path.isdir(p):
-                    layout_ok = check_layout.check_project(p, args.work) and layout_ok
+                    layout_ok = check_layout.check_project(
+                        p, args.work, read_only=(phase in ("B", "all"))) and layout_ok
             for _ln in check_layout.OUT:
                 print(_ln)
             if not layout_ok:

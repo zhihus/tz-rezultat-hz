@@ -21,7 +21,7 @@
 - [x] W04. Skill и pinned dependencies Phase A.
 - [x] W05. Platform tools, renderer и process cleanup Phase A.
 - [x] W06. Unica Phase A, активная сессия и same-run handoff.
-- [ ] W07. find_config: association/selection и exit contract.
+- [x] W07. find_config: association/selection и exit contract.
 - [ ] W08. Финальный read-only Phase B после workspace preparation.
 - [ ] W09. Первый unica.search и ожидание native task (backoff вариант C: retryAfterMs 1–30 с, fallback 2/4/8/16/30 с с потолком 30 с, ≤20 опросов и ≤5 мин; waitMs native task API не более 7000 мс, polling по той же сохранённой taskId).
 - [ ] W10. Control search, полная пагинация unica.check и metadata readiness.

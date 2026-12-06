@@ -14,6 +14,8 @@ Rules:
   dispatch-able row (`_check_unica_v8project_row`); the Git-policy and
   repository-readiness checks are NOT registry rows (see Phase B table).
 - No check is invented; no existing check is removed or weakened.
+- Phase A checks do not deploy project-local bundle files or relocate user cache entries.
+- Final Phase B and compatibility `--phase all` use read-only project/sample/layout checks.
 
 ## Phase A — host-level (before any workspace-level `unica.view {}`)
 
@@ -26,8 +28,8 @@ Rules:
 | A5 | Settings | Separate check (`check_settings`) — not a dependency probe | W02 | No |
 | A6 | format-agent integrity | Separate check (`check_format_agent`) — not a registry row | W04 | No |
 | A7 | grilling | Manifest row `skill.grilling` | W01 ✅ | Yes |
-| A8 | tz-1c-style + other installed-skill integrity | Manifest rows `skill.tz-1c-style`, `skill.tz-rezultat-hz` (self-skill); other installed-skill checks remain separate checks (`_skill_check`, `_check_self_skill`) — dispatched by the two rows above | W01 ✅ | Yes (2 rows) |
-| A9 | Word COM / LibreOffice renderer | Manifest rows `rendering.word-com` (required=false, win-x64), `rendering.libreoffice` (required=false) | W01 ✅ | Yes |
+| A8 | tz-1c-style + other installed-skill integrity | Manifest rows `skill.tz-1c-style`, `skill.tz-rezultat-hz` (self-skill); `_skill_check` is read-only in Phase A/all: bundle-only skill is FAIL/action, no copy into work folder | W01/W08 corrective | Yes (2 rows) |
+| A9 | Word COM / LibreOffice renderer | Manifest rows `rendering.word-com` (required=false, win-x64), `rendering.libreoffice` (required=false); corrupt gen_py is WARN/action and is not moved by Phase A | W01/W08 corrective | Yes |
 | A10 | PowerShell | Manifest row `tools.powershell` (required=false, win-x64) | W01 ✅ | Yes |
 | A11 | WScript | Manifest row `tools.wscript` (required=false, win-x64) | W01 ✅ | Yes |
 | A12 | Unica plugin/runtime/transport slice | Manifest rows `unica.plugin`, `unica.runtime` (required=true, win-x64+linux-x64+darwin-arm64); transport handshake remains inside `check_deps` dispatch, not a separate row | W01 ✅ | Yes |
@@ -38,9 +40,9 @@ Rules:
 |---|---|---|---|---|
 | B1 | Project association | Separate Phase B preparation action after the first live `unica.view {}`: `find_config.py` records only the config↔project link in projects.yaml; exits 0/1/2/3/4; exit 3 → script WARN + `config_association_required` user message + pause later preparation; rerun the script after explicit selection using `--path` and/or `--name`; no v8project.yaml creation/modification, no Git preparation, no restart, no exit 42. Preflight Phase A and final Phase B do not invoke find_config; final B verifies association read-only. | W07 (association-only contract and exit handling) / W08 (read-only verification) | No |
 | B2 | Canonical project manifest | Separate check (`check_projects`) — not a registry row | W02/W03 | No |
-| B3 | Workspace/project layout | Separate check (`check_layout`) — not a registry row | W03 | No |
-| B4 | Sample layout | Separate check (`check_samples_layout`) — not a registry row | W03 | No |
-| B5 | v8project / source sets | Manifest row `unica.v8project` (name: «v8project.yaml (work folder)», required=true, Phase B) | W01 ✅ | Yes |
+| B3 | Workspace/project layout | Separate check (`check_layout`) — not a registry row; final B/all call `check_project(..., read_only=True)`; no create/move | W03/W08 | No |
+| B4 | Sample layout | Separate check (`check_samples_layout`) — not a registry row; final B/all call `read_only=True` | W03/W08 | No |
+| B5 | v8project / source sets | Manifest row `unica.v8project` (name: «v8project.yaml (work folder)», required=true, Phase B); dispatched only as its own Phase B row, never inside Phase A plugin/runtime helper | W01/W08 corrective | Yes |
 | B6 | Git root and policy | Separate Phase B guard (cf/cfe path guard — runs after workspace/project context, before final read-only B) | W02 (orchestration) / W18 | No |
 | B7 | Repository readiness | Later Unica gate (search/control verification) — not a Preflight manifest entry | W13/W16 | No |
 

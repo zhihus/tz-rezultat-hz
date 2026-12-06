@@ -206,9 +206,9 @@ Proposal/design/tasks перечисленных соседних changes про
 
 | Файл | Статус | Целевое содержание | Проверка |
 |---|---|---|---|
-| .zcode/skills/tz-rezultat-hz/scripts/preflight.py | UPDATE | Phase A/B orchestration; все прежние проверки сохранены; Phase A не вызывает workspace operations; Phase B read-only после prep; same-run handoff; exits 0/1/2; exit 42 restart path удалён; индексная готовность не заявляется. | Полный check-function inventory; порядок, verdict, handoff и exit tests. |
+| .zcode/skills/tz-rezultat-hz/scripts/preflight.py | UPDATE | Phase A/B orchestration; B5 is Phase B only; final B and `--phase all` use read-only sample/project layout; Phase A does not deploy a bundled skill into work or move gen_py cache; same-run handoff and exits 0/1/2 preserved. | Phase dispatch, read-only mutation regression, handoff, exit and mirror parity tests. |
 | .zcode/skills/tz-rezultat-hz/scripts/find_config.py | UPDATE | Только project association/selection и projects.yaml; не подтверждает source-set discovery; не создаёт/исправляет v8project.yaml; не инициирует restart; exits 0/1/2/3/4. | Каждый exit code; ambiguous selection; проверка отсутствия side effect в v8project. |
-| .zcode/skills/tz-rezultat-hz/scripts/check_layout.py | VERIFY | research.md remains a valid version-kitchen artifact because Deep Research happens only after Stage 10. | Existing KITCHEN allowlist, test_kitchen_files and test_check_layout. |
+| .zcode/skills/tz-rezultat-hz/scripts/check_layout.py | UPDATE | Add `read_only=True`: report missing root folders, root strays, old versions and newer archived finals as FAIL/action without mkdir/move; default standalone repair mode remains compatible. | test_check_layout_read_only + existing layout suite. |
 | .zcode/skills/tz-rezultat-hz/scripts/final_gate.py | UPDATE | Cross-checks claimed production Steps against script PASS records; Step 8 record uses workspace-relative artifact refs. Progress is never live Unica readiness. | Progress tests cover missing records, relative refs and no live readiness. |
 | .zcode/skills/tz-rezultat-hz/scripts/lint_draft.py | VERIFY | Existing successful Step 7 hook remains compatible with relative artifact refs; lint stays downstream of full setup/analysis. | Owner W19: run lint/progress-hook tests; record_progress receives in-work artifact; no absolute path stored. |
 | .zcode/skills/tz-rezultat-hz/scripts/render_md.py | VERIFY | Substitution through --set КОД uses the already confirmed/persisted Step3 document code; render does not infer the new code from sample filenames. | Code token/title tests and existing render suite. |
@@ -322,7 +322,7 @@ Proposal/design/tasks перечисленных соседних changes про
 | Файл | Статус | Требуемое покрытие / проверка |
 |---|---|---|
 | tests/test_preflight_main.py | UPDATE | Entry point, phase args, aggregate verdict, exits 0/1/2. |
-| tests/test_preflight_order.py | UPDATE | check_write → Phase A → view → Phase B prep → final read-only B → search; no workspace probe in A. |
+| tests/test_preflight_order.py | UPDATE | check_write → Phase A → view → Phase B prep → final read-only B → search; no workspace probe/B5 in A; Phase B/all pass read_only=True to project and sample layout. |
 | tests/test_preflight_deps.py | UPDATE | Full dependency inventory, phase mapping, DEFERRED/SKIP/NOT_APPLICABLE/required disabled. Owner изменения: W02; существующий compat load_template проверен в W01 без изменения файла. |
 | tests/test_preflight_unica.py | UPDATE | Unica Phase A transport only; no index/workspace readiness claim. |
 | tests/test_preflight_restart.py | UPDATE | No restart on v8project; reconnect only on proven mismatch/link failure. | Owner W02 (preflight orchestration contract); re-run in W19 full suite. |
@@ -331,9 +331,9 @@ Proposal/design/tasks перечисленных соседних changes про
 | tests/test_preflight_unica_pf12.py | UPDATE | Phase order, handoff, structured results and full report. |
 | tests/test_preflight_proc_cleanup.py | VERIFY | Child process cleanup/resource safety preserved. |
 | tests/test_preflight_harness.py | UPDATE | ZCode-only evidence; no inference from missing session ID; non-ZCode explicitly NOT supported in this change — missing ZCode evidence yields INCOMPLETE; absence of non-ZCode support does not block W19. |
-| tests/test_preflight_skills.py | VERIFY | Skill-integrity checks remain full-depth Phase A checks. |
+| tests/test_preflight_skills.py | UPDATE | Preserve full-depth skill integrity checks; Phase A/all bundle-only skills report missing/action without writing into work. |
 | tests/test_preflight_extras.py | VERIFY | Optional/OS checks remain correctly classified. |
-| tests/test_preflight_gen_py.py | VERIFY | Word COM gen_py cache repair (NOT dependency-registry generation); без W01-изменений. Owner: —. Статус: PASS (6/6). |
+| tests/test_preflight_gen_py.py | UPDATE | Explicit repair helper remains independently testable; Phase A Word COM detection reports corrupt gen_py without moving it. |
 | tests/test_gen_deps.py | ADD (W01) | Generator/registry: determinism, unique ids, exact phases A|B, order, required-missing rejection, id/name string-type rejection, drift/parity generated↔template, invalid generated file. Owner: W01. Статус: PASS (29/29). |
 | tests/test_deps_walk.py | VERIFY (W01) + UPDATE (W02) | W01 verifies name-based dispatch/order; W02 adds Phase A/B dispatch isolation and phase-specific status behavior. | W01 VERIFY: PASS (3/3); W02: focused phase dispatch tests. Owner of W02 changes: W02. |
 
@@ -367,7 +367,8 @@ Proposal/design/tasks перечисленных соседних changes про
 
 
 | tests/test_kitchen_files.py | VERIFY | research.md remains an allowed version-kitchen artifact after Deep Research is gated behind Stage 10. | W19: run in full suite; no new changes expected. |
-| tests/test_check_layout.py | VERIFY | Layout scanner recognizes research.md and does not warn after Stage 10 research. | W19: run in full suite; no new changes expected. |
+| tests/test_check_layout.py | VERIFY | Preserve existing standalone layout repair behavior and research.md kitchen recognition. | Existing layout suite. |
+| tests/test_check_layout_read_only.py | ADD (W08) | Missing root folders, root strays, older finals in tз and newer finals in version archives return FAIL without creating or moving files. | W08 read-only layout regression. |
 | tests/test_run59_p7_docs.py | UPDATE | Remove Step2 §2 code-question assertion; verify unique Step3 samples-pack ownership and no filename inference. |
 | tests/test_run59_new_scripts.py | UPDATE | Assert cf/cfe path guard runs in Phase B after workspace view/project context, not as Phase A workspace probe. |
 | tests/test_run59_cli_flags.py | UPDATE | PII choice is persisted in Step3 state before extract and consumed by build; --text description gate remains post-Stage10. |
