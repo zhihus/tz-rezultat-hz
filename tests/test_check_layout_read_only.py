@@ -70,8 +70,8 @@ tz = os.path.join(project, "тз", "APP")
 archive = os.path.join(project, "версии", "APP", "версия-2")
 os.makedirs(tz)
 os.makedirs(archive)
-current_file = os.path.join(tz, "Demo_TZ_APP_V1.docx")
-newer_file = os.path.join(archive, "Demo_TZ_APP_V2.docx")
+current_file = os.path.join(tz, "Demo_ТЗ_APP_V1.docx")
+newer_file = os.path.join(archive, "Demo_ТЗ_APP_V2.docx")
 for path in (current_file, newer_file):
     with open(path, "wb") as stream:
         stream.write(b"docx")
