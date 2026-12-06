@@ -125,18 +125,20 @@ run("runtime-verified", "проверено" in out)
 # --- 3. рассинхрон: .ready.json есть, бинарника нет → FAIL -----------------
 rt2 = tempfile.mkdtemp(prefix="unica-desync-")
 _mk_runtime(rt2, present=False)  # .ready.json создан, бинарника нет
-out = " ".join(preflight.check_unica(work, plugin_base=plugin_base,
-                                     runtime_base=rt2, do_handshake=False,
-                                     network=(None, [])))
+with _sess_mock():
+    out = " ".join(preflight.check_unica(work, plugin_base=plugin_base,
+                                         runtime_base=rt2, do_handshake=False,
+                                         network=(None, [])))
 run("desync-fail", "FAIL" in out and ("рассинхрон" in out
                                       or "отсутствует" in out))
 
 # --- 4. хеш-несовпадение → FAIL -------------------------------------------
 rt3 = tempfile.mkdtemp(prefix="unica-badhash-")
 _mk_runtime(rt3, present=True, correct_hash=False)
-out = " ".join(preflight.check_unica(work, plugin_base=plugin_base,
-                                     runtime_base=rt3, do_handshake=False,
-                                     network=(None, [])))
+with _sess_mock():
+    out = " ".join(preflight.check_unica(work, plugin_base=plugin_base,
+                                         runtime_base=rt3, do_handshake=False,
+                                         network=(None, [])))
 run("hash-mismatch-fail", "FAIL" in out and "хеш не совпадает" in out)
 
 # --- 5. v8project.yaml: валидный путь → OK --------------------------------
