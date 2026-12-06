@@ -159,10 +159,12 @@ run("prefetch-exit-zero-with-missing-artifact-stays-fail",
     and "не прошли повторную проверку" in out)
 
 # --- 5. отсутствие + прокси + prefetch провален → FAIL + ДЕЙСТВИЕ ─────────
+rt_prefetch_fail = tempfile.mkdtemp(prefix="pf12-prefetch-fail-")
+_mk_runtime(rt_prefetch_fail, present=False)
 preflight._unica_prefetch = lambda *a, **k: False
 try:
     out = " ".join(preflight._runtime_cache_slice(
-        plugin_root, _manifest(), runtime_base=rt_missing,
+        plugin_root, _manifest(), runtime_base=rt_prefetch_fail,
         network=("http://127.0.0.1:1", [])))
 finally:
     preflight._unica_prefetch = orig_prefetch
@@ -170,7 +172,9 @@ run("missing-proxied-prefetch-fail → FAIL + ДЕЙСТВИЕ",
     "FAIL" in out and "bootstrap prefetch завершился ошибкой" in out
     and "агент" in out)
 
-# --- 5. отсутствие + прокси нет → ДЕЙСТВИЕ, prefetch НЕ вызывается ─────────
+# --- 6. отсутствие + прокси нет → ДЕЙСТВИЕ, prefetch НЕ вызывается ─────────
+rt_no_proxy = tempfile.mkdtemp(prefix="pf12-no-proxy-")
+_mk_runtime(rt_no_proxy, present=False)
 calls.clear()
 orig_prefetch = preflight._unica_prefetch
 
@@ -183,7 +187,7 @@ def _prefetch_guard(*a, **k):
 preflight._unica_prefetch = _prefetch_guard
 try:
     out = " ".join(preflight._runtime_cache_slice(
-        plugin_root, _manifest(), runtime_base=rt_missing,
+        plugin_root, _manifest(), runtime_base=rt_no_proxy,
         network=(None, [])))
 finally:
     preflight._unica_prefetch = orig_prefetch
