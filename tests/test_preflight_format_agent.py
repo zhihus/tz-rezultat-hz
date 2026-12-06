@@ -84,10 +84,14 @@ work_cli = _work()
 original_argv = sys.argv[:]
 preflight._reset_results()
 try:
-    with mock.patch.object(preflight, "check_write", return_value=True) as write_check, \\
-         mock.patch.object(preflight, "check_format_agent") as format_check, \\
-         mock.patch.object(sys, "argv", [
-             "preflight.py", "--work", work_cli, "--prepare-format-agent"]):
+    from contextlib import ExitStack
+    with ExitStack() as stack:
+        write_check = stack.enter_context(mock.patch.object(
+            preflight, "check_write", return_value=True))
+        format_check = stack.enter_context(mock.patch.object(
+            preflight, "check_format_agent"))
+        stack.enter_context(mock.patch.object(sys, "argv", [
+            "preflight.py", "--work", work_cli, "--prepare-format-agent"]))
         with redirect_stdout(io.StringIO()):
             try:
                 preflight.main()
