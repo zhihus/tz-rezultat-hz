@@ -54,6 +54,9 @@ def mk_ready(root, rows):
                 entry["required"] = False
             if meta.get("platforms"):
                 entry["platforms"] = list(meta["platforms"])
+            entry["phase"] = meta.get("phase", "A")
+        else:
+            entry["phase"] = "A"
         data.setdefault(section, []).append(entry)
     with open(p, "w", encoding="utf-8") as f:
         f.write(safe_dump(data, allow_unicode=True, sort_keys=False, width=120))
@@ -72,9 +75,9 @@ def fake_dispatch(name, work, ctx):
 
 # --- enabled-строка → вызван dispatch; порядок файлов сохранён
 ready = mk_ready(TMP, [("skills", "grilling", True),
-                        ("tools", "powershell", True)])
+                        ("rendering", "libreoffice", True)])
 out = " ".join(preflight.check_deps(TMP, ready_path=ready, dispatch=fake_dispatch))
-run("enabled-rows-dispatch", "grilling" in out and "powershell" in out)
+run("enabled-rows-dispatch", "grilling" in out and "libreoffice" in out)
 
 
 def spy_dispatch(name, work, ctx):
@@ -85,11 +88,11 @@ def spy_dispatch(name, work, ctx):
 spy = {"names": []}
 ready = mk_ready(TMP, [("unica", "unica MCP plugin", True),
                        ("skills", "grilling", True),
-                       ("tools", "wscript", True)])
+                       ("rendering", "libreoffice", True)])
 # шаблонный состав нужен — верим настоящему шаблону
 preflight._load_dep_template(TEMPLATE)
 preflight.check_deps(TMP, ready_path=ready, template_path=TEMPLATE, dispatch=spy_dispatch)
-run("file-order-preserved", spy["names"] == ["unica MCP plugin", "grilling", "wscript"])
+run("file-order-preserved", spy["names"] == ["unica MCP plugin", "grilling", "libreoffice"])
 
 # --- disabled-строка → [SKIP], dispatch НЕ вызывается для неё
 spy2 = {"names": []}
@@ -98,10 +101,10 @@ def spy2_dispatch(name, work, ctx):
     return ["[OK]"]
 
 ready = mk_ready(TMP, [("skills", "grilling", True),
-                       ("tools", "wscript", False)])
+                       ("rendering", "libreoffice", False)])
 out = " ".join(preflight.check_deps(TMP, ready_path=ready, template_path=TEMPLATE, dispatch=spy2_dispatch))
-run("disabled-row-skip", "[SKIP]" in out and "wscript" in out)
-run("disabled-row-not-dispatched", "wscript" not in spy2["names"] and "grilling" in spy2["names"])
+run("disabled-row-skip", "[SKIP]" in out and "libreoffice" in out)
+run("disabled-row-not-dispatched", "libreoffice" not in spy2["names"] and "grilling" in spy2["names"])
 
 # --- запись вне шаблона → [FAIL]
 ready = mk_ready(TMP, [("tools", "totally-unknown-dep", True)])
@@ -138,7 +141,7 @@ except ImportError:
 
 # --- некорректное enabled не должно молча превращаться в disabled
 for invalid in ("tru", "enabled", "", "2"):
-    ready = mk_ready(TMP, [("tools", "powershell", True)])
+    ready = mk_ready(TMP, [("rendering", "libreoffice", True)])
     with open(ready, encoding="utf-8") as f:
         raw = f.read()
     # safe_dump may quote strings; replace the generated boolean explicitly.
@@ -152,7 +155,7 @@ for invalid in ("tru", "enabled", "", "2"):
 
 # --- допустимые строковые значения false/true сохраняют ожидаемую семантику
 for value, expected_skip in (("false", True), ("true", False), ("off", True), ("on", False)):
-    ready = mk_ready(TMP, [("tools", "powershell", True)])
+    ready = mk_ready(TMP, [("rendering", "libreoffice", True)])
     with open(ready, encoding="utf-8") as f:
         raw = f.read()
     raw = raw.replace("enabled: true", "enabled: " + value)
@@ -162,6 +165,69 @@ for value, expected_skip in (("false", True), ("true", False), ("off", True), ("
         TMP, ready_path=ready, template_path=TEMPLATE, dispatch=fake_dispatch))
     run("enabled-%s-semantics" % value,
         ("[SKIP]" in out) == expected_skip)
+
+
+# --- W02: фазовый вызов — строка будущей фазы → DEFERRED, не dispatch
+def phase_spy(name, work, ctx):
+    spy_phase["names"].append(name)
+    return ["[OK]"]
+
+spy_phase = {"names": []}
+ready = mk_ready(TMP, [("unica", "unica MCP plugin", True),
+                       ("unica", "v8project.yaml (work folder)", True)])
+out = " ".join(preflight.check_deps(TMP, ready_path=ready, template_path=TEMPLATE,
+                                     dispatch=phase_spy, phase="A"))
+run("phase-a-defers-future-row", "DEFERRED" in out and "v8project" in out)
+run("phase-a-does-not-dispatch-future-row",
+    "v8project.yaml (work folder)" not in spy_phase["names"])
+run("phase-a-dispatches-current-row", "unica MCP plugin" in spy_phase["names"])
+
+spy_phase = {"names": []}
+out = " ".join(preflight.check_deps(TMP, ready_path=ready, template_path=TEMPLATE,
+                                     dispatch=phase_spy, phase="B"))
+run("phase-b-dispatches-current-row", "v8project.yaml (work folder)" in spy_phase["names"])
+run("phase-b-does-not-dispatch-past-row", "unica MCP plugin" not in spy_phase["names"])
+run("phase-b-does-not-defer-past-row", "DEFERRED" not in out)
+
+# --- W02: future/past optional rows respect phase before SKIP; phase drift fails.
+phase_tpl = os.path.join(TMP, "phase-template.yaml")
+phase_ready = os.path.join(TMP, "phase-ready.yaml")
+phase_template_data = {
+    "phase_a": [{"id": "optional.a", "name": "optional-a", "phase": "A", "required": False}],
+    "phase_b": [{"id": "optional.b", "name": "optional-b", "phase": "B", "required": False}],
+}
+phase_ready_data = {
+    "phase_a": [{"id": "optional.a", "name": "optional-a", "phase": "A", "required": False, "enabled": False}],
+    "phase_b": [{"id": "optional.b", "name": "optional-b", "phase": "B", "required": False, "enabled": False}],
+}
+for path, data in ((phase_tpl, phase_template_data), (phase_ready, phase_ready_data)):
+    with open(path, "w", encoding="utf-8") as f:
+        f.write(safe_dump(data, allow_unicode=True, sort_keys=False))
+out_a = " ".join(preflight.check_deps(TMP, ready_path=phase_ready, template_path=phase_tpl,
+                                     dispatch=fake_dispatch, phase="A"))
+run("future-disabled-row-is-deferred",
+    "[DEFERRED]" in out_a and "optional-b" in out_a
+    and "[SKIP] deps: [phase_b] optional-b" not in out_a)
+out_b = " ".join(preflight.check_deps(TMP, ready_path=phase_ready, template_path=phase_tpl,
+                                     dispatch=fake_dispatch, phase="B"))
+run("past-disabled-row-is-not-skipped",
+    "[SKIP] deps: [phase_a] optional-a" not in out_b and "[DEFERRED]" not in out_b)
+run("current-disabled-row-remains-skipped",
+    "[SKIP] deps: [phase_b] optional-b" in out_b)
+phase_drift_data = {
+    "phase_a": [{"id": "optional.a", "name": "optional-a", "phase": "B", "required": False, "enabled": True}],
+    "phase_b": [{"id": "optional.b", "name": "optional-b", "phase": "B", "required": False, "enabled": True}],
+}
+phase_drift = os.path.join(TMP, "phase-drift.yaml")
+with open(phase_drift, "w", encoding="utf-8") as f:
+    f.write(safe_dump(phase_drift_data, allow_unicode=True, sort_keys=False))
+out_drift = " ".join(preflight.check_deps(TMP, ready_path=phase_drift, template_path=phase_tpl,
+                                         dispatch=fake_dispatch, phase="all"))
+run("ready-template-phase-drift-fails",
+    "[FAIL]" in out_drift
+    and "required/platforms/phase" in out_drift
+    and "phase=A" in out_drift
+    and "phase=B" in out_drift)
 
 fails = [n for n, ok in results if not ok]
 print(f"ИТОГ: {'PASS' if not fails else 'FAIL'} ({len(results) - len(fails)}/{len(results)})")

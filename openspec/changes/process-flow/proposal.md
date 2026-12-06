@@ -2,7 +2,7 @@
 
 ## Why
 
-Live test session `sess_c50c8857` exposed four gaps in how the 8-step
+Live test session `TEST-SESSION-004` exposed four gaps in how the 8-step
 pipeline is described and tracked:
 
 - **(a) No resumable process.** The process exists only as SKILL.md prose
@@ -56,15 +56,32 @@ script-verifiable property, not a prose one.
   user stop signal the agent finishes the current atomic action, runs
   `check_progress.py`, reports current step/next step to the user, and
   waits; on resume (possibly a NEW session, next day) the agent MUST
-  run `check_progress.py` FIRST and continue from the reported first
-  unfinished step, never from memory.
+  run `check_progress.py` FIRST, then repeat Phase A preflight, verify
+  the current workspace via `unica.view {}`, and run the control search;
+  if the persistent artifacts changed since the last session, only the
+  corresponding setup stages are repeated; otherwise no repeated
+  discovery/config-generation/Git prep. Never from memory.
+- **Persistent artifacts vs live session readiness.** Persistent
+  artifacts (settings.yaml; v8project.yaml; .gitignore; .gitattributes;
+  the Git repo and its necessary Git index state) are checked at resume
+  and at setup and determine whether the initial setup must be repeated.
+  Live session readiness (active MCP connection; RAM index; control-search
+  result) is NEVER written to `прогресс.json`.
+- **Description pack follows full initial setup.** The §1 description
+  pack, the ТЗ content questions and DESCRIPTION GATE are allowed only
+  after full readiness: index confirmation (control search on a
+  known-existing object), a full successful `unica.check {}` (all pages
+  green), and a control metadata read (`unica.view {at}`). Before that,
+  only necessary operational questions (project root, source locations)
+  are allowed.
 - **Question packs as mandatory gates** — three packs, all BEFORE any
   creation: (1) content pack — before the §6 gate, all ledger
   questions issued consecutively, «вопросов больше нет» precedes
-  «Могу ли я начинать?»; (2) samples pack — Step 5 before the first
-  template build: samples choice, doc code, PII mode (sanitize/keep —
-  asked BEFORE extract_spec), template scope (full ТЗ vs single
-  element); (3) map pack — if check_map finds problems, ALL questions
+  «Могу ли я начинать?»; (2) samples pack — once at the end of production Step 3, after sample-set
+  and project confirmation and before Step 4 extract: selected samples,
+  target document code, PII mode and template scope; only PII/code prompts
+  move from §2 to this pack. Business-ТЗ asks sanitize/keep; technical-ТЗ
+  records `sanitize` without a question. (3) map pack — if check_map finds problems, ALL questions
   from ALL violations issued in one batch, then one re-run. Self-Grill
   rounds stay as-is (dialog rounds are exempt). After each answered
   pack the agent must restate each answer in its own words grounded in
@@ -79,7 +96,8 @@ A canonical, resumable, auditable description of the 8-step pipeline:
 an English canonical process file with per-step entry/exit/gates/packs,
 a Russian user-facing mirror, a script-only progress state
 (`прогресс.json`) read by `check_progress.py`, a stop/resume procedure,
-and three question packs formalized as mandatory gates.
+and three question packs formalized as mandatory gates. The samples pack is
+  a Step 3 gate before extraction, not a Step 5 gate before template build.
 
 ## Impact
 
@@ -95,3 +113,9 @@ and three question packs formalized as mandatory gates.
 - Mirrors: `конвейер/` flat scripts + `~/.agents/skills/tz-rezultat-hz/`
   full tree; `sync_check` «чисто»; full suite; `openspec validate`;
   commit.
+
+- **Artifact-change detection:** successful gates append SHA-256 fingerprints
+  for persistent setup files and compact Git-state digests (repository-root
+  identity digest, HEAD, index tree and SHA-256 of raw tracked-worktree diff).
+  `check_progress.py` detects changed/unverified artifacts without storing file
+  contents or credentials; only dependent setup stages are invalidated.

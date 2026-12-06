@@ -71,29 +71,33 @@ class UserMessageProtocolTests(unittest.TestCase):
         self.assertNotIn("[USER_MESSAGE]", output)
         self.assertEqual(preflight._final_exit_code(), 0)
 
-    def test_forwarded_child_blocker_is_not_duplicated(self):
-        child = SimpleNamespace(
-            stdout="[USER_MESSAGE] Дочернее сообщение",
-            stderr="",
-            returncode=1)
-        with mock.patch("preflight.subprocess.run", return_value=child):
-            output = self.capture(lambda: preflight._main_body(
-                SimpleNamespace(work=os.getcwd(), harness="zcode")))
-        self.assertEqual(output.count("[USER_MESSAGE]"), 1)
-        self.assertTrue(preflight._CHILD_BLOCKING_MESSAGE_FORWARDED)
-        self.assertFalse(user_messages.has_emitted_blocking_user_message())
-        self.assertEqual(preflight._final_exit_code(), 1)
+    def test_preflight_does_not_spawn_find_config(self):
+        work = os.getcwd()
+        args = SimpleNamespace(work=work, harness="zcode",
+                               phase="A", run_id=None)
+        with mock.patch.multiple(
+            preflight,
+            check_write=mock.DEFAULT,
+            check_harness=mock.DEFAULT,
+            check_deps=mock.DEFAULT,
+            _check_renderer_verdict=mock.DEFAULT,
+            check_settings=mock.DEFAULT,
+            check_format_agent=mock.DEFAULT,
+            _emit_handoff=mock.DEFAULT,
+        ) as patched, mock.patch.object(preflight.subprocess, "run") as child_run:
+            patched["check_write"].return_value = True
+            patched["_emit_handoff"].return_value = (True, "")
+            preflight._main_body(args)
+        child_run.assert_not_called()
 
-    def test_parent_emits_fallback_when_child_has_no_message(self):
-        child = SimpleNamespace(stdout="[FAIL] no details", stderr="", returncode=1)
-        with mock.patch("preflight.subprocess.run", return_value=child):
-            output = self.capture(lambda: preflight._main_body(
-                SimpleNamespace(work=os.getcwd(), harness="zcode")))
+    def test_find_config_exit3_emits_pause_not_restart(self):
+        output = self.capture(find_config._pause_for_association)
         self.assertEqual(output.count("[USER_MESSAGE]"), 1)
-        self.assertFalse(preflight._CHILD_BLOCKING_MESSAGE_FORWARDED)
+        self.assertIn("[WARN] ассоциация конфигурации и проекта не определена", output)
+        self.assertIn("Подготовка проекта приостановлена", output)
+        self.assertIn("Работа остановлена.", output)
+        self.assertNotIn("перезапуст", output.lower())
         self.assertTrue(user_messages.has_emitted_blocking_user_message())
-        self.assertEqual(preflight._final_exit_code(), 1)
-
     def test_new_project_without_manifest_is_silent(self):
         output = self.capture(
             lambda: preflight._line(preflight._WARN, "проект",
@@ -119,13 +123,8 @@ class UserMessageProtocolTests(unittest.TestCase):
         self.capture(lambda: user_messages.emit_user_message("grilling_optional"))
         self.assertFalse(user_messages.has_emitted_blocking_user_message())
 
-    def test_restart_is_emitted_once_as_ready_user_message(self):
-        output = self.capture(lambda: find_config._print_restart("zcode"))
-        self.assertEqual(output.count("[USER_MESSAGE]"), 1)
-        self.assertIn("Текущая сессия ZCode", output)
-        self.assertIn("Работа остановлена до перезапуска сессии.", output)
-        self.assertNotIn("Чтобы продолжить составление ТЗ", output)
-
+    def test_find_config_has_no_session_restart_contract(self):
+        self.assertFalse(hasattr(find_config, "_print_restart"))
     def test_unica_session_failure_is_not_mislabeled_as_new_config_restart(self):
         key = preflight._user_message_for(
             preflight._FAIL, "Unica session", "сервер не подключён")

@@ -37,8 +37,10 @@ TEST FIRST: красный тест → фикс → зелёный; зерка�
 - [x] PF-03-1 main() собирает все CheckResult в общий список; required FAIL или
   INCOMPLETE → exit 1; иначе (нет required FAIL) → exit 0; exceptions →
   FAIL-строка для этой проверки, отчёт продолжается.
-- [x] PF-03-2 exit-коды: 0 — чисто; 1 — required FAIL; 42 — перезапуск;
-  неизвестный код в find_config — диагностика + INCOMPLETE (не 42).
+- [ ] PF-03-2 Exit codes Preflight: 0 (both phases ready), 1 (blocker or
+  invalid phase/order), 2 (Phase A passed; Phase B deferred). Exit 42 is not
+  used for Preflight/find_config restarts; description-gate exit 42 remains
+  a separate contract.
 - [x] PF-03-3 Тесты: exit-code matrix (пустой проект, FAIL обязательное,
   SKIP, NOT_APPLICABLE, WARN-only), report-contains-all-checks.
 
@@ -66,6 +68,7 @@ TEST FIRST: красный тест → фикс → зелёный; зерка�
 - [x] PF-05-5 Тесты по сценариям.
 
 ## PF-06: v8project.yaml и границы work folder
+- [ ] PF-06-0 v8project.yaml — проверка Phase B (после unica.view); Phase A файл не требует; align with unica-initial-setup-process
 - [x] PF-06-1 YAML-схема: required `source-set` (непустой при требовании
   Unica), каждый элемент — dict с name+type+path; разбор относительных путей
   относительно work folder; абсолютные — только если валидны.
@@ -75,12 +78,14 @@ TEST FIRST: красный тест → фикс → зелёный; зерка�
   symlink-out, missing dir, malformed YAML.
 
 ## PF-07: find_config — все выходные коды
-- [x] PF-07-1 Документированная семантика каждого выходного кода; неизвестный
-  код «не успех» → диагностика + INCOMPLETE/FAIL, не молча pass.
+- [ ] PF-07-1 find_config exit codes: 0 success; 1 PyYAML missing; 2 invalid
+  path/workdir; 3 no unambiguous association (WARN + user selection before
+  project-specific work); 4 internal error; unknown → FAIL/INCOMPLETE.
 - [x] PF-07-2 Исключения процесса (старт, таймаут, битый stdout) → общая
   модель результата; не продолжаем при непреодолимом сбое критической
   проверки конфигурации.
 - [x] PF-07-3 Тесты: по каждому коду + unknown.
+- [ ] PF-07-4 Изменение v8project.yaml стадией агента (не find_config) — не безусловный рестарт: минимальная реакция per preflight-restart-check; find_config — Phase B; тест на изменение конфигурации без раннего рестарта
 
 ## PF-08: grilling — единое местоположение (Bootstrap ↔ Preflight)
 - [x] PF-08-1 Единый источник истины: `<runtime>/<ver>/grilling` (из манифеста
@@ -182,3 +187,12 @@ TEST FIRST: красный тест → фикс → зелёный; зерка�
   Верифицировано 2026-12-03: тест_render_isolate 8/8 (включая конкурентные
   рендеры и реальный timeout-ребёнок), тест_preflight_proc_cleanup 30/30,
   полный регресс run_all.py --mode regression: PASS=97/FAIL=0 (184.0s).
+
+## Final contract alignment
+
+- [ ] Align tests and implementation plan with the declaration-only deps schema,
+  pre-Phase-A integrity check and two explicit phase invocations.
+- [ ] Remove Preflight/find_config exit 42 and test Preflight exits 0/1/2:
+  0 = both phases ready; 1 = blocker/invalid order; 2 = Phase A passed, Phase B deferred.
+  Restart actions are diagnostics, not a process exit-code namespace;
+  check_description exit 42 remains a separate description-only contract.

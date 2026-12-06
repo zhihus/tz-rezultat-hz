@@ -49,18 +49,21 @@ PASS допустим ТОЛЬКО если: проверка реально в�
 
 ### 8.4 Порядок проверок
 ```
-1. условия старта: harness, find_config (exit 42 = ранний exit без Unica)
+1. условия старта (Phase A): harness, проверка активной сессии (без Unica)
 2. проверка доступности рабочей папки (write check)
-3. платформа/окружение: runtime (python) + pinned imports (платформо-зависимо)
+3. платформа/окружение (Phase A): runtime (python) + pinned imports (платформо-зависимо)
 4. локальные компоненты: format-agent, skills (grilling/tz-1c-style/self),
    раскладка образцов, раскладка проектов
-5. внешние сервисы: Unica (plugin/runtime cache, сеть, handshake, index),
-   v8project.yaml
+5. внешние сервисы (Phase A): Unica (plugin/runtime cache, сеть, handshake);
+   v8project.yaml — Phase B (после unica.view), НЕ Phase A
 6. авто-исправления → повторная проверка исправленного
 7. финальный вердикт + отчёт
 ```
 Скачивание/перенос/удаление/замена НЕ выполняются до прохождения чеков
-п.1–3 (блокирующие условия). Harness/find_config/write — до всего.
+п.1–3 (блокирующие условия). Harness/write — до всего. find_config — Phase B,
+НЕ часть Phase A; ни один код find_config не является безусловным рестартом
+и не прерывает preflight до Unica-проверок. Создание/исправление
+v8project.yaml — стадия агента (после `unica.view`), не скриптовый исход.
 
 ### 8.5 Диагностический отчёт
 Финальный отчёт содержит: что проверено, что НЕ проверено (и почему —
@@ -84,33 +87,51 @@ SKIP/NOT_APPLICABLE), что исправлено (ИСПРАВЛЕНО), что
 - Обязательные на текущей платформе rendering: word COM (win-x64, WARN если
   раньше требовался) / libreoffice (linux-x64) — независимо: один из двух —
   критерий готовности рендера; отсутствие ОБОИХ → FAIL.
+- v8project.yaml: NOT_APPLICABLE в Phase A (файл ещё не требуется);
+  Phase B: required FAIL, если файл отсутствует или невалиден (пустой
+  source-set, путь вне workspace, symlink/reparse-point escape). Файл создаёт
+  агент после unica.view; find_config.py его не создаёт и не исправляет.
 - Необязательные: wscript, powershell (tools), libreoffice/word COM неблокирующий
   остаток, сеть Unica (только диагностика).
-- v8project.yaml: WARN если нет (find_config создаст), FAIL если невалиден
-  (пустой source-set, путь вне work folder, symlink-out) — если файл есть.
 
 ## Правила вердикта (финальный)
-1. harness 42/неизвестный → ранний exit 42 (перезапуск) / 1 (неизвестный).
-2. рабочая папка не доступна → exit 1 (отчёт с пояснением).
-3. Исключение в любой проверке → статус FAIL для этой проверки (НЕ «нет
-   строки», НЕ пропуск); сборка отчёта продолжается.
-4. required FAIL → exit 1; INCOMPLETE по required → exit 1.
-5. required SKIP / NOT_APPLICABLE → разрешено (остальные проверки идут).
-6. Необязательный FAIL → exit 1 тоже (отчёт не должен маскировать проблему),
-   но не блокирует выполнение «до» и «после».
-7. Только если ни одного required FAIL и нет ошибок сборки по обязательному →
-   exit 0 (с честными WARN/SKIP в отчёте).
 
-`--strict` ключа не вводится; exit 0 = «всё обязательное проверено».
+1. Невалидный harness/рабочая папка/обязательная проверка → exit 1 с
+   диагностикой; специального exit 42 для перезапуска нет.
+2. Исключение в проверке → FAIL/INCOMPLETE; сборка отчёта продолжается.
+3. Required FAIL или required INCOMPLETE → exit 1.
+4. Required SKIP запрещён; NOT_APPLICABLE допускается только для явно
+   неприменимой платформы, не как обход обязательной проверки.
+5. Optional FAIL отображается как WARN и не блокирует.
+6. Phase B, не выполненная полностью, или невалидный deps dispatcher блокирует
+   процесс и даёт exit 1.
+7. Только завершённые обязательные проверки без блокеров → exit 0.
 
-## find_config контракт выходных кодов
-- 0 — связка найдена/актуальна;
-- 42 — v8project.yaml создан/обновлён → пользователю нужен перезапуск;
-- 1 — PyYAML/аргумент ошибки (см. ниже);
-- 2 — путь не существует (диагностика; либо print+exit 0 по текущей логике —
-  фиксируем: print + 0 с диагностикой, т.к. это не ошибка конвейера);
-- 3 — связка не найдена (не ошибка; WARN для пользователя);
-- прочее → exit 2 (неожиданный код).
-Любой исключенияющий процесс → preflight печатает диагностику и продолжает
-как INCOMPLETE по проверке find_config (детерминированный verdict, не тихий
-пропуск).
+Preflight использует exit 0 только после полного успеха Phase A+B; exit 1 — блокер/ошибка порядка; exit 2 — Phase A пройдена, Phase B ожидает выполнения. Exit 2 не разрешает анализ, а разрешает только продолжение setup-процесса. Рестарт — конкретное диагностическое действие, а не код возврата.
+
+## find_config contract
+
+`find_config.py` only maintains the configuration-to-project association
+and project selection. It MUST NOT create or modify `v8project.yaml`.
+Its exit codes are:
+- 0 — association found/current or registration succeeded;
+- 1 — required PyYAML dependency missing;
+- 2 — input configuration path/work folder invalid or unreadable;
+- 3 — no unambiguous association; WARN and user project selection before
+  project-specific lifecycle work;
+- 4 — internal failure with diagnostic output;
+- any other code — FAIL/INCOMPLETE, report the numeric code and output tail.
+
+Exit 3 is not a session restart. No find_config exit code requests a Harness
+restart. The script runs in Phase B after `unica.view {}`; creating or fixing
+`v8project.yaml` remains the agent's own stage. After a real profile change,
+the agent confirms current workspace state via `unica.view {}` and reconnects
+only if the connection fails or the observed workspace does not match.
+
+## Shipped dependency manifest
+
+The declaration schema is stable id, name, phase, required, optional platforms
+and enabled. Manifest status/severity/observed path fields are prohibited;
+checks produce a structured result at runtime. The shipped file is validated
+or reconstructed when missing before Phase A. An existing mismatched generated
+file is a blocker and is never silently overwritten.

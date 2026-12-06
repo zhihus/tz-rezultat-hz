@@ -2,7 +2,7 @@
 
 ## 1. Element tests become sample-optional (TEST FIRST)
 
-- [x] 1.1 `tests/run_tests.py`: when `references/business-tz` holds no
+- [x] 1.1 `tests/run_tests.py`: when `references/business` holds no
   DOCX, print a SKIP verdict and exit 0 (report still written); the
   normal path is unchanged. Guard lives in `require_samples()`, called
   by `spec_and_doc()`, so importer tests are covered too.
@@ -25,7 +25,7 @@
 
 ## 3. Sample slot
 
-- [x] 3.1 `references/business-tz/.gitkeep` and
+- [x] 3.1 `references/business/.gitkeep` and
   `references/tech-tz/.gitkeep` with `references/README.md`: put your
   own samples here to run the golden element checks.
 

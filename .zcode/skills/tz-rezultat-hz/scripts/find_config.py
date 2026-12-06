@@ -1,14 +1,23 @@
 # -*- coding: utf-8 -*-
-"""find_config.py — поиск связки 1С (Шаг 1 п.4; дефект E-38).
+"""find_config.py — ассоциация конфигурации 1С ↔ проекта (Шаг 1 п.4).
 
-Путь назван → скрипт ищет САМ, включая подкаталоги; не нашёл → печатает
-ГОТОВУЮ формулировку отчёта, чтобы модель НЕ переспрашивала тем же
-вопросом (E-38).
+Единственная роль скрипта — регистрация связки конфигурация→проект в
+projects.yaml. Он НЕ создаёт и НЕ исправляет v8project.yaml (это —
+стадия агента по фактическим данным unica.view {}); НЕ подтверждает
+source-set discovery (это unica.view {}); НЕ управляет рестартом сессии;
+exit 42 и --harness больше не существуют.
 
-Признаки связки: v8project.yaml, v8project.local.yaml, *.cf, *.cfe.
+Коды возврата:
+  0 — ассоциация найдена/зарегистрирована;
+  1 — обязательный PyYAML отсутствует;
+  2 — входной путь / рабочая папка недоступны, невалидны или не читаемы;
+  3 — нет однозначной ассоциации: WARN + обязательный явный выбор проекта
+      пользователем (без записи и без побочных изменений);
+  4 — внутренняя ошибка с диагностикой.
 
 Использование:
-  python find_config.py --path <папка> [--max-depth 4]
+  python find_config.py --path <папка> [--max-depth 4] [--work <папка>]
+                         [--name <имя проекта>]
 """
 
 import argparse
@@ -18,14 +27,19 @@ import sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from user_messages import emit_user_message
 
+EXIT_OK = 0
+EXIT_DEPS_MISSING = 1   # PyYAML отсутствует (обязательная зависимость)
+EXIT_PATH_INVALID = 2   # путь / рабочая папка невалидны или недоступны
+EXIT_AMBIGUOUS = 3      # нет однозначной ассоциации — явный выбор обязателен
+EXIT_INTERNAL = 4       # внутренняя ошибка / нечитаемый манифест
+
 _MARKERS = ("v8project.yaml", "v8project.local.yaml")
 
 
 def _require_yaml(where):
-    """PyYAML — обязательная зависимость конвейера (scripts/requirements.txt;
-    жёстко импортируется preflight/find_config/verify_template/init_project/
-    extract_spec). Отсутствие → понятная диагностика и ненулевой код, без
-    необработанного traceback."""
+    """PyYAML — обязательная зависимость конвейера (см. requirements.txt;
+    жёстко импортируется preflight/find_config). Отсутствие → понятная
+    диагностика и ненулевой код, без необработанного traceback."""
     try:
         import yaml
         return yaml
@@ -34,223 +48,312 @@ def _require_yaml(where):
               "конвейера (%s)." % where)
         emit_user_message("find_config_failed")
         print("[ДЕЙСТВИЕ] агент: запустите Bootstrap --rebuild")
-        sys.exit(1)
-
-
-def _derive_main_ext(hits):
-    """Каталоги main (cf) и ext (cfe) из находок — та же логика, что в
-    _persist (каталог узнаётся по компоненту пути «cf»/«cfe», а не по
-    родителю файла). Возвращает (main, ext) — абсолютные пути или None."""
-    main = ext = None
-    for h in hits:
-        d = h if os.path.isdir(h) else os.path.dirname(h)
-        parts = os.path.normpath(d).split(os.sep)
-        for i, comp in enumerate(parts):
-            base = comp.lower()
-            if base == "cfe" or (base.endswith("cfe") and len(base) <= 6):
-                if ext is None:
-                    cand = os.sep.join(parts[:i + 1])
-                    if os.path.isdir(cand):
-                        ext = os.path.abspath(cand)
-                break
-            if base == "cf":
-                if main is None:
-                    cand = os.sep.join(parts[:i + 1])
-                    if os.path.isdir(cand):
-                        main = os.path.abspath(cand)
-    # выгрузка расширения обычно рядом с cf: <родитель>/cfe
-    if main and not ext:
-        sib = os.path.join(os.path.dirname(main), "cfe")
-        if os.path.isdir(sib):
-            ext = os.path.abspath(sib)
-    return main, ext
-
-
-def _v8project_yaml(main, ext):
-    """Содержимое v8project.yaml (шаблон эталонных проектов). Пути —
-    абсолютные, в forward-slash (YAML/1С принимают оба варианта)."""
-    lines = ["workPath: 'build'", "format: DESIGNER", "source-set:"]
-    if main:
-        lines += ["  - name: main", "    type: CONFIGURATION",
-                  "    path: '%s'" % main.replace(os.sep, "/")]
-    if ext:
-        lines += ["  - name: cfe", "    type: EXTENSION",
-                  "    path: '%s'" % ext.replace(os.sep, "/")]
-    return "\n".join(lines) + "\n"
-
-
-def _v8project_paths_match(text, main, ext):
-    """Совпадают ли пути в существующем v8project.yaml с ожидаемыми."""
-    safe_load = _require_yaml("сверка v8project.yaml").safe_load
-    try:
-        data = safe_load(text) or {}
-    except Exception:
-        return False
-    got = {}
-    for ss in (data.get("source-set") or []):
-        if isinstance(ss, dict):
-            got[ss.get("name")] = ss.get("path")
-    norm = lambda p: os.path.normpath(p.replace("/", os.sep)).lower() if p else None
-    want = {"main": main, "cfe": ext}
-    for name, wp in want.items():
-        if wp is None:
-            if got.get(name):
-                return False
-        elif norm(got.get(name)) != norm(wp):
-            return False
-    return True
-
-
-def _gen_v8project(work, hits):
-    """Генерация v8project.yaml в корне рабочей папки (идемпотентно):
-    пути совпадают → не переписываю; изменились → обновляю и докладываю;
-    cfe отсутствует → раздел cfe не пишу (только main).
-    Возвращает "actual" | "updated" | "created" | None (нет work/hits)."""
-    if not work or not os.path.isdir(work):
-        return None
-    main, ext = _derive_main_ext(hits)
-    if not main and not ext:
-        return None
-    path = os.path.join(work, "v8project.yaml")
-    desired = _v8project_yaml(main, ext)
-    if os.path.isfile(path):
-        existing = open(path, encoding="utf-8").read()
-        if _v8project_paths_match(existing, main, ext):
-            print("[V8PROJECT] v8project.yaml актуален (пути совпадают) — не переписываю.")
-            return "actual"
-        with open(path, "w", encoding="utf-8") as f:
-            f.write(desired)
-        print("[V8PROJECT] v8project.yaml обновлён (пути изменились): "
-              "main=%s, ext=%s" % (main, ext))
-        return "updated"
-    with open(path, "w", encoding="utf-8") as f:
-        f.write(desired)
-    print("[V8PROJECT] v8project.yaml создан: main=%s, ext=%s" % (main, ext))
-    return "created"
-
-
-# Решение 2026-11-20: MCP-сервер Юники подключается ТОЛЬКО на старте
-# сессии — после создания/обновления v8project.yaml сессия бесполезна
-# для unica.*. Код 42 = «перезапуск»; модель анализировать ничего не
-# должна: скрипт уже напечатал сообщение пользователю.
-_HARNESS_NAME = {"zcode": "ZCode", "claude-code": "Claude Code",
-                 "codex": "Codex", "other": "ваш харнесс"}
-EXIT_RESTART = 42
-
-
-def _print_restart(harness):
-    print("[ПЕРЕЗАПУСК СЕССИИ ОБЯЗАТЕЛЕН] v8project.yaml создан/обновлён "
-          "в ЭТОЙ сессии — MCP-сервер Юники подключается только на старте "
-          "сессии; инструменты unica.* в текущей сессии не появятся.")
-    emit_user_message(
-        "unica_restart_required",
-        harness=_HARNESS_NAME.get(harness, harness))
+        sys.exit(EXIT_DEPS_MISSING)
 
 
 def find(path, max_depth):
-    """Связка 1С: файлы .cf/.cfe, v8project*.yaml ИЛИ каталоги-выгрузки
-    Designer — cf/cfe, содержащие Configuration.xml (решение 2026-11-20:
-    копия конфигурации в корне рабочей папки обычно лежит именно
-    выгрузкой). В выгрузку не спускаемся (десятки тысяч файлов)."""
+    """Ищет признаки конфигурации для ассоциации. Ошибки обхода не
+    игнорируются: частичный поиск не может считаться успешным."""
+    root = os.path.abspath(path)
     hits = []
-    for dirpath, dirnames, filenames in os.walk(path):
-        depth = dirpath[len(path):].count(os.sep)
+    walk_errors = []
+
+    def _onerror(error):
+        walk_errors.append(error)
+
+    for dirpath, dirnames, filenames in os.walk(root, onerror=_onerror):
+        relative = os.path.relpath(dirpath, root)
+        depth = 0 if relative == os.curdir else relative.count(os.sep) + 1
         if depth >= max_depth:
             dirnames[:] = []
-        lows = [fn.lower() for fn in filenames]
+        lows = {fn.lower() for fn in filenames}
         base = os.path.basename(dirpath).lower()
         if base in ("cf", "cfe") and "configuration.xml" in lows:
             hits.append(os.path.abspath(dirpath))
-            dirnames[:] = []  # в выгрузку не спускаться
+            dirnames[:] = []
             continue
         for fn in filenames:
             low = fn.lower()
-            if fn in _MARKERS or low.endswith((".cf", ".cfe")):
+            if low in _MARKERS or low.endswith((".cf", ".cfe")):
                 hits.append(os.path.abspath(os.path.join(dirpath, fn)))
+
+    if walk_errors:
+        error = walk_errors[0]
+        raise OSError("ошибка чтения каталога при поиске конфигурации: %s" % error) from error
     return hits
 
 
-def _persist(work, name, hits):
-    """E-56: связка 1С в манифест проекта (projects.yaml), чтобы новая
-    сессия не переспрашивала: main/ext выводятся из найденных путей
-    (каталог …cfe → ext, иначе main). Ответ пользователя живёт в
-    проекте, а не в переписке."""
-    if not work:
-        return
-    _yaml = _require_yaml("фиксация связки в projects.yaml")
-    safe_load, safe_dump = _yaml.safe_load, _yaml.safe_dump
-    # манифест рядом с work ИЛИ в work/projects/ (обе раскладки)
-    manifest = next((p for p in (os.path.join(work, "projects.yaml"),
-                                 os.path.join(work, "projects", "projects.yaml"))
-                     if os.path.exists(p)), None)
+def _classify_hit(hit):
+    """Возвращает (main|ext, каталог) для каталога выгрузки или файла."""
+    is_dir = os.path.isdir(hit)
+    directory = os.path.abspath(hit if is_dir else os.path.dirname(hit))
+    parts = os.path.normpath(directory).split(os.sep)
+
+    # Явные каталоги выгрузки имеют приоритет над расширением файла.
+    for i, comp in enumerate(parts):
+        base = comp.lower()
+        if base == "cfe" or (base.endswith("cfe") and len(base) <= 6):
+            return "ext", os.path.abspath(os.sep.join(parts[:i + 1]))
+        if base == "cf":
+            return "main", os.path.abspath(os.sep.join(parts[:i + 1]))
+
+    if not is_dir:
+        extension = os.path.splitext(hit)[1].lower()
+        if extension == ".cfe":
+            return "ext", directory
+        if extension == ".cf":
+            return "main", directory
+
+    # v8project*.yaml и другие маркеры без явного типа сохраняют
+    # прежнюю семантику: каталог-родитель относится к main.
+    return "main", directory
+
+
+def _distinct_dirs(hits, kind):
+    """Уникальные каталоги конфигурации указанного типа."""
+    seen = []
+    normalized = set()
+    for hit in hits:
+        hit_kind, directory = _classify_hit(hit)
+        key = os.path.normcase(os.path.normpath(directory))
+        if hit_kind == kind and key not in normalized:
+            normalized.add(key)
+            seen.append(directory)
+    return seen
+
+
+def _derive_main_ext(hits):
+    """Каталоги main/ext из однозначных находок."""
+    main_dirs = _distinct_dirs(hits, "main")
+    ext_dirs = _distinct_dirs(hits, "ext")
+    main = main_dirs[0] if main_dirs else None
+    ext = ext_dirs[0] if ext_dirs else None
+
+    # Выгрузка расширения обычно находится рядом с main: <parent>/cfe.
+    if main and not ext:
+        sibling = os.path.join(os.path.dirname(main), "cfe")
+        if os.path.isdir(sibling):
+            ext = os.path.abspath(sibling)
+    return main, ext
+
+
+def _manifest_path(work):
+    return next((p for p in (os.path.join(work, "projects.yaml"),
+                             os.path.join(work, "projects", "projects.yaml"))
+                 if os.path.exists(p)), None)
+
+
+def _print_candidates(candidates):
+    for i, c in enumerate(candidates):
+        print("  [КАНДИДАТ] #%d %s" % (i + 1, c))
+
+
+def _pause_for_association():
+    """Единый WARN и блокирующее сообщение для всех исходов exit 3."""
+    print("[WARN] ассоциация конфигурации и проекта не определена; подготовка приостановлена.")
+    emit_user_message("config_association_required")
+
+
+def _main_impl(args):
+    # 1. Валидация входных путей до чтения/поиска.
+    if not os.path.lexists(args.path):
+        print("[ИТОГ] папка конфигурации не существует: %s" % args.path)
+        emit_user_message("config_path_unreadable")
+        sys.exit(EXIT_PATH_INVALID)
+    if not os.path.isdir(args.path):
+        print("[ИТОГ] путь конфигурации не является папкой: %s" % args.path)
+        emit_user_message("config_path_unreadable")
+        sys.exit(EXIT_PATH_INVALID)
+    if not args.work:
+        print("[ИТОГ] не указана рабочая папка (--work) — ассоциация не может быть зарегистрирована.")
+        print("[ДЕЙСТВИЕ] повторите запуск с --work <рабочая папка>.")
+        emit_user_message("work_folder_required")
+        sys.exit(EXIT_PATH_INVALID)
+    if not os.path.isdir(args.work):
+        print("[ИТОГ] рабочая папка недоступна: %s" % args.work)
+        emit_user_message("workdir_missing")
+        sys.exit(EXIT_PATH_INVALID)
+
+    # 2. Обязательная зависимость.
+    yaml_mod = _require_yaml("регистрация связки конфигурации→проекта")
+    safe_load, safe_dump = yaml_mod.safe_load, yaml_mod.safe_dump
+
+    # 3. Локальный поиск используется только для ассоциации.
+    try:
+        hits = find(args.path, args.max_depth)
+    except OSError as e:
+        print("[ИТОГ] не удалось полностью прочитать папку конфигурации: %s" % str(e)[:200])
+        emit_user_message("config_path_unreadable")
+        sys.exit(EXIT_PATH_INVALID)
+
+    for hit in hits[:20]:
+        print("[НАЙДЕНО] %s" % hit)
+    if len(hits) > 20:
+        print("[НАЙДЕНО] … всего %d файлов" % len(hits))
+
+    if not hits:
+        print("[ИТОГ] признаки конфигурации 1С не найдены — ассоциация не зарегистрирована.")
+        print("[ДЕЙСТВИЕ] уточните путь к конфигурации; локальный поиск не заменяет unica.view {}.")
+        _pause_for_association()
+        sys.exit(EXIT_AMBIGUOUS)
+
+    # 4. Неоднозначные каталоги конфигурации нельзя выбирать автоматически.
+    main_dirs = _distinct_dirs(hits, "main")
+    ext_dirs = _distinct_dirs(hits, "ext")
+    if len(main_dirs) > 1:
+        print("[ИТОГ] найдено несколько каталогов основной конфигурации — ассоциация неоднозначна.")
+        _print_candidates(main_dirs)
+        print("[ДЕЙСТВИЕ] уточните путь к единственной основной конфигурации.")
+        _pause_for_association()
+        sys.exit(EXIT_AMBIGUOUS)
+    if len(ext_dirs) > 1:
+        print("[ИТОГ] найдено несколько каталогов расширения — ассоциация неоднозначна.")
+        _print_candidates(ext_dirs)
+        print("[ДЕЙСТВИЕ] уточните путь к единственному каталогу расширения.")
+        _pause_for_association()
+        sys.exit(EXIT_AMBIGUOUS)
+
+    # 5. Манифест проекта.
+    manifest = _manifest_path(args.work)
     if not manifest:
-        print("[ФИКСАЦИЯ] манифеста projects.yaml нет — путь не зафиксирован; "
-              "сохранить после init_project.")
-        return
-    with open(manifest, encoding="utf-8") as f:
-        data = safe_load(f) or {}
-    projects = [p for p in (data.get("projects") or []) if isinstance(p, dict)]
-    entry = next((p for p in projects if p.get("name") == name), None) if name else None
-    if entry is None and len(projects) == 1:
-        entry = projects[0]
-    if entry is None:
-        print("[ФИКСАЦИЯ] проект в манифесте неоднозначен — связка не записана; "
-              "перечислите проекты или укажите --name.")
-        return
-    cfg = entry.setdefault("config", {})
-    for h in hits:
-        d = h if os.path.isdir(h) else os.path.dirname(h)
-        # каталог выгрузки узнаём по компоненту пути «cf»/«cfe» (дампы
-        # Designer), а не по родителю файла — внутри выгрузки есть
-        # вложенные каталоги (Ext/ParentConfigurations и пр.)
-        parts = os.path.normpath(d).split(os.sep)
-        key_dir, key = d, "main"
-        for i, comp in enumerate(parts):
-            base = comp.lower()
-            if base == "cfe" or (base.endswith("cfe") and len(base) <= 6):
-                key_dir, key = os.sep.join(parts[:i + 1]), "ext"
-                break
-            if base == "cf":
-                key_dir, key = os.sep.join(parts[:i + 1]), "main"
-        if not cfg.get(key) and os.path.isdir(key_dir):
-            cfg[key] = os.path.abspath(key_dir)
-    # выгрузка расширения обычно рядом с cf: <родитель>/cfe
-    if cfg.get("main") and not cfg.get("ext"):
-        sib = os.path.join(os.path.dirname(cfg["main"]), "cfe")
-        if os.path.isdir(sib):
-            cfg["ext"] = os.path.abspath(sib)
-    if cfg.get("main") or cfg.get("ext"):
-        with open(manifest, "w", encoding="utf-8") as f:
-            safe_dump(data, f, allow_unicode=True, sort_keys=False)
-        print(f"[ФИКСАЦИЯ] связка записана в {manifest} "
-              f"(проект «{entry.get('name')}»): ext={cfg.get('ext')}, "
-              f"main={cfg.get('main')} — последующие сессии читают её из "
-              f"манифеста, НЕ переспрашивая.")
+        print("[ИТОГ] манифест projects.yaml отсутствует — ассоциация не зарегистрирована.")
+        print("[ДЕЙСТВИЕ] сначала создайте проект через init_project.")
+        _pause_for_association()
+        sys.exit(EXIT_AMBIGUOUS)
+
+    try:
+        with open(manifest, encoding="utf-8") as stream:
+            data = safe_load(stream)
+    except OSError as e:
+        print("[ИТОГ] манифест projects.yaml недоступен для чтения: %s" % str(e)[:200])
+        emit_user_message("config_path_unreadable")
+        sys.exit(EXIT_PATH_INVALID)
+    except Exception as e:
+        print("[ОШИБКА] манифест projects.yaml содержит ошибку: %s" % str(e)[:200])
+        emit_user_message("find_config_failed")
+        sys.exit(EXIT_INTERNAL)
+
+    if data is None:
+        data = {}
+    if not isinstance(data, dict):
+        print("[ОШИБКА] projects.yaml: манифест должен быть словарём (ключ projects)")
+        emit_user_message("find_config_failed")
+        sys.exit(EXIT_INTERNAL)
+
+    projects = data.get("projects")
+    if projects is None:
+        projects = []
+    if not isinstance(projects, list):
+        print("[ОШИБКА] projects.yaml: «projects» должен быть списком записей")
+        emit_user_message("find_config_failed")
+        sys.exit(EXIT_INTERNAL)
+
+    invalid_records = [
+        i + 1 for i, project in enumerate(projects)
+        if not isinstance(project, dict)
+    ]
+    if invalid_records:
+        print("[ОШИБКА] projects.yaml: записи проектов должны быть словарями; "
+              "некорректные позиции: %s" % ", ".join(map(str, invalid_records)))
+        emit_user_message("find_config_failed")
+        sys.exit(EXIT_INTERNAL)
+
+    invalid_names = [
+        i + 1 for i, project in enumerate(projects)
+        if not isinstance(project.get("name"), str) or not project.get("name").strip()
+    ]
+    if invalid_names:
+        print("[ОШИБКА] projects.yaml: у каждой записи должно быть непустое строковое поле name; "
+              "некорректные позиции: %s" % ", ".join(map(str, invalid_names)))
+        emit_user_message("find_config_failed")
+        sys.exit(EXIT_INTERNAL)
+
+    if not projects:
+        print("[ИТОГ] манифест пуст — нет проектов для ассоциации.")
+        print("[ДЕЙСТВИЕ] добавьте проект в projects.yaml через init_project.")
+        _pause_for_association()
+        sys.exit(EXIT_AMBIGUOUS)
+
+    # 6. Выбор только единственного или явно указанного проекта.
+    if args.name:
+        matches = [project for project in projects if project.get("name") == args.name]
+        if not matches:
+            print("[ИТОГ] проект «%s» не найден в манифесте." % args.name)
+            _print_candidates([project["name"] for project in projects])
+            print("[ДЕЙСТВИЕ] укажите существующее уникальное имя через --name.")
+            _pause_for_association()
+            sys.exit(EXIT_AMBIGUOUS)
+        if len(matches) > 1:
+            print("[ИТОГ] имя проекта «%s» встречается несколько раз — выбор неоднозначен." % args.name)
+            _print_candidates([project["name"] for project in matches])
+            print("[ДЕЙСТВИЕ] исправьте дублирующиеся имена в projects.yaml; автовыбор запрещён.")
+            _pause_for_association()
+            sys.exit(EXIT_AMBIGUOUS)
+        entry = matches[0]
+    elif len(projects) > 1:
+        print("[ИТОГ] несколько проектов в манифесте — выбор неоднозначный.")
+        _print_candidates([project["name"] for project in projects])
+        print("[ДЕЙСТВИЕ] перезапустите с --name <имя из списка>; автовыбор запрещён.")
+        _pause_for_association()
+        sys.exit(EXIT_AMBIGUOUS)
     else:
-        print("[ФИКСАЦИЯ] не удалось вывести каталоги ext/main из находок — "
-              "путь не записан.")
+        entry = projects[0]
 
+    # 7. Каталоги конфигурации. Неоднозначность уже проверена выше.
+    main, ext = _derive_main_ext(hits)
+    if not main and not ext:
+        print("[ИТОГ] не удалось вывести каталоги конфигурации из находок — ассоциация не зарегистрирована.")
+        print("[ДЕЙСТВИЕ] уточните путь к конфигурации.")
+        _pause_for_association()
+        sys.exit(EXIT_AMBIGUOUS)
 
-EXIT_OK = 0
-EXIT_DEPS_MISSING = 1   # PyYAML отсутствует (обязательная зависимость)
-EXIT_PATH_INVALID = 2   # путь не существует / поиск не удался / исключение
+    # 8. Единственная разрешённая мутация — projects.yaml.
+    cfg = entry.get("config")
+    if cfg is None:
+        cfg = {}
+    elif not isinstance(cfg, dict):
+        print("[ОШИБКА] projects.yaml: поле config проекта должно быть словарём")
+        emit_user_message("find_config_failed")
+        sys.exit(EXIT_INTERNAL)
+
+    changed = False
+    if main and not cfg.get("main"):
+        cfg["main"] = main
+        changed = True
+    if ext and not cfg.get("ext"):
+        cfg["ext"] = ext
+        changed = True
+
+    if changed:
+        entry["config"] = cfg
+        try:
+            with open(manifest, "w", encoding="utf-8") as stream:
+                safe_dump(data, stream, allow_unicode=True, sort_keys=False)
+        except OSError as e:
+            print("[ИТОГ] не удалось записать projects.yaml: %s" % str(e)[:200])
+            emit_user_message("workdir_not_writable")
+            sys.exit(EXIT_PATH_INVALID)
+        print("[ФИКСАЦИЯ] связка зарегистрирована в %s "
+              "(проект «%s»): main=%s, ext=%s"
+              % (manifest, entry.get("name"), cfg.get("main"), cfg.get("ext")))
+    else:
+        print("[ФИКСАЦИЯ] связка уже актуальна в %s (проект «%s») — не переписываю."
+              % (manifest, entry.get("name")))
+    sys.exit(EXIT_OK)
 
 
 def main():
     if hasattr(sys.stdout, "reconfigure"):
         sys.stdout.reconfigure(encoding="utf-8", errors="replace")
-    ap = argparse.ArgumentParser()
-    ap.add_argument("--path", required=True)
+    ap = argparse.ArgumentParser(description="find_config — ассоциация конфигурации 1С ↔ проекта (projects.yaml)")
+    ap.add_argument("--path", required=True,
+                    help="папка с конфигурацией (cf/cfe или выгрузка Designer)")
     ap.add_argument("--max-depth", type=int, default=4)
     ap.add_argument("--work", default=None,
                     help="рабочая папка с projects.yaml — найденная связка "
-                         "ЗАФИКСИРУЕТСЯ в манифесте (E-56: ответ «путь "
-                         "конфигурации» живёт в проекте, не в переписке)")
+                         "ЗАФИКСИРУЕТСЯ в манифесте (E-56)")
     ap.add_argument("--name", default=None,
                     help="имя проекта в манифесте; по умолчанию — единственный проект")
-    ap.add_argument("--harness", default="zcode",
-                    choices=["zcode", "claude-code", "codex", "other"],
-                    help="имя харнесса для сообщения о перезапуске (код 42)")
     args = ap.parse_args()
 
     try:
@@ -258,39 +361,9 @@ def main():
     except SystemExit:
         raise
     except Exception as e:
-        print("[ИТОГ] поиск связки не удался: %s" % str(e)[:200])
+        print("[ОШИБКА] внутренняя ошибка: %s" % str(e)[:200])
         emit_user_message("find_config_failed")
-        sys.exit(EXIT_PATH_INVALID)
-
-
-def _main_impl(args):
-    # PF-07 контракт кодов возврата:
-    #  0 — связка найдена (или её нет, но путь валиден);
-    #  1 — PyYAML отсутствует (_require_yaml);
-    #  2 — путь не существует / поиск не удался;
-    # 42 — v8project.yaml создан/обновлён (перезапуск сессии).
-    if not os.path.isdir(args.path):
-        print(f"[ИТОГ] папка не существует: {args.path}")
-        emit_user_message("workdir_missing")
-        sys.exit(EXIT_PATH_INVALID)
-
-    hits = find(args.path, args.max_depth)
-    for h in hits[:20]:
-        print(f"[НАЙДЕНО] {h}")
-    if len(hits) > 20:
-        print(f"[НАЙДЕНО] … всего {len(hits)} файлов")
-
-    if hits:
-        print("[ИТОГ] связка найдена — путь использовать на этапе заполнения; НЕ переспрашивать.")
-        _persist(args.work, args.name, hits)
-        status = _gen_v8project(args.work, hits)
-        if status in ("created", "updated"):
-            _print_restart(args.harness)
-            sys.exit(EXIT_RESTART)
-        sys.exit(EXIT_OK)
-    emit_user_message("config_link_missing")
-    print("[ИТОГ] другой путь — ТОЛЬКО если пользователь сам предложит (E-38: не переспрашивать).")
-    sys.exit(EXIT_OK)
+        sys.exit(EXIT_INTERNAL)
 
 
 if __name__ == "__main__":

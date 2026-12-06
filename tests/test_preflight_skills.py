@@ -14,6 +14,7 @@ grilling в этом тестовом окружении — сведений о
 import os
 import sys
 import tempfile
+from unittest import mock
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.join(HERE, "..", ".zcode", "skills", "tz-rezultat-hz", "scripts"))
@@ -54,6 +55,21 @@ bundle = tempfile.mkdtemp(prefix="bundle-empty-")
 out = " ".join(preflight.check_skills(work, extra_bases=[base],
                                      bundle_dir=bundle))
 run("missing-skill-fail", "FAIL" in out and "tz-1c-style" in out and "ДЕЙСТВИЕ" in out)
+
+# Phase A: bundle availability must not create a project-local installation.
+tmp = tempfile.mkdtemp(prefix="skills-phase-a-")
+base = mk_skills_base(tmp)
+bundle = tempfile.mkdtemp(prefix="bundle-phase-a-")
+mk_skills_base(bundle, "tz-1c-style")
+out = " ".join(preflight._skill_check(
+    "tz-1c-style", work, extra_bases=[base],
+    bundle_dir=bundle, read_only=True))
+run("phase-a-bundle-not-deployed", "FAIL" in out and "Phase A" in out
+    and not os.path.exists(os.path.join(base, "tz-1c-style")))
+
+with mock.patch.object(preflight, "_skill_check") as skill_check:
+    preflight._deps_dispatch("tz-1c-style", work, {"phase": "A"})
+    skill_check.assert_called_once_with("tz-1c-style", work, read_only=True)
 
 # портативность (урок 2026-11-19): скилл отсутствует, но есть в bundle →
 # префлайт копирует сам в первую базу, статус ИСПРАВЛЕНО

@@ -171,6 +171,48 @@ with mock.patch.object(preflight, "_check_unica_network", __net2__):
     out2 = preflight._runtime_cache_slice("root", manifest_missing, runtime_base=rt_base)
 run("missing-runtime-network-probed", calls2 == [1] and "net-stub" in "\n".join(out2))
 
+# =============================================================================
+# W06R: единый runtime root для Preflight/bootstrap/MCP + declared version из config
+# =============================================================================
+_w06r_tmp = tempfile.mkdtemp(prefix="w06r-mcp-")
+_w06r_rt = os.path.join(_w06r_tmp, "runtime-cache")
+_w06r_cmd_dir = os.path.join(_w06r_rt, "unica", "1.2.3--abc", "win-x64", "bin", "win-x64")
+os.makedirs(_w06r_cmd_dir, exist_ok=True)
+_w06r_cmd = os.path.join(_w06r_cmd_dir, "unica.exe")
+open(_w06r_cmd, "wb").write(b"fake-unica")
+_w06r_cfg = os.path.join(_w06r_tmp, "config.json")
+with open(_w06r_cfg, "w", encoding="utf-8") as f:
+    json.dump({
+        "plugins": {"enabledPlugins": {"unica@unica": {"version": "1.2.3"}}},
+        "mcp": {"servers": {"unica": {
+            "command": _w06r_cmd,
+            "env": {"UNICA_RUNTIME_CACHE_DIR": _w06r_rt},
+        }}},
+    }, f)
+
+run("w06r-mcp-declared-version-from-config",
+    preflight._unica_declared_version(_w06r_cfg) == "1.2.3")
+run("w06r-mcp-effective-runtime-root-from-config",
+    os.path.normpath(preflight._unica_runtime_base(_w06r_cfg)) == os.path.normpath(_w06r_rt))
+run("w06r-mcp-command-from-config",
+    os.path.normpath(preflight._unica_mcp_command(_w06r_cfg)) == os.path.normpath(_w06r_cmd))
+
+_ev = preflight._unica_runtime_root_evidence(_w06r_rt, _w06r_cfg)
+run("w06r-mcp-root-agreement-ok",
+    _ev is not None and _ev[0] == preflight._OK and "согласован" in _ev[1])
+
+_other_rt = os.path.join(_w06r_tmp, "other-root")
+os.makedirs(_other_rt, exist_ok=True)
+_ev_warn = preflight._unica_runtime_root_evidence(_other_rt, _w06r_cfg)
+run("w06r-mcp-root-mismatch-warn",
+    _ev_warn is not None and _ev_warn[0] == preflight._WARN and "не лежит под" in _ev_warn[1])
+
+_cfg_no_cmd = os.path.join(_w06r_tmp, "config-no-cmd.json")
+with open(_cfg_no_cmd, "w", encoding="utf-8") as f:
+    json.dump({"mcp": {"servers": {"unica": {"env": {}}}}}, f)
+run("w06r-mcp-no-command-evidence-none",
+    preflight._unica_runtime_root_evidence(_w06r_rt, _cfg_no_cmd) is None)
+
 fails = [n for n, ok in results if not ok]
 print(f"ИТОГ: {'PASS' if not fails else 'FAIL'} ({len(results) - len(fails)}/{len(results)})")
 sys.exit(1 if fails else 0)

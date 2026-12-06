@@ -1,0 +1,717 @@
+{
+   "issues_summary" : {
+      "synthetic-samples" : {
+         "errors" : 0,
+         "warnings" : 0,
+         "total" : 0
+      },
+      "naming-and-emphasis-universal" : {
+         "total" : 0,
+         "warnings" : 0,
+         "errors" : 0
+      },
+      "deps-template" : {
+         "total" : 1,
+         "errors" : 0,
+         "warnings" : 1
+      },
+      "fix-pipeline-live-run-defects" : {
+         "errors" : 0,
+         "warnings" : 1,
+         "total" : 1
+      },
+      "preflight-algorithm-fixes" : {
+         "total" : 5,
+         "errors" : 0,
+         "warnings" : 5
+      },
+      "question-necessity-gate" : {
+         "total" : 0,
+         "warnings" : 0,
+         "errors" : 0
+      },
+      "fix-publication-defects" : {
+         "errors" : 0,
+         "warnings" : 0,
+         "total" : 0
+      },
+      "description-gate-script" : {
+         "errors" : 0,
+         "warnings" : 0,
+         "total" : 0
+      },
+      "process-flow" : {
+         "errors" : 0,
+         "warnings" : 6,
+         "total" : 6
+      },
+      "self-grill-immediate-question" : {
+         "total" : 0,
+         "warnings" : 0,
+         "errors" : 0
+      },
+      "sanitize-identifiers" : {
+         "total" : 0,
+         "warnings" : 0,
+         "errors" : 0
+      },
+      "unica-live-session-warmup" : {
+         "warnings" : 4,
+         "errors" : 0,
+         "total" : 4
+      },
+      "public-repo-scope" : {
+         "warnings" : 1,
+         "errors" : 0,
+         "total" : 1
+      },
+      "question-packs-batching" : {
+         "errors" : 0,
+         "warnings" : 2,
+         "total" : 2
+      },
+      "answer-consistency-check" : {
+         "errors" : 0,
+         "warnings" : 0,
+         "total" : 0
+      },
+      "unica-initial-setup-process" : {
+         "warnings" : 23,
+         "errors" : 0,
+         "total" : 23
+      },
+      "format-agent-upstream" : {
+         "total" : 0,
+         "warnings" : 0,
+         "errors" : 0
+      },
+      "run-59-fixes" : {
+         "warnings" : 0,
+         "errors" : 0,
+         "total" : 0
+      },
+      "fix-run-59-defects" : {
+         "errors" : 0,
+         "warnings" : 2,
+         "total" : 2
+      },
+      "unica-first-call-order" : {
+         "errors" : 0,
+         "warnings" : 1,
+         "total" : 1
+      },
+      "progress-check-project-lifecycle" : {
+         "errors" : 0,
+         "warnings" : 4,
+         "total" : 4
+      },
+      "report-skill-install-status" : {
+         "errors" : 0,
+         "warnings" : 0,
+         "total" : 0
+      },
+      "preflight-restart-check" : {
+         "total" : 0,
+         "warnings" : 0,
+         "errors" : 0
+      },
+      "mit-license" : {
+         "total" : 0,
+         "errors" : 0,
+         "warnings" : 0
+      },
+      "purge-git-history" : {
+         "errors" : 0,
+         "warnings" : 0,
+         "total" : 0
+      },
+      "integrate-analyst-methodology" : {
+         "total" : 3,
+         "warnings" : 3,
+         "errors" : 0
+      },
+      "deps-walk" : {
+         "total" : 4,
+         "warnings" : 4,
+         "errors" : 0
+      }
+   },
+   "date" : "2026-12-04",
+   "head" : "97a339bb2e9b1845f3a1a90ccd9f57aa486c72d1",
+   "format" : "tz-validation-baseline/v1",
+   "checks" : [
+      {
+         "errors" : 0,
+         "change" : "answer-consistency-check",
+         "issues" : [],
+         "warnings" : 0,
+         "exit_code" : 0,
+         "command" : "openspec validate --strict answer-consistency-check"
+      },
+      {
+         "command" : "openspec validate --strict deps-template",
+         "exit_code" : 1,
+         "warnings" : 1,
+         "issues" : [
+            {
+               "severity" : "WARNING",
+               "message" : "Requirement text is very long (>500 characters). Move examples and edge cases into scenarios, or split it into separate requirements that each state one behavior.",
+               "file" : "deps-template/spec.md",
+               "requirement" : "Phased check"
+            }
+         ],
+         "change" : "deps-template",
+         "errors" : 0
+      },
+      {
+         "issues" : [
+            {
+               "severity" : "WARNING",
+               "message" : "Requirement text is very long (>500 characters). Move examples and edge cases into scenarios, or split it into separate requirements that each state one behavior.",
+               "file" : "deps-walk/spec.md",
+               "requirement" : "Per-row slices keep current depth"
+            },
+            {
+               "severity" : "WARNING",
+               "message" : "Requirement text is very long (>500 characters). Move examples and edge cases into scenarios, or split it into separate requirements that each state one behavior.",
+               "requirement" : "Phased dispatch",
+               "file" : "deps-walk/spec.md"
+            },
+            {
+               "message" : "Requirement text is very long (>500 characters). Move examples and edge cases into scenarios, or split it into separate requirements that each state one behavior.",
+               "severity" : "WARNING",
+               "requirement" : "Phase assignment is based on check inputs, not product identity",
+               "file" : "deps-walk/spec.md"
+            },
+            {
+               "message" : "Requirement text is very long (>500 characters). Move examples and edge cases into scenarios, or split it into separate requirements that each state one behavior.",
+               "severity" : "WARNING",
+               "file" : "deps-walk/spec.md",
+               "requirement" : "Phase B orchestration order is explicit"
+            }
+         ],
+         "errors" : 0,
+         "change" : "deps-walk",
+         "exit_code" : 1,
+         "command" : "openspec validate --strict deps-walk",
+         "warnings" : 4
+      },
+      {
+         "issues" : [],
+         "errors" : 0,
+         "change" : "description-gate-script",
+         "exit_code" : 0,
+         "command" : "openspec validate --strict description-gate-script",
+         "warnings" : 0
+      },
+      {
+         "change" : "fix-pipeline-live-run-defects",
+         "errors" : 0,
+         "issues" : [
+            {
+               "message" : "Requirement text is very long (>500 characters). Move examples and edge cases into scenarios, or split it into separate requirements that each state one behavior.",
+               "severity" : "WARNING",
+               "requirement" : "Phase A preflight and first live call order",
+               "file" : "preflight-unica/spec.md"
+            }
+         ],
+         "warnings" : 1,
+         "command" : "openspec validate --strict fix-pipeline-live-run-defects",
+         "exit_code" : 1
+      },
+      {
+         "command" : "openspec validate --strict fix-publication-defects",
+         "exit_code" : 0,
+         "warnings" : 0,
+         "issues" : [],
+         "change" : "fix-publication-defects",
+         "errors" : 0
+      },
+      {
+         "exit_code" : 1,
+         "command" : "openspec validate --strict fix-run-59-defects",
+         "warnings" : 2,
+         "issues" : [
+            {
+               "file" : "skill-process/spec.md",
+               "requirement" : "Target document code is owned by the Step 3 samples pack",
+               "message" : "Requirement text is very long (>500 characters). Move examples and edge cases into scenarios, or split it into separate requirements that each state one behavior.",
+               "severity" : "WARNING"
+            },
+            {
+               "severity" : "WARNING",
+               "message" : "Requirement text is very long (>500 characters). Move examples and edge cases into scenarios, or split it into separate requirements that each state one behavior.",
+               "file" : "skill-process/spec.md",
+               "requirement" : "Юника-фолбэк в обычном режиме не блокирует Deep Research"
+            }
+         ],
+         "errors" : 0,
+         "change" : "fix-run-59-defects"
+      },
+      {
+         "warnings" : 0,
+         "command" : "openspec validate --strict format-agent-upstream",
+         "exit_code" : 0,
+         "change" : "format-agent-upstream",
+         "errors" : 0,
+         "issues" : []
+      },
+      {
+         "exit_code" : 1,
+         "command" : "openspec validate --strict integrate-analyst-methodology",
+         "warnings" : 3,
+         "issues" : [
+            {
+               "message" : "Requirement text is very long (>500 characters). Move examples and edge cases into scenarios, or split it into separate requirements that each state one behavior.",
+               "severity" : "WARNING",
+               "file" : "research-phase/spec.md",
+               "requirement" : "Глубокое исследование конфигурации после скана"
+            },
+            {
+               "requirement" : "Self-Grill после исследования и до диалога",
+               "file" : "research-phase/spec.md",
+               "severity" : "WARNING",
+               "message" : "Requirement text is very long (>500 characters). Move examples and edge cases into scenarios, or split it into separate requirements that each state one behavior."
+            },
+            {
+               "severity" : "WARNING",
+               "message" : "Requirement text is very long (>500 characters). Move examples and edge cases into scenarios, or split it into separate requirements that each state one behavior.",
+               "requirement" : "Сохранность существующих правил",
+               "file" : "research-phase/spec.md"
+            }
+         ],
+         "errors" : 0,
+         "change" : "integrate-analyst-methodology"
+      },
+      {
+         "warnings" : 0,
+         "exit_code" : 0,
+         "command" : "openspec validate --strict mit-license",
+         "errors" : 0,
+         "change" : "mit-license",
+         "issues" : []
+      },
+      {
+         "change" : "naming-and-emphasis-universal",
+         "errors" : 0,
+         "issues" : [],
+         "warnings" : 0,
+         "command" : "openspec validate --strict naming-and-emphasis-universal",
+         "exit_code" : 0
+      },
+      {
+         "errors" : 0,
+         "change" : "preflight-algorithm-fixes",
+         "issues" : [
+            {
+               "severity" : "WARNING",
+               "message" : "Requirement text is very long (>500 characters). Move examples and edge cases into scenarios, or split it into separate requirements that each state one behavior.",
+               "requirement" : "Unica transport readiness is distinct from workspace and index readiness",
+               "file" : "preflight-algorithm/spec.md"
+            },
+            {
+               "severity" : "WARNING",
+               "message" : "Requirement text is very long (>500 characters). Move examples and edge cases into scenarios, or split it into separate requirements that each state one behavior.",
+               "file" : "preflight-algorithm/spec.md",
+               "requirement" : "find_config exit codes are explicit"
+            },
+            {
+               "file" : "preflight-algorithm/spec.md",
+               "requirement" : "Preflight exit codes do not encode session restart",
+               "message" : "Requirement text is very long (>500 characters). Move examples and edge cases into scenarios, or split it into separate requirements that each state one behavior.",
+               "severity" : "WARNING"
+            },
+            {
+               "file" : "preflight-algorithm/spec.md",
+               "requirement" : "Existing diagnostics and messages remain compatible",
+               "message" : "Requirement text is very long (>500 characters). Move examples and edge cases into scenarios, or split it into separate requirements that each state one behavior.",
+               "severity" : "WARNING"
+            },
+            {
+               "severity" : "WARNING",
+               "message" : "Requirement text is very long (>500 characters). Move examples and edge cases into scenarios, or split it into separate requirements that each state one behavior.",
+               "file" : "preflight-algorithm/spec.md",
+               "requirement" : "Phase A and Phase B are global Preflight phases"
+            }
+         ],
+         "warnings" : 5,
+         "exit_code" : 1,
+         "command" : "openspec validate --strict preflight-algorithm-fixes"
+      },
+      {
+         "change" : "preflight-restart-check",
+         "errors" : 0,
+         "issues" : [],
+         "warnings" : 0,
+         "command" : "openspec validate --strict preflight-restart-check",
+         "exit_code" : 0
+      },
+      {
+         "command" : "openspec validate --strict process-flow",
+         "exit_code" : 1,
+         "warnings" : 6,
+         "issues" : [
+            {
+               "severity" : "WARNING",
+               "message" : "Requirement text is very long (>500 characters). Move examples and edge cases into scenarios, or split it into separate requirements that each state one behavior.",
+               "file" : "process-flow/spec.md",
+               "requirement" : "Progress state file (script-only writes)"
+            },
+            {
+               "file" : "process-flow/spec.md",
+               "requirement" : "check_progress.py behavior",
+               "severity" : "WARNING",
+               "message" : "Requirement text is very long (>500 characters). Move examples and edge cases into scenarios, or split it into separate requirements that each state one behavior."
+            },
+            {
+               "severity" : "WARNING",
+               "message" : "Requirement text is very long (>500 characters). Move examples and edge cases into scenarios, or split it into separate requirements that each state one behavior.",
+               "requirement" : "Samples pack gate",
+               "file" : "process-flow/spec.md"
+            },
+            {
+               "requirement" : "Resume follows the ordered check set",
+               "file" : "process-flow/spec.md",
+               "severity" : "WARNING",
+               "message" : "Requirement text is very long (>500 characters). Move examples and edge cases into scenarios, or split it into separate requirements that each state one behavior."
+            },
+            {
+               "file" : "process-flow/spec.md",
+               "requirement" : "Persistent artifact fingerprint schema",
+               "severity" : "WARNING",
+               "message" : "Requirement text is very long (>500 characters). Move examples and edge cases into scenarios, or split it into separate requirements that each state one behavior."
+            },
+            {
+               "severity" : "WARNING",
+               "message" : "Requirement text is very long (>500 characters). Move examples and edge cases into scenarios, or split it into separate requirements that each state one behavior.",
+               "file" : "process-flow/spec.md",
+               "requirement" : "Fingerprint-to-stage invalidation"
+            }
+         ],
+         "change" : "process-flow",
+         "errors" : 0
+      },
+      {
+         "issues" : [
+            {
+               "severity" : "WARNING",
+               "message" : "Requirement text is very long (>500 characters). Move examples and edge cases into scenarios, or split it into separate requirements that each state one behavior.",
+               "file" : "process-flow/spec.md",
+               "requirement" : "Persistent artifacts are checked at resume and setup"
+            },
+            {
+               "file" : "process-flow/spec.md",
+               "requirement" : "Resume follows the ordered check set",
+               "severity" : "WARNING",
+               "message" : "Requirement text is very long (>500 characters). Move examples and edge cases into scenarios, or split it into separate requirements that each state one behavior."
+            },
+            {
+               "severity" : "WARNING",
+               "message" : "Requirement text is very long (>500 characters). Move examples and edge cases into scenarios, or split it into separate requirements that each state one behavior.",
+               "requirement" : "Fingerprints are content digests, not copies",
+               "file" : "process-flow/spec.md"
+            },
+            {
+               "requirement" : "Changed artifacts invalidate dependent stages only",
+               "file" : "process-flow/spec.md",
+               "message" : "Requirement text is very long (>500 characters). Move examples and edge cases into scenarios, or split it into separate requirements that each state one behavior.",
+               "severity" : "WARNING"
+            }
+         ],
+         "change" : "progress-check-project-lifecycle",
+         "errors" : 0,
+         "command" : "openspec validate --strict progress-check-project-lifecycle",
+         "exit_code" : 1,
+         "warnings" : 4
+      },
+      {
+         "issues" : [
+            {
+               "file" : "public-distribution/spec.md",
+               "requirement" : "The public source tree has an explicit tracked scope",
+               "message" : "Requirement text is very long (>500 characters). Move examples and edge cases into scenarios, or split it into separate requirements that each state one behavior.",
+               "severity" : "WARNING"
+            }
+         ],
+         "errors" : 0,
+         "change" : "public-repo-scope",
+         "exit_code" : 1,
+         "command" : "openspec validate --strict public-repo-scope",
+         "warnings" : 1
+      },
+      {
+         "warnings" : 0,
+         "exit_code" : 0,
+         "command" : "openspec validate --strict purge-git-history",
+         "errors" : 0,
+         "change" : "purge-git-history",
+         "issues" : []
+      },
+      {
+         "errors" : 0,
+         "change" : "question-necessity-gate",
+         "issues" : [],
+         "warnings" : 0,
+         "exit_code" : 0,
+         "command" : "openspec validate --strict question-necessity-gate"
+      },
+      {
+         "issues" : [
+            {
+               "file" : "question-packs/spec.md",
+               "requirement" : "Question packs at three fixed points with bounded exceptions",
+               "severity" : "WARNING",
+               "message" : "Requirement text is very long (>500 characters). Move examples and edge cases into scenarios, or split it into separate requirements that each state one behavior."
+            },
+            {
+               "message" : "Requirement text is very long (>500 characters). Move examples and edge cases into scenarios, or split it into separate requirements that each state one behavior.",
+               "severity" : "WARNING",
+               "requirement" : "Self-Grill has round-based invocation semantics",
+               "file" : "question-packs/spec.md"
+            }
+         ],
+         "errors" : 0,
+         "change" : "question-packs-batching",
+         "exit_code" : 1,
+         "command" : "openspec validate --strict question-packs-batching",
+         "warnings" : 2
+      },
+      {
+         "change" : "report-skill-install-status",
+         "errors" : 0,
+         "issues" : [],
+         "warnings" : 0,
+         "command" : "openspec validate --strict report-skill-install-status",
+         "exit_code" : 0
+      },
+      {
+         "exit_code" : 0,
+         "command" : "openspec validate --strict run-59-fixes",
+         "warnings" : 0,
+         "issues" : [],
+         "errors" : 0,
+         "change" : "run-59-fixes"
+      },
+      {
+         "warnings" : 0,
+         "exit_code" : 0,
+         "command" : "openspec validate --strict sanitize-identifiers",
+         "errors" : 0,
+         "change" : "sanitize-identifiers",
+         "issues" : []
+      },
+      {
+         "warnings" : 0,
+         "exit_code" : 0,
+         "command" : "openspec validate --strict self-grill-immediate-question",
+         "errors" : 0,
+         "change" : "self-grill-immediate-question",
+         "issues" : []
+      },
+      {
+         "command" : "openspec validate --strict synthetic-samples",
+         "exit_code" : 0,
+         "warnings" : 0,
+         "issues" : [],
+         "change" : "synthetic-samples",
+         "errors" : 0
+      },
+      {
+         "command" : "openspec validate --strict unica-first-call-order",
+         "exit_code" : 1,
+         "warnings" : 1,
+         "issues" : [
+            {
+               "message" : "Requirement text is very long (>500 characters). Move examples and edge cases into scenarios, or split it into separate requirements that each state one behavior.",
+               "severity" : "WARNING",
+               "requirement" : "A new live session does not inherit index readiness",
+               "file" : "unica-first-call-order/spec.md"
+            }
+         ],
+         "change" : "unica-first-call-order",
+         "errors" : 0
+      },
+      {
+         "errors" : 0,
+         "change" : "unica-initial-setup-process",
+         "issues" : [
+            {
+               "severity" : "WARNING",
+               "message" : "Requirement text is very long (>500 characters). Move examples and edge cases into scenarios, or split it into separate requirements that each state one behavior.",
+               "requirement" : "Complete dependency inventory is preserved",
+               "file" : "preflight-integration/spec.md"
+            },
+            {
+               "message" : "Requirement text is very long (>500 characters). Move examples and edge cases into scenarios, or split it into separate requirements that each state one behavior.",
+               "severity" : "WARNING",
+               "requirement" : "Phase B has a preparation stage and a verification dispatch",
+               "file" : "preflight-integration/spec.md"
+            },
+            {
+               "message" : "Requirement text is very long (>500 characters). Move examples and edge cases into scenarios, or split it into separate requirements that each state one behavior.",
+               "severity" : "WARNING",
+               "file" : "preflight-integration/spec.md",
+               "requirement" : "Phase dispatch preserves semantics and status accounting"
+            },
+            {
+               "requirement" : "Phase B does not rerun every Phase A check",
+               "file" : "preflight-integration/spec.md",
+               "severity" : "WARNING",
+               "message" : "Requirement text is very long (>500 characters). Move examples and edge cases into scenarios, or split it into separate requirements that each state one behavior."
+            },
+            {
+               "message" : "Requirement text is very long (>500 characters). Move examples and edge cases into scenarios, or split it into separate requirements that each state one behavior.",
+               "severity" : "WARNING",
+               "file" : "preflight-integration/spec.md",
+               "requirement" : "Phase A result handoff between separate processes"
+            },
+            {
+               "requirement" : "Unica remains a normal dependency within the global flow",
+               "file" : "preflight-integration/spec.md",
+               "severity" : "WARNING",
+               "message" : "Requirement text is very long (>500 characters). Move examples and edge cases into scenarios, or split it into separate requirements that each state one behavior."
+            },
+            {
+               "message" : "Requirement text is very long (>500 characters). Move examples and edge cases into scenarios, or split it into separate requirements that each state one behavior.",
+               "severity" : "WARNING",
+               "requirement" : "find_config exit 3 is a project-selection warning",
+               "file" : "preflight-integration/spec.md"
+            },
+            {
+               "requirement" : "Стадия 6 — подтверждение текущего состояния после изменения конфигурации",
+               "file" : "unica-initial-setup/spec.md",
+               "severity" : "WARNING",
+               "message" : "Requirement text is very long (>500 characters). Move examples and edge cases into scenarios, or split it into separate requirements that each state one behavior."
+            },
+            {
+               "requirement" : "Стадия 8б — ограниченное backoff и provider_absent",
+               "file" : "unica-initial-setup/spec.md",
+               "message" : "Requirement text is very long (>500 characters). Move examples and edge cases into scenarios, or split it into separate requirements that each state one behavior.",
+               "severity" : "WARNING"
+            },
+            {
+               "severity" : "WARNING",
+               "message" : "Requirement text is very long (>500 characters). Move examples and edge cases into scenarios, or split it into separate requirements that each state one behavior.",
+               "file" : "unica-initial-setup/spec.md",
+               "requirement" : "Стадия 8в — выбор контрольного символа"
+            },
+            {
+               "message" : "Requirement text is very long (>500 characters). Move examples and edge cases into scenarios, or split it into separate requirements that each state one behavior.",
+               "severity" : "WARNING",
+               "file" : "unica-initial-setup/spec.md",
+               "requirement" : "Стадия 11 — допуск к анализу и DESCRIPTION GATE"
+            },
+            {
+               "file" : "unica-initial-setup/spec.md",
+               "requirement" : "Phase A/B preflight",
+               "message" : "Requirement text is very long (>500 characters). Move examples and edge cases into scenarios, or split it into separate requirements that each state one behavior.",
+               "severity" : "WARNING"
+            },
+            {
+               "severity" : "WARNING",
+               "message" : "Requirement text is very long (>500 characters). Move examples and edge cases into scenarios, or split it into separate requirements that each state one behavior.",
+               "file" : "unica-initial-setup/spec.md",
+               "requirement" : "resume — порядок проверки"
+            },
+            {
+               "file" : "unica-initial-setup/spec.md",
+               "requirement" : "resume — постоянные артефакты vs live- readiness",
+               "severity" : "WARNING",
+               "message" : "Requirement text is very long (>500 characters). Move examples and edge cases into scenarios, or split it into separate requirements that each state one behavior."
+            },
+            {
+               "message" : "Requirement text is very long (>500 characters). Move examples and edge cases into scenarios, or split it into separate requirements that each state one behavior.",
+               "severity" : "WARNING",
+               "requirement" : "Preflight phases preserve all existing checks",
+               "file" : "unica-initial-setup/spec.md"
+            },
+            {
+               "message" : "Requirement text is very long (>500 characters). Move examples and edge cases into scenarios, or split it into separate requirements that each state one behavior.",
+               "severity" : "WARNING",
+               "requirement" : "Phase-scoped invocation is not overall readiness",
+               "file" : "unica-initial-setup/spec.md"
+            },
+            {
+               "requirement" : "Git fingerprint does not stand in for the Unica source inventory",
+               "file" : "unica-initial-setup/spec.md",
+               "severity" : "WARNING",
+               "message" : "Requirement text is very long (>500 characters). Move examples and edge cases into scenarios, or split it into separate requirements that each state one behavior."
+            },
+            {
+               "message" : "Requirement text is very long (>500 characters). Move examples and edge cases into scenarios, or split it into separate requirements that each state one behavior.",
+               "severity" : "WARNING",
+               "requirement" : "Phase A result handoff is run-scoped and ephemeral",
+               "file" : "unica-initial-setup/spec.md"
+            },
+            {
+               "message" : "Requirement text is very long (>500 characters). Move examples and edge cases into scenarios, or split it into separate requirements that each state one behavior.",
+               "severity" : "WARNING",
+               "requirement" : "Samples pack is completed before extraction",
+               "file" : "unica-initial-setup/spec.md"
+            },
+            {
+               "file" : "unica-initial-setup/spec.md",
+               "requirement" : "Implementation and documentation are delivered together",
+               "message" : "Requirement text is very long (>500 characters). Move examples and edge cases into scenarios, or split it into separate requirements that each state one behavior.",
+               "severity" : "WARNING"
+            },
+            {
+               "requirement" : "Per-file impact matrix is a normative closure gate",
+               "file" : "unica-initial-setup/spec.md",
+               "message" : "Requirement text is very long (>500 characters). Move examples and edge cases into scenarios, or split it into separate requirements that each state one behavior.",
+               "severity" : "WARNING"
+            },
+            {
+               "severity" : "WARNING",
+               "message" : "Requirement text is very long (>500 characters). Move examples and edge cases into scenarios, or split it into separate requirements that each state one behavior.",
+               "file" : "unica-initial-setup/spec.md",
+               "requirement" : "Step 2 megapack does not own PII mode or new-TZ code"
+            },
+            {
+               "severity" : "WARNING",
+               "message" : "Requirement text is very long (>500 characters). Move examples and edge cases into scenarios, or split it into separate requirements that each state one behavior.",
+               "requirement" : "Progress records do not persist absolute machine paths",
+               "file" : "unica-initial-setup/spec.md"
+            }
+         ],
+         "warnings" : 23,
+         "exit_code" : 1,
+         "command" : "openspec validate --strict unica-initial-setup-process"
+      },
+      {
+         "warnings" : 4,
+         "command" : "openspec validate --strict unica-live-session-warmup",
+         "exit_code" : 1,
+         "change" : "unica-live-session-warmup",
+         "errors" : 0,
+         "issues" : [
+            {
+               "requirement" : "Единственный источник версии пакета Unica",
+               "file" : "unica-live-session/spec.md",
+               "message" : "Requirement text is very long (>500 characters). Move examples and edge cases into scenarios, or split it into separate requirements that each state one behavior.",
+               "severity" : "WARNING"
+            },
+            {
+               "requirement" : "Повторные вызовы и границы RAM-индекса",
+               "file" : "unica-live-session/spec.md",
+               "message" : "Requirement text is very long (>500 characters). Move examples and edge cases into scenarios, or split it into separate requirements that each state one behavior.",
+               "severity" : "WARNING"
+            },
+            {
+               "message" : "Requirement text is very long (>500 characters). Move examples and edge cases into scenarios, or split it into separate requirements that each state one behavior.",
+               "severity" : "WARNING",
+               "requirement" : "Phase A proves transport connectivity only",
+               "file" : "unica-live-session/spec.md"
+            },
+            {
+               "message" : "Requirement text is very long (>500 characters). Move examples and edge cases into scenarios, or split it into separate requirements that each state one behavior.",
+               "severity" : "WARNING",
+               "requirement" : "Transport substate maps to the shared Preflight verdict",
+               "file" : "unica-live-session/spec.md"
+            }
+         ]
+      }
+   ],
+   "branch" : "spec/unica-initial-setup-process",
+   "openspecVersion" : "1.16.0"
+}

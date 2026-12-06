@@ -82,7 +82,7 @@ run("step3-requires-project-manifest-and-references",
 
 # The description question is the first Step 2 action after the live warm-up.
 step2 = skill.split("## Step 2 —", 1)[1]
-warm = skill.find("FIRST LIVE CALL (warm-up)")
+warm = skill.find("FIRST WORKSPACE CALL")
 opening = step2.find("INITIAL DESCRIPTION PACK")
 gate = step2.find("scripts/check_description.py")
 run("initial-description-after-unica-warmup",

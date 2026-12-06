@@ -1,5 +1,9 @@
 # Tasks
 
+> Historical checked tasks preserve what was delivered at the time. In
+> particular, the old Step5 samples-pack location in task 5.2 is superseded
+> by the follow-up reconciliation in section 8; it is not the current target.
+
 ## 1. process.md (EN canonical)
 
 - [x] 1.1 `references/process.md` (English narration): Steps 1–8, each
@@ -82,3 +86,31 @@
 - [x] 6.2 `scripts/sync_check.py` → «чисто»; full test suite green;
   `openspec validate process-flow --strict` passes; commit
   (`<type>(<scope>): <subject>` per commit-rules.md).
+- [ ] Align readiness/resume with the persistent-vs-live split and the description-gate rule (check_progress first -> Phase A -> unica.view workspace check -> control search; session readiness never persisted; unchanged artifacts = no repeated setup; description pack only after full readiness).
+
+## 7. persistent artifact fingerprints (new)
+
+- [ ] 7.1 Define a versioned fingerprint object in `прогресс.json`:
+  file presence + SHA-256 for settings.yaml, projects.yaml, v8project.yaml,
+  v8project.local.yaml, .gitignore and .gitattributes; Git root identity digest,
+  HEAD, `git write-tree`, SHA-256 of raw tracked-worktree diff.
+- [ ] 7.2 Test present/absent optional local file, changed bytes, missing legacy
+  baseline, Git root/HEAD/index/status change, unmerged index, failed gate not
+  advancing baseline, and no raw contents/credentials persisted.
+- [ ] 7.3 Map each changed artifact to dependent setup stages and ensure
+  unchanged artifacts do not trigger discovery/config-generation/Git prep.
+
+## 8. Follow-up reconciliation: initial setup handoff
+
+- [ ] 8.1 Move the samples pack from production Step 5 to the end of Step 3,
+  after sample-set/project confirmation and before Step 4 extract. Persist
+  selected samples, target code, PII mode and template scope as project state.
+- [ ] 8.2 Move only the PII-mode and unresolved target-code questions from
+  Step 2 §2 to the Step 3 samples pack; preserve all other verbatim prompts.
+- [ ] 8.3 Business-ТЗ uses the PII choice (sanitize/keep); technical-ТЗ
+  skips the question and explicitly records the default `sanitize`.
+- [ ] 8.4 Treat codes parsed from sample filenames as reference-sample codes
+  only. They may locate existing reference TZ folders but MUST NOT become
+  the target document code or imply that a target TZ is new.
+- [ ] 8.5 Update question-pack/process contract tests for one Step3 pack,
+  saved-state handoff and no Step5 duplicate.

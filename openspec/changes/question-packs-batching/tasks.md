@@ -1,12 +1,18 @@
 # Tasks
 
+> The checked entries below record the original implementation. The old
+> Step5 samples-pack location in checked task 1.5 is superseded by follow-up
+> tasks in section 3 and is not the current normative target.
+
 - [x] 1.1 SKILL.md Step 2: PACKS RULE — вопросы пользователю выдаются ТОЛЬКО
   пакетами в трёх фиксированных точках ДО создания (content pack перед
   гейтом §6 — вопросы журнала подряд, «вопросов больше нет» предшествует
   «Могу ли я начинать?»; samples pack в Шаге 5 перед первой сборкой
   шаблона; map pack — все вопросы из всех нарушений check_map одной
   партией, затем один re-run). По одному вопросу между работой — ЗАПРЕЩЕНО.
-  Self-Grill (§2 п.0) — ИСКЛЮЧЕНИЕ (диалоговые раунды по дизайну).
+  Self-Grill (§2 п.0) — исключение из фиксированного времени question packs;
+  один вызов инструмента = один раунд, внутри раунда допустимо несколько
+  связанных вопросов с отдельными полями ответа.
 - [x] 1.2 SKILL.md Step 2: RESTATE-THE-ANSWER — после каждой отвеченной
   пакета агент ПЕРЕФРАСИРОВАТЬ каждый ответ своими словами на языке
   конфигурации (CLAMBER answer-in-context); не может перефразировать
@@ -37,10 +43,18 @@
   [ПРЕДУПРЕЖДЕНИЕ] «ответ поверхностный — дожать исследование»
   (non-blocking, в сводке).
 - [x] 3.1 Contract tests (TEST FIRST): presence-contract на SKILL.md —
-  PACKS RULE (три фиксированные точки, запрет interleaving, Self-Grill
-  exempt); «вопросов больше нет» предшествует «Могу ли я начинать?»;
+  PACKS RULE (три фиксированные точки, запрет interleaving; Self-Grill exempt from fixed-pack timing, but one tool invocation = one round and multiple related questions per round are allowed); «вопросов больше нет» предшествует «Могу ли я начинать?»;
   RESTATE-THE-ANSWER; ПДн business-only (только бизнес-ТЗ);
   NEW-OBJECT-NAMES exception (USER-ONLY, до §6, не в Шаге 7).
 - [x] 4.1 Зеркала (scripts → конвейер/ и ~/.agents/skills/tz-rezultat-hz/
   полное дерево), sync_check «чисто», полный suite,
   openspec validate question-packs-batching --strict, коммит.
+## 3. Follow-up: Step 3 ownership reconciliation
+
+- [ ] 3.1 Move samples pack from Step5 to the end of production Step3,
+  after sample/project confirmation and before Step4 extract.
+- [ ] 3.2 Relocate only the PII-mode and unresolved target-code questions
+  from §2 to Step3; preserve every other fixed prompt and option verbatim.
+- [ ] 3.3 Business-ТЗ asks PII once; technical-ТЗ records `sanitize` with
+  no PII question. Persist target code/PII/scope/sample choice before extract.
+- [ ] 3.4 Add contract coverage for Step3-only ownership and no Step5 repeat.

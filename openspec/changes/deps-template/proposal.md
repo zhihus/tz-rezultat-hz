@@ -1,29 +1,36 @@
 # Proposal: deps-template
 
 ## Why
-Конвейер ТЗ нигде не хранит универсальный перечень зависимостей и не
-проверяет их механически: префлайт проверяет рантайм/Skills/Unica, но не
-понятно, что именно за зависимости считаются обязательными и что делать,
-когда они отсутствуют. В сессии «интеграция зависимостей» построен
-первичный экземпляр зависимостей — но это проектный файл, не продукт.
+
+Preflight needs one auditable declaration of each dependency, including its
+phase, requiredness and platform applicability. The existing manifest blurs
+declarations with runtime statuses and observed paths.
 
 ## What Changes
-- Новый шаблон `references/deps.template.ru.yaml` — универсальный
-  манифест зависимостей конвейера (skills / runtime / unica / rendering /
-  tools), без проектных путей, статусов, комментариев и заполнителей.
-- preflight.py: новый шаг `check_deps` рядом с `check_skills`: читает
-  шаблон и экземпляр `<work>/deps.yaml` (если он есть), проверяет каждую
-  строку экземпляра по шаблону (путь существует, статус согласован с фактом,
-  severity ∈ {blocker, warning}) и печатает плоский отчёт [OK]/[WARN]/[FAIL].
-  Экземпляр отсутствует → [WARN] + ДЕЙСТВИЕ (заполнить deps.yaml по
-  шаблону), не блокирует. Строки экземпляра, отсутствующие в шаблоне → [FAIL].
-- SKILL.md: упоминание нового шага проверки зависимостей рядом с
-  check_skills.
-- Архитектура: шаблон (продуктовый файл) не редактируется экземпляром; экземпляр
-  deps.yaml никогда не коммитится в репозиторий скилла.
+
+- `references/deps.template.ru.yaml` is the sole authoring source.
+- `scripts/gen_deps.py` deterministically generates committed
+  `references/deps.yaml`; Preflight consumes only this shipped file.
+- Each record declares stable `id`, `name`, `phase: A|B`, boolean
+  `required`, optional `platforms` and boolean `enabled` (default true).
+- Runtime status/reason/remediation/observed path come from the dispatched
+  check; manifest fields `status`, `severity` and observed `path` are
+  prohibited.
+- Phase A executes A records; B records are explicitly `[DEFERRED]`.
+  Phase B runs only after `unica.view {}`, v8project preparation and Git.
+- Missing generated file is rebuilt atomically from a valid template before
+  Phase A. An existing mismatched file is a blocker and is not silently
+  overwritten.
+- Required records cannot be disabled. Optional disabled records may be
+  skipped. The per-project `<workdir>/deps.yaml` model is retired.
 
 ## Impact
-- `.zcode/skills/tz-rezultat-hz/references/deps.template.ru.yaml` (новый),
-  `scripts/preflight.py` (новый check_deps + строка вызова в main),
-  `SKILL.md` (одна строка).
-- Механика проверок — тот же плоский отчёт [OK]/[WARN]/[FAIL].
+
+- Dependency template/generated file, generator and Preflight dispatcher;
+- tests for schema, generation, dispatch and Phase A/B;
+- adjacent dependency and initial-setup OpenSpec changes.
+Platform semantics are explicit: required dependencies are mandatory only on
+applicable platforms. An enabled required dependency for another platform is
+NOT_APPLICABLE and non-blocking; required+disabled is FAIL; optional+disabled
+is SKIP. Runtime results include DEFERRED for later-phase checks; DEFERRED is
+never PASS or completion.

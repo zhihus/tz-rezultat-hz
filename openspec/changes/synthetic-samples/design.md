@@ -22,7 +22,7 @@ This keeps a fresh clone green without hiding real pipeline failures
 
 ### D2. Demo lives outside the sample slot
 
-`references/business-tz/` is the slot the golden checks read. If the demo
+`references/business/` is the slot the golden checks read. If the demo
 lived there, the checks would run against the demo and would have to pass
 — which is the expensive "author full synthetics" option the owner
 declined. So the demo lives in `examples/`, and the element tests keep

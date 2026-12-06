@@ -36,6 +36,25 @@ def run_check(work):
     return buf.getvalue()
 
 
+# позитив: find_config зарегистрировал ассоциацию → check_projects OK
+tmp = tempfile.mkdtemp(prefix="cp-fc-")
+cf_dir = os.path.join(tmp, "cf")
+os.makedirs(cf_dir)
+open(os.path.join(cf_dir, "Configuration.xml"), "w").write("<x/>")
+manifest(tmp, "projects:\n- name: Тест\n")
+import subprocess
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+FC = os.path.join(ROOT, ".zcode", "skills", "tz-rezultat-hz",
+                  "scripts", "find_config.py")
+PY = os.path.join(ROOT, "portable", "python", "python.exe")
+r = subprocess.run([PY, "-I", FC, "--path", tmp, "--work", tmp],
+                   capture_output=True, text=True, encoding="utf-8",
+                   errors="replace")
+run("find-config-registered", r.returncode == 0
+    and not os.path.exists(os.path.join(tmp, "v8project.yaml")))
+out = run_check(tmp)
+run("config-alive-after-association", "[OK  ] связка 1С" in out)
+
 # позитив: полная запись
 tmp = tempfile.mkdtemp(prefix="cp-full-")
 d = os.path.join(tmp, "cf")

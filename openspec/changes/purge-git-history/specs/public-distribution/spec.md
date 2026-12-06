@@ -2,54 +2,58 @@
 
 ## ADDED Requirements
 
-### Requirement: Published history carries no customer or personal data
+### Requirement: Public history contains no personal, customer or secret data
 
-No commit, tree, or blob reachable from any published ref MUST contain
-customer identifiers (customer and contractor names, their domains,
-phone numbers, document codes, working-folder names) or personal data
-(author's name and e-mail), and no non-product path (client samples,
-archives, run artifacts, generated reports, the portable runtime,
-sibling skills, non-free bundles) MUST be reachable.
+No commit, tree or blob reachable from any public branch or tag of the
+canonical repository MUST contain personal data, customer identifiers,
+customer documents, confidential business material, secrets, private local
+paths or unrelated workstation artifacts.
 
-#### Scenario: the history is scanned for identifiers
+This requirement applies to every public ref, including development branches,
+release branches and tags. It includes `openspec/` files and their history.
+OpenSpec paths MUST be preserved; only sensitive content within them is
+sanitized.
 
-- **WHEN** every blob reachable from `--all` is scanned for the deny
-  tokens
-- **THEN** there are zero matches
+#### Scenario: public history is scanned for identifiers
 
-#### Scenario: the history is scanned for paths
+- **WHEN** all blobs reachable from every public ref are scanned for personal,
+  customer and secret data
+- **THEN** there are zero forbidden matches, including in OpenSpec files
 
-- **WHEN** `git rev-list --all --objects` is filtered by the non-product
-  path list
-- **THEN** only product paths remain
+#### Scenario: public history is scanned for paths
 
-### Requirement: Every commit carries the neutral identity
+- **WHEN** all reachable tree paths are checked
+- **THEN** product source, maintainer documentation and `openspec/` remain
+  available, while prohibited local/customer/workstation paths are absent
 
-Every author and committer in the published history MUST be the neutral
-identity `tz-rezultat-hz <info@example.com>`; no
-commit MUST carry the author's real name or personal e-mail.
+### Requirement: Commit metadata does not expose private identity
 
-#### Scenario: the identities are listed
+Author and committer metadata in public history MUST NOT expose a real legal
+name, private e-mail address or other private contact details. A project
+identity or non-identifying GitHub noreply address MUST be used where
+commit metadata needs to be normalized.
 
-- **WHEN** `git log --all --format='%an <%ae>' | sort -u` is run
-- **THEN** exactly one line is printed, the neutral identity
+#### Scenario: commit identities are inspected
 
-### Requirement: The history rewrite is reversible and verified
+- **WHEN** author and committer names and e-mail addresses are listed for all
+  public refs
+- **THEN** no real legal name or private e-mail address is present
 
-Before rewriting, a mirror backup MUST be created outside the published
-tree. After rewriting, the working tree MUST match the pre-rewrite tree,
-the test suite MUST pass, the mirror check MUST print «чисто», and no
-object larger than 50 MB MUST remain.
+### Requirement: History rewrite is backed up, approved and verified
+
+Before rewriting any published history, a mirror backup MUST be created and
+the user MUST explicitly approve the rewrite and its force-push. After the
+rewrite, all public refs MUST be rescanned for prohibited content and paths;
+the product tree and OpenSpec history MUST be verified as retained.
 
 #### Scenario: a rewrite goes wrong
 
-- **WHEN** the rewritten tree differs from the backup's tree in an
-  unintended way
-- **THEN** the missing product paths are restored from the backup and
-  re-committed
+- **WHEN** the rewritten public tree loses required product or OpenSpec files
+- **THEN** the operation is stopped and the backup is used to restore the
+  intended public source tree before publication continues
 
-#### Scenario: the rewrite is verified
+#### Scenario: a rewrite is verified
 
-- **WHEN** the rewrite is finished
-- **THEN** the tracked-file count matches the pre-rewrite count (156),
-  `tests/run_all.py` prints PASS, and `sync_check.py` prints «чисто»
+- **WHEN** the history rewrite is finished
+- **THEN** all public refs pass the privacy/path scan, required product and
+  OpenSpec content remains reachable, and the resulting SHAs are reported

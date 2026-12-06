@@ -1,52 +1,84 @@
 # Generated from deps.template.ru.yaml by scripts/gen_deps.py -- do not edit by hand
 unica:
-- name: unica MCP plugin
+- id: unica.plugin
+  name: unica MCP plugin
+  phase: A
+  required: true
   enabled: true
   platforms:
   - win-x64
   - linux-x64
   - darwin-arm64
-- name: unica runtime (unica.exe)
+- id: unica.runtime
+  name: unica runtime (unica.exe)
+  phase: A
+  required: true
   enabled: true
   platforms:
   - win-x64
   - linux-x64
   - darwin-arm64
-- name: v8project.yaml (work folder)
+- id: unica.v8project
+  name: v8project.yaml (work folder)
+  phase: B
+  required: true
   enabled: true
   platforms:
   - win-x64
   - linux-x64
   - darwin-arm64
 skills:
-- name: grilling
+- id: skill.grilling
+  name: grilling
+  phase: A
+  required: true
   enabled: true
-- name: tz-1c-style
+- id: skill.tz-1c-style
+  name: tz-1c-style
+  phase: A
+  required: true
   enabled: true
-- name: tz-rezultat-hz
+- id: skill.tz-rezultat-hz
+  name: tz-rezultat-hz
+  phase: A
+  required: true
   enabled: true
 runtime:
-- name: tz-rezultat-hz bootstrap (python runtime)
+- id: runtime.bootstrap
+  name: tz-rezultat-hz bootstrap (python runtime)
+  phase: A
+  required: true
   enabled: true
-- name: 'pinned packages: python-docx, PyYAML, PyMuPDF, lxml, pywin32'
+- id: runtime.pinned-packages
+  name: 'pinned packages: python-docx, PyYAML, PyMuPDF, lxml, pywin32'
+  phase: A
+  required: true
   enabled: true
 rendering:
-- name: word COM
-  enabled: true
+- id: rendering.word-com
+  name: word COM
+  phase: A
   required: false
+  enabled: true
   platforms:
   - win-x64
-- name: libreoffice
-  enabled: true
+- id: rendering.libreoffice
+  name: libreoffice
+  phase: A
   required: false
+  enabled: true
 tools:
-- name: powershell
-  enabled: true
+- id: tools.powershell
+  name: powershell
+  phase: A
   required: false
+  enabled: true
   platforms:
   - win-x64
-- name: wscript
-  enabled: true
+- id: tools.wscript
+  name: wscript
+  phase: A
   required: false
+  enabled: true
   platforms:
   - win-x64

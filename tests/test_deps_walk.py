@@ -32,18 +32,18 @@ TEMPLATE = os.path.join(SKILL, "references", "deps.template.ru.yaml")
 # соответствие записей шаблону (required/platforms из deps.template.ru.yaml):
 # тестовый файл считается валидным только при совпадении с шаблоном (PF-02)
 ROW_META = {
-    "unica MCP plugin": (True, ["win-x64", "linux-x64", "darwin-arm64"]),
-    "unica runtime (unica.exe)": (True, ["win-x64", "linux-x64", "darwin-arm64"]),
-    "v8project.yaml (work folder)": (True, ["win-x64", "linux-x64", "darwin-arm64"]),
-    "grilling": (True, None),
-    "tz-1c-style": (True, None),
-    "tz-rezultat-hz": (True, None),
-    "tz-rezultat-hz bootstrap (python runtime)": (True, None),
-    "pinned packages: python-docx, PyYAML, PyMuPDF, lxml, pywin32": (True, None),
-    "word COM": (False, ["win-x64"]),
-    "libreoffice": (False, None),
-    "powershell": (False, ["win-x64"]),
-    "wscript": (False, ["win-x64"]),
+    "unica MCP plugin": (True, ["win-x64", "linux-x64", "darwin-arm64"], "A"),
+    "unica runtime (unica.exe)": (True, ["win-x64", "linux-x64", "darwin-arm64"], "A"),
+    "v8project.yaml (work folder)": (True, ["win-x64", "linux-x64", "darwin-arm64"], "B"),
+    "grilling": (True, None, "A"),
+    "tz-1c-style": (True, None, "A"),
+    "tz-rezultat-hz": (True, None, "A"),
+    "tz-rezultat-hz bootstrap (python runtime)": (True, None, "A"),
+    "pinned packages: python-docx, PyYAML, PyMuPDF, lxml, pywin32": (True, None, "A"),
+    "word COM": (False, ["win-x64"], "A"),
+    "libreoffice": (False, None, "A"),
+    "powershell": (False, ["win-x64"], "A"),
+    "wscript": (False, ["win-x64"], "A"),
 }
 
 
@@ -51,8 +51,8 @@ def mk_ready(rows, name="deps.yaml"):
     p = os.path.join(TMP, name)
     data = {}
     for section, rname, enabled in rows:
-        required, platforms = ROW_META[rname]
-        entry = {"name": rname, "enabled": enabled}
+        required, platforms, phase = ROW_META[rname]
+        entry = {"name": rname, "enabled": enabled, "phase": phase}
         if not required:
             entry["required"] = False
         if platforms:
@@ -142,6 +142,30 @@ run("disabled-skips-only-own", calls_plugin == [] and len(calls_runtime) == 1)
 
 preflight._check_unica_plugin_row = orig["_check_unica_plugin_row"]
 preflight._check_unica_runtime_row = orig["_check_unica_runtime_row"]
+
+
+# --- W02: Phase A/B invocation — dispatch только текущая фаза
+def phase_dispatch(name, work, ctx):
+    calls.append(name)
+    return ["[OK]"]
+
+calls = []
+ready_phase = mk_ready([
+    ("unica", "unica MCP plugin", True),
+    ("unica", "unica runtime (unica.exe)", True),
+    ("unica", "v8project.yaml (work folder)", True),
+    ("runtime", "tz-rezultat-hz bootstrap (python runtime)", True),
+], name="deps-phase.yaml")
+preflight.check_deps(TMP, ready_path=ready_phase, template_path=TEMPLATE,
+                      dispatch=phase_dispatch, phase="A")
+run("phase-a-dispatch-order",
+    calls == ["unica MCP plugin", "unica runtime (unica.exe)",
+              "tz-rezultat-hz bootstrap (python runtime)"])
+
+calls = []
+preflight.check_deps(TMP, ready_path=ready_phase, template_path=TEMPLATE,
+                      dispatch=phase_dispatch, phase="B")
+run("phase-b-dispatch-order", calls == ["v8project.yaml (work folder)"])
 
 fails = [n for n, ok in results if not ok]
 print(f"ИТОГ: {'PASS' if not fails else 'FAIL'} ({len(results) - len(fails)}/{len(results)})")

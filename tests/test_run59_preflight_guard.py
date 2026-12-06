@@ -55,10 +55,20 @@ text = "\n".join(lines)
 run("guard-no-fail", not any("[FAIL" in ln for ln in lines))
 run("guard-config-line",
     any("--config ext=" in ln and "--config main=" in ln for ln in lines))
-abs_ext = os.path.normpath(os.path.join(work, "cfe")).lower()
-abs_main = os.path.normpath(os.path.join(work, "cf")).lower()
-run("guard-abs-paths",
-    any(abs_ext in ln.lower() and abs_main in ln.lower() for ln in lines))
+config_line = next((ln for ln in lines
+                    if "--config ext=" in ln and "--config main=" in ln), "")
+try:
+    ext_path, main_path = config_line.split("--config ext=", 1)[1].split(
+        " --config main=", 1)
+    abs_paths_match = (
+        os.path.isabs(ext_path.strip())
+        and os.path.isabs(main_path.strip())
+        and os.path.samefile(ext_path.strip(), os.path.join(work, "cfe"))
+        and os.path.samefile(main_path.strip(), os.path.join(work, "cf"))
+    )
+except (OSError, ValueError, IndexError):
+    abs_paths_match = False
+run("guard-abs-paths", abs_paths_match)
 
 
 # ── 2) отсутствующий путь → явный FAIL ──────────────────────────────────

@@ -146,3 +146,29 @@ win-x64 при наличии Unix-раскладки (`python/bin/python3`) б�
 #### Scenario: корректная раскладка
 - **WHEN** на win-x64 присутствует `python\python.exe`
 - **THEN** изоляция и валидация продолжаются штатно
+
+### Requirement: Bootstrap manifest and Unica runtime manifest are separate contracts
+
+The Bootstrap-owned `<runtime_root>/manifest.json` describes only this
+skill's isolated Python runtime and installed components. Its schema MUST
+identify `schema`, `active.python`, `active.format_agent`, `python` metadata
+(`release`, `version`, `platform`, `archive`, `sha256`), `format_agent`
+metadata (`upstream`, `commit`, `files`, `content_sha256`), optional
+`grilling` metadata, `install.mode/requested/components` and update time.
+It is used to resolve and validate the skill's Python/format-agent/grilling
+components only.
+
+This Bootstrap `manifest.json` MUST NOT be used as the source of the Unica
+plugin-package version or Unica runtime-artifact versions. Those are governed
+by Unica's plugin-local `runtime-manifest.json` and its `pluginVersion`/
+`artifacts` records as defined by the `unica-live-session` contract.
+
+#### Scenario: Preflight resolves local Python runtime
+
+- **WHEN** Preflight reads Bootstrap `manifest.json`
+- **THEN** it resolves the skill runtime and does not infer an Unica version
+
+#### Scenario: Preflight resolves Unica package version
+
+- **WHEN** Preflight validates Unica
+- **THEN** it reads the selected Unica plugin's `runtime-manifest.json`, not the Bootstrap manifest

@@ -2,53 +2,54 @@
 
 ## Context
 
-The customer name survived the scope change because it lives in prose
-and fixtures, not in the removed sample documents: the skill's SKILL.md
-uses it as an example ("for Ромашка the version is «[N ]»"), the
-bundled style layer documents the style *of that customer's authors*,
-and eleven tests use it as a fixture folder/file name.
+Customer identifiers can survive in prose, test fixtures, source comments,
+style provenance and development specifications even after real sample
+documents are removed. Since all pushed branches are public, every tracked
+OpenSpec file is part of the public information surface and must follow the
+same privacy policy as product code and documentation.
 
 ## Decisions
 
-### D1. One fictional identity everywhere
+### D1. Use clearly synthetic placeholders
 
-Use the constants the pipeline already treats as fictional
-(`extract_spec.py`: `_GENERIC_ORGS = ["Ромашка", …]`,
-`И.И. Иванов`, `ФР.000.00.00.0-00`, `+7 (999) 123-45-67`,
-`info@example.com`). One identity across demo samples, docs and
-fixtures means a reader never sees two different "examples" and the
-gate has a single allow-list.
+Use generic placeholders that cannot be mistaken for real customer data:
+`Организация-А`, `[ФИО]`, `DOC-0001`, `+7 (000) 000-00-00` and
+`noreply@example.invalid`. Do not copy real customer names, document codes,
+phone numbers, e-mail addresses or combinations of details into examples.
 
 ### D2. Customer document codes are identifiers too
 
-Codes such as `ФР.000.00.00.0-47` identify the customer's internal
-document numbering. They are replaced by `ФР.000.00.00.0-NN`. Where a
-test distinguishes files by code, the codes stay distinct.
+Replace customer-specific document codes with generic fixture identifiers.
+Where a test distinguishes multiple files by code, use distinct sequential
+synthetic codes that do not preserve the customer's numbering scheme.
 
-### D3. Style layer keeps the style, loses the provenance
+### D3. Keep method, remove customer provenance
 
-`bundle/tz-1c-style/` describes *how* the sample authors write. That is
-the product; the customer name and the list of real sample file names
-are not. The style description stays verbatim, the provenance line
-becomes generic.
+Public style and method documentation may describe reusable writing rules.
+It MUST NOT reveal the source customer's identity, actual sample filenames,
+organization-specific wording or identifying business context.
 
-### D4. The gate scans tracked files, not the working tree
+### D4. The gate scans every tracked file, including OpenSpec
 
-`git ls-files` is the definition of "published". The gate therefore
-also covers files added later, and it stays green for ignored local
-material (`openspec/`, `temp/`, the runtime).
+`git ls-files` defines the set of current repository files checked by the
+privacy gate. The scan MUST include `openspec/`, product docs, tests,
+scripts, references and other tracked text. It MUST NOT treat OpenSpec as
+private or exempt.
 
-### D5. The gate also reads DOCX metadata
+Only genuinely local/ignored artifacts (for example, `temp/` and the
+setup-generated runtime) are outside the tracked-file scan. A separate
+history scan covers all publicly reachable refs and historical blobs.
 
-Text scanning alone would miss `docProps/core.xml`, which is exactly
-where the original leak was. The gate opens every tracked DOCX and
-checks `dc:creator` / `cp:lastModifiedBy`.
+### D5. The gate also reads document metadata
+
+Text scanning alone can miss identifying metadata such as document creator
+and last-modified-by fields. Every tracked DOCX must be checked for personal
+names, e-mail addresses and organization-specific identifiers in its metadata.
 
 ## Verification
 
-- `tests/test_no_pii.py` → PASS (was FAIL before the rewrite).
-- `git grep` for the forbidden tokens → empty.
-- Full suite unchanged: `standalone: 69/70` (the single failure is the
-  pre-existing `test_preflight_order.py`, fixed in change
-  `fix-publication-defects`).
-- `sync_check.py` → «чисто».
+- The privacy test reports PASS only when all tracked files and tracked DOCX
+  metadata are free of forbidden identifiers.
+- A deliberate synthetic test fixture proves that the gate detects an
+  introduced forbidden token.
+- OpenSpec files are included in the scan; no path-level exemption is added.

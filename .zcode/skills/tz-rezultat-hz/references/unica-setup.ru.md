@@ -16,17 +16,29 @@ Is MCP alive? (not the same as preflight): log `~/.zcode/cli/log/zcode-YYYY-MM-D
 ## Operating conditions (all four mandatory)
 
 1. **1С configuration INSIDE the work folder.** `v8project.yaml` outside does not work by design: `source-set[].path` must lie inside the workspace (no `..`, no absolute/symlinked paths outward — errors `invalid_source_root` / `source_set.path_unsafe`). Config outside the project → copy it into the work folder (e.g. `1c-shared/cf`, `1c-shared/cfe`).
-2. **`v8project.yaml` in the work-folder root**, relative paths: `source-set: [{name: main, path: '1c-shared/cf'}, …]`. Created by `find_config.py` automatically after the config path is fixed (idempotent; cfe omitted when absent). The model NEVER creates it manually.
+2. **`v8project.yaml` in the work-folder root**, with relative source paths. It is created/updated during Phase B preparation from the actual `unica.view {}` result; local `find_config.py` discovery does NOT create it or infer Unica source sets. The model must use the live view as the source of truth.
 3. **Plugin enabled**: `~/.zcode/cli/config.json` → `plugins.enabledPlugins` → `"unica@unica": true` (explicit entry wins).
-4. **A NEW ZCode session** in that folder: the MCP server connects ONLY at session start. A file/entry created mid-session is not picked up — find_config.py prints «Чтобы продолжить составление ТЗ, перезапустите {ХАРНЕСС}.» itself and exits with code 42 ({ХАРНЕСС} from --harness: ZCode / Claude Code / Codex). The model's reply at exit 42 — VERBATIM PASTE of that one line, nothing else (no retelling: zero explanations, analogies, «what is already ready» — 2026-11-20 lesson: a wall of text and «smart» analysis waste time and tokens).
+4. **A NEW ZCode session** in that folder is required only when Unica plugin/MCP registration changes. Project-association ambiguity is separate: `find_config.py` itself reports WARN + the existing user message and returns exit 3. Pause later Phase B preparation and resolve the stated cause: correct the config path, choose a unique project, create/init a missing project or correct duplicate manifest entries. Rerun `find_config.py` with `--path` and/or `--name` where applicable; continue only on exit 0. Exit 3 MUST NOT trigger an MCP restart.
+
+## Runtime dependency closure (W06R, mandatory)
+
+Preflight checks the **whole** runtime closure, not only `unica`:
+
+- The only source of runtime content is the **selected plugin root** `runtime-manifest.json` — its `pluginVersion` is the plugin version, each `artifacts.<name>.version` is the component version, and the expected path of every file is `<effective runtime root>/<artifact>/<version>--<asset sha256>/<target>/<files[].path>`. Nothing is hardcoded (the runtime content is not remembered anywhere else).
+- The effective runtime root is read from `mcp.servers.unica.env.UNICA_RUNTIME_CACHE_DIR` (same source as MCP launch); `preflight`, bootstrap and MCP use one agreed root. A MCP command that lies outside it is reported as a warning.
+- **Every** artifact with a target-entry for the actual host platform is checked: every declared `files[].path` must exist with the exact manifest `sha256`. A stale directory (wrong version, missing/wrong sha, `.ready.json` without the binary) does **not** satisfy the requirement — it is a blocker, not a pass.
+- If anything is missing/corrupt → one `bootstrap prefetch` call for the selected plugin root; exit code 0 does **not** prove the install: after prefetch the manifest is re-read and the **whole** applicable set is re-verified — a stale/corrupt pre-existing file fails again. No partial PASS.
+- Plugin root selection is by the version **declared** in `config.json` (`enabledPlugins["unica@unica"]` or the version in the MCP `command`), never by the maximum directory/version name.
+- Before a full PASS, **no workspace operations**: Phase A handoff is emitted only on a fully clean result (no blocking FAIL/INCOMPLETE/SKIP); otherwise it is absent and Phase B stays blocked.
+- One prefetch call only; no manual downloads, no `pip install`, no sha/version bypass, no deletion of old cache dirs.
 
 ## Model actions (by step)
 
-1. Step 1: preflight — the Unica line of the report. `[ИСПРАВЛЕНО]`/`[OK]` → proceed; `[FAIL]`/`[ДЕЙСТВИЕ]` — follow the prescription.
-2. Preflight pack §1: config path → `find_config.py` (writes the link into projects.yaml and generates `v8project.yaml` itself).
+1. Start with Bootstrap and `preflight.py --phase A`; this verifies the format-agent runtime source but does not copy it into the work folder. Continue only on a clean Phase A result and capture its handoff run_id.
+2. After the first live `unica.view {}`, run `find_config.py` separately with `--path <selected-config-root> --work <workdir>` and optional `--name <project-name>`. Exit 3 pauses preparation: pass its existing user message and resolve the cause from the diagnostic (correct the path, create/initialize a missing project, choose a unique project or correct duplicate records). Rerun find_config with `--path` and/or `--name` where applicable (not Preflight). After exit 0, prepare `v8project.yaml` from the actual view, prepare Git/policy files, repeat `unica.view {}`, run `preflight.py --work <workdir> --prepare-format-agent`, then run final read-only `preflight.py --phase B --run-id <same-Phase-A-run_id>`.
 3. User asks «проверь Юник» mid-session: dig to the CAUSE, not the symptom — plugin in cache (`~/.zcode/cli/plugins/cache/unica`)? runtime in `data/unica@unica/runtimes` (`bin/win-x64/unica.exe`)? `v8project.yaml` in the root? paths INSIDE the workspace? process/handshake? An «unavailable» report without a cause is an error (E-56 style).
 4. Network: direct HTTPS may be blocked (VPN/proxy, e.g. Clash `127.0.0.1:7897`). Preflight finds the proxy (env + Windows registry) and downloads the runtime through it ITSELF (`[ИСПРАВЛЕНО]`). Manual path — set `HTTPS_PROXY`/`HTTP_PROXY` before bootstrap.
-5. After any «create file / enable plugin» — stop with one short message «Чтобы продолжить составление ТЗ, перезапустите {ХАРНЕСС}.» ({ХАРНЕСС} — the actual environment name, см. п.4); continuing without Unica is possible ONLY for business-ТЗ (tech-ТЗ = blocker, «уточнить по конфигурации» marks).
+5. Restart the ZCode session only when plugin/MCP registration changes require a new session. Creating/updating `v8project.yaml` is workspace preparation: verify it with the post-preparation live `unica.view {}` before final read-only Phase B. An unresolved exit 3 from find_config pauses the process; it is not a restart condition.
 
 ## Health check
 

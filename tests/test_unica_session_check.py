@@ -6,7 +6,7 @@
 - connected с sessionId == активной сессии (env ZCODE_SESSION_ID) и
   workspaceKey == рабочей папке, без failed/closed после → [OK];
 - connected в другой сессии / failed-closed после / событий нет → [FAIL];
-- нет ZCODE_SESSION_ID (харнесс не ZCode) → [WARN] (не блокер).
+- нет evidence активной сессии ZCode → [INCOMPLETE] + блокер (только ZCode).
 """
 import json
 import os
@@ -87,15 +87,21 @@ lines = preflight._check_unica_session(WORK, log_path=p4b, session_id=ACTIVE)
 joined = "\n".join(lines)
 run("session-empty-log-fail", "FAIL" in joined and "Unica session" in joined)
 
-# --- 5. нет ZCODE_SESSION_ID → WARN (не блокер) ---
+# --- 5. нет evidence активной сессии ZCode → INCOMPLETE и блокер ---
 p5 = os.path.join(tmp, "log5.jsonl")
 _log(p5, [_ev("mcp.server.connected", ACTIVE)])
-with mock.patch.dict(os.environ,
-                     {"ZCODE_SESSION_ID": "", "CLAUDE_CODE_SESSION_ID": ""}):
+with mock.patch.dict(os.environ, {"ZCODE_SESSION_ID": ""}):
     lines = preflight._check_unica_session(WORK, log_path=p5, session_id=None)
 joined = "\n".join(lines)
-run("session-no-id-warn", "WARN" in joined and "Unica session" in joined
+run("session-no-id-incomplete-blocker", "INCOMPLETE" in joined and "Unica session" in joined
     and "FAIL" not in joined)
+
+# в реестре строка обязательна (required=True → блокер)
+preflight._reset_results()
+with mock.patch.dict(os.environ, {"ZCODE_SESSION_ID": ""}):
+    lines_h = preflight._check_unica_session(WORK, log_path=p5, session_id=None)
+run("session-no-id-required",
+    any(r["required"] for r in preflight._RESULTS if r["name"] == "Unica session"))
 
 # --- 6. относительный --work (регрессия: normpath('.') не совпадает с
 #     workspaceKey из лога) → абсолютизация через _work_folder_resolved ---

@@ -1,7 +1,7 @@
 # stage2-golden-render-fixes Specification
 
 ## Purpose
-TBD - created by archiving change stage2-golden-render-fixes. Update Purpose after archive.
+Define the golden Stage 2 rendering regressions: parse the renderer's output path safely and avoid adding a synthetic table-caption placeholder when the source specification contains no captioned tables.
 
 ## Requirements
 

@@ -12,7 +12,9 @@ failures MUST still be reported.
 #### Scenario: no samples are present
 
 - **WHEN** the samples folder contains no DOCX
-- **THEN** the test prints SKIP and exits 0 (no failure)
+- **THEN** the test prints SKIP and exits 0 (no failure); under the aggregate
+  verdict contract, a clean clone with this optional suite skipped is expected
+  to produce overall INCOMPLETE rather than PASS or FAIL
 
 #### Scenario: samples are present
 
@@ -22,13 +24,16 @@ failures MUST still be reported.
 
 ### Requirement: Golden checks read a user-provided sample slot
 
-The element tests MUST read samples from a user-provided folder,
-defaulting to `references/business-tz/`. That folder MUST be documented
-as the slot where a user drops their own samples.
+The element tests MUST read user-provided samples from
+`references/business/`, the canonical empty sample slot defined by
+`golden-slot-references-business`. The tests MUST NOT read user samples from
+`references/business-tz/`, the retired user-sample path. The synthetic demo set under
+`examples/business-tz/` is a separate fixture and MUST NOT be treated as the
+user-provided golden slot.
 
 #### Scenario: a user supplies samples
 
-- **WHEN** a user places their own DOCX in `references/business-tz/`
+- **WHEN** a user places their own DOCX in `references/business/`
 - **THEN** the golden element checks run against them
 
 ### Requirement: Only synthetic, client-free demo samples are shipped
@@ -46,9 +51,9 @@ with fictional content and clean document metadata (`dc:creator` =
 
 ### Requirement: The demo set is processable
 
-The synthetic demo set MUST be processable by the pipeline:
-`tz_tool.py run --folder examples/business-tz` MUST produce `spec.json`
-and a DOCX template.
+The synthetic demo set is independent of the user-sample slot and MUST be
+processable by the pipeline: `tz_tool.py run --folder examples/business-tz`
+MUST produce `spec.json` and a DOCX template.
 
 #### Scenario: running the quick start on the demo
 

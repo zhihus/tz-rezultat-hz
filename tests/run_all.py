@@ -110,6 +110,8 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--mode", choices=("quick", "regression", "full"),
                         default="full")
+    parser.add_argument("--exclude-local-unica", action="store_true",
+                        help="исключить тесты, требующие локальную Unica")
     parser.add_argument("--timeout", type=int, default=DEFAULT_TIMEOUT,
                         help="тайм-аут одного standalone/Stage 2 набора, секунд")
     parser.add_argument("--element-timeout", type=int, default=ELEMENT_TIMEOUT,
@@ -119,6 +121,23 @@ def main():
         parser.error("тайм-ауты должны быть положительными")
 
     all_standalone = sorted(glob.glob(os.path.join(HERE, "test_*.py")))
+    excluded = []
+    if args.exclude_local_unica:
+        local_unica = {
+            "test_preflight_unica.py",
+            "test_preflight_unica_index.py",
+            "test_preflight_unica_mcp.py",
+            "test_preflight_unica_pf12.py",
+            "test_unica_first_call_order.py",
+            "test_unica_mcp_config.py",
+            "test_unica_no_false_ready.py",
+            "test_unica_probe_verdict.py",
+            "test_unica_session_check.py",
+            "test_unica_warmup_verdict.py",
+        }
+        excluded = [p for p in all_standalone
+                    if os.path.basename(p) in local_unica]
+        all_standalone = [p for p in all_standalone if p not in excluded]
     not_run = []
     if args.mode == "quick":
         kept = [p for p in all_standalone
@@ -132,6 +151,11 @@ def main():
     print(f"Режим: {args.mode}; Python: {PY}")
     print(f"Standalone: {len(standalone)}")
 
+    for path in excluded:
+        label = os.path.basename(path)
+        results.append((label, "NOT RUN", 0.0))
+        print(f"[NOT RUN] {label} — исключён: требуется локальная Unica")
+
     for path in not_run:
         label = os.path.basename(path)
         results.append((label, "NOT RUN", 0.0))
@@ -139,18 +163,18 @@ def main():
 
     for path in standalone:
         label = os.path.basename(path)
-        results.append((label, *run(label, [PY, "-I", path], args.timeout)))
+        results.append((label, *run(label, [PY, "-X", "utf8", "-I", path], args.timeout)))
 
     if args.mode in ("regression", "full"):
         results.append(("run_stage2_tests.py", *run(
             "run_stage2_tests.py",
-            [PY, os.path.join(HERE, "run_stage2_tests.py")],
+            [PY, "-X", "utf8", os.path.join(HERE, "run_stage2_tests.py")],
             args.timeout)))
 
     if args.mode == "full":
         results.append(("run_tests.py --all --require-samples", *run(
             "run_tests.py --all --require-samples",
-            [PY, os.path.join(HERE, "run_tests.py"), "--all",
+            [PY, "-X", "utf8", os.path.join(HERE, "run_tests.py"), "--all",
              "--require-samples"],
             args.element_timeout)))
 

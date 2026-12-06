@@ -1,5 +1,9 @@
 # Tasks
 
+> Checked entries are historical delivery records. Task 6.2 records the
+> original placement of the target-code prompt in §2; the later
+> unica-initial-setup-process follow-up moves it to the Step3 samples pack.
+
 TEST FIRST: красный тест → фикс → зелёный; зеркала + sync_check на
 каждый коммит; группы = коммиты.
 
@@ -37,7 +41,8 @@ TEST FIRST: красный тест → фикс → зелёный; зерка�
 
 ## 6. P6/P7/P8 — документы и мелкие фиксы
 
-- [x] 6.1 SKILL.md: A1 (один вызов = один раунд), A2 (Четвёртое
+- [x] 6.1 SKILL.md: A1 (один вызов = один раунд; несколько вопросов
+  одного раунда разрешены; следующий раунд — после обработки ответов), A2 (Четвёртое
   правило о содержании), A6 (inline-пометки), A3 (триггер реквизита),
   P6 (не-блокирующий фолбэк в unica-setup), P8 (doc_type в Шаге 5).
 - [x] 6.2 question-packs §2 п.4 (КОД нового ТЗ) — дополнение; тест
@@ -51,3 +56,15 @@ TEST FIRST: красный тест → фикс → зелёный; зерка�
 - [x] 7.2 Скриптовый прогон extract→build→verify на образцах: гейты
   PASS без ручных обходов (overrides для титула не нужен).
 - [x] 7.3 Зеркала + sync_check «чисто» + коммит; openspec validate.
+
+## 8. Follow-up: samples-pack ownership update
+
+- [ ] 8.1 Reconcile the historical P7 code question: it no longer belongs to
+  Step2 §2; move unresolved target code to the Step3 samples pack.
+- [ ] 8.2 Move the business-TZ PII choice from §2 to Step3; technical-TZ
+  records `sanitize` without a question.
+- [ ] 8.3 Preserve the existing rule that init_project MUST NOT label sample
+  filename codes as new target TZs. Sample codes are reference identifiers;
+  target code comes from manifest or explicit user answer.
+- [ ] 8.4 Keep all other fixed question wording/options unchanged and add
+  process/question-pack regression coverage.

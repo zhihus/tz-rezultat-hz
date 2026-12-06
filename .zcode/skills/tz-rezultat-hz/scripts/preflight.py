@@ -7,11 +7,19 @@ OK/FAIL по каждой позиции + готовые действия. Мо
 нет (контракт слабой модели).
 
 Использование:
-  python preflight.py --work <рабочая папка> --harness zcode|claude-code|codex|other
+  python preflight.py --work <рабочая папка> --harness zcode|claude-code|codex|other       [--phase A|B|all]
 
-Код возврата: 0 — все обязательные проверки прошли (WARN — допустимо);
-1 — есть обязательный [FAIL]/[INCOMPLETE]/[SKIP] (отчёт — результат);
-42 — требуется перезапуск сессии (v8project.yaml создан/обновлён).
+Код возврата: 0 — запрошенный объём завершён (Phase A в --phase A невозможен —
+см. 2); 1 — есть обязательный [FAIL]/[INCOMPLETE]/[SKIP] или блокировка;
+2 — Phase A прошла, но Phase B отложена/не выполнена (--phase A).
+find_config выполняется отдельно в Phase B preparation после первого unica.view; Preflight его не запускает.
+
+Режимы фаз (--phase):
+  A    — только Phase A; Phase B строки печатаются как DEFERRED, отчёт
+         явно сообщает, что проект ещё не готов; без блокеров — код 2;
+  B    — только Phase B; Phase A строки пропускаются (standalone) или
+         переиспользуются через --run-id (W06 same-run handoff);
+  all  — обе фазы (дефолт).
 """
 
 import argparse
@@ -63,24 +71,25 @@ _WARN = "WARN"
 _SKIP = "SKIP"
 _NOT_APPLICABLE = "NOT_APPLICABLE"
 _INCOMPLETE = "INCOMPLETE"
+_DEFERRED = "DEFERRED"
 _FIXED = "ИСПРАВЛЕНО"
 
 # Реестр результатов проверок (PF-03): каждая зарегистрированная строка
 # [OK]/[FAIL]/[WARN]/[SKIP]/[NOT_APPLICABLE]/[INCOMPLETE]/[ИСПРАВЛЕНО] даёт
 # один результат; ДЕЙСТВИЕ/прогресс-строки в реестр НЕ попадают.
 _RESULTS = []
-_CHILD_BLOCKING_MESSAGE_FORWARDED = False
 
 
-def _register(status, name, required=None):
+def _register(status, name, required=None, detail=""):
     """Зарегистрировать результат проверки. required=None → обязательные
     только блокирующие статусы (FAIL/INCOMPLETE/SKIP); WARN/OK/ИСПРАВЛЕНО/
     NOT_APPLICABLE — необязательны."""
-    if status not in (_OK, _FAIL, _WARN, _SKIP, _NOT_APPLICABLE, _INCOMPLETE, _FIXED):
+    if status not in (_OK, _FAIL, _WARN, _SKIP, _NOT_APPLICABLE, _INCOMPLETE, _DEFERRED, _FIXED):
         return
     if required is None:
         required = status in (_FAIL, _INCOMPLETE, _SKIP)
-    _RESULTS.append({"status": status, "name": name, "required": required})
+    _RESULTS.append({"status": status, "name": name, "required": required,
+                     "detail": detail or ""})
 
 
 def _user_message_for(status, name, detail, required=None):
@@ -107,8 +116,6 @@ def _user_message_for(status, name, detail, required=None):
         return "powershell_unavailable"
     if n == "wscript":
         return "wscript_unavailable"
-    if n == "find_config":
-        return "find_config_failed"
     if n == "рендер":
         return "renderers_unavailable"
     if n == "раскладка проектов":
@@ -160,7 +167,7 @@ def _user_message_for(status, name, detail, required=None):
 def _line(status, name, detail="", required=None, user_message=None):
     line = f"[{status}] {name}: {detail}" if detail else f"[{status}] {name}"
     print(line)
-    _register(status, name, required)
+    _register(status, name, required, detail)
     message_key = (_user_message_for(status, name, detail, required)
                    if user_message is None else user_message)
     if message_key:
@@ -169,9 +176,10 @@ def _line(status, name, detail="", required=None, user_message=None):
 
 
 def _reset_results():
-    global _CHILD_BLOCKING_MESSAGE_FORWARDED
+    global _HANDOFF_STATE, _HANDOFF_ERROR
     _RESULTS.clear()
-    _CHILD_BLOCKING_MESSAGE_FORWARDED = False
+    _HANDOFF_STATE = "none"
+    _HANDOFF_ERROR = ""
 
 
 def _blocking_results():
@@ -180,10 +188,16 @@ def _blocking_results():
             if r["status"] in (_FAIL, _INCOMPLETE, _SKIP) and r["required"]]
 
 
-def _final_exit_code():
-    """Итоговый код возврата: 1 — обязательные FAIL/INCOMPLETE/SKIP,
-    иначе 0. 42 — перезапуск (обрабатывается до этой точки)."""
-    return 1 if _blocking_results() else 0
+def _final_exit_code(phase="all"):
+    """Итоговый код возврата (контракт 0/1/2):
+    1 — обязательные FAIL/INCOMPLETE/SKIP;
+    2 — Phase A прошла, Phase B ещё не выполнялась (--phase A);
+    0 — запрошенный объём завершён."""
+    if _blocking_results():
+        return 1
+    if phase == "A":
+        return 2
+    return 0
 
 
 _HARNESS = {
@@ -214,7 +228,10 @@ def check_harness(harness):
               "недоступен или настройка не подтверждена — остановиться; "
               "текстовый fallback запрещён")
     else:
-        line = _line(_OK, "харнесс", detail)
+        line = _line(_INCOMPLETE, "харнесс",
+                     "поддерживается только ZCode (см. evidence ZCODE_SESSION_ID / "
+                     "лог zcode); харнесс '%s' не поддерживается — не PASS" % harness,
+                     required=True)
     return line or ""
 
 
@@ -230,10 +247,13 @@ _PINNED_WIN = ("pywin32",)
 
 
 def _target():
-    """Платформенный таргет рантайма: win-x64 | linux-x64 | darwin-arm64."""
+    """Платформенный таргет рантайма: win-x64 | linux-x64 | darwin-arm64.
+
+    Windows: только x64-архитектура (AMD64/x86_64) — остальные (ARM64 и
+    неизвестные) не классифицируются как win-x64."""
     import platform
     sysname, machine = platform.system(), platform.machine()
-    if sysname == "Windows":
+    if sysname == "Windows" and machine in ("AMD64", "x86_64"):
         return "win-x64"
     if sysname == "Linux":
         return "linux-x64" if machine in ("x86_64", "AMD64") else None
@@ -390,11 +410,15 @@ def _pdf_readable(path):
         return False, "чтение PDF не удалось: %s" % str(e)[:100]
 
 
-def check_word_com(gen_py_root=None):
+def check_word_com(gen_py_root=None, repair_cache=False):
     """Word COM (win-x64): реальный пробный рендер — открыть крошечный DOCX
     и экспортировать в PDF (не только «запустился и закрылся»). PF-11:
     PDF обязан существовать, быть непустым и читаемым; COM-объекты
     закрываются в finally.
+
+    Повреждённый gen_py-кэш по умолчанию не перемещается: Preflight сообщает
+    WARN и оставляет его без изменений. repair_cache=True предназначен только
+    для отдельного явного вызова обслуживания, не для фазового Preflight.
 
     Изоляция от пользователя: Preflight НЕ подключается к пользовательскому
     экземпляру Word — GetActiveObject запрещён. Всегда создаём свой
@@ -405,8 +429,15 @@ def check_word_com(gen_py_root=None):
         _line(_NOT_APPLICABLE, "Word COM", "не Windows (Word COM — только win-x64)", required=False)
         return
     corrupt = _gen_py_corrupt_dirs(gen_py_root)
-    if corrupt:
+    if corrupt and repair_cache:
         _repair_gen_py_cache(corrupt, gen_py_root)
+    elif corrupt:
+        _line(_WARN, "Word COM",
+              "обнаружен повреждённый pywin32 gen_py-кэш; Preflight не изменяет его")
+        _line("ДЕЙСТВИЕ", "",
+              "агент: восстановить gen_py отдельной операцией и повторить проверку Word COM; "
+              "при необходимости использовать LibreOffice")
+        return
     try:
         import win32com.client
     except ImportError:
@@ -579,58 +610,78 @@ def check_libreoffice():
         shutil.rmtree(tmp, ignore_errors=True)
 
 
-def check_format_agent(work):
-    """Развернуть format-agent в рабочую папку ИЗ РАНТАЙМА (не из локального
-    бандла): источник — <runtime>/<версия>/format-agent, установленный
-    Bootstrap'ом по пиннутому коммиту upstream.
+def check_format_agent(work, prepare=False, require_work_copy=False):
+    """Проверка format-agent без неявной записи в work-folder.
 
-    PF-09: существующий dst НЕ принимается по наличию каталога — проверяется
-    состав и контент-хэш (bootstrap.verify_format_agent): «SKILL.md и всё»
-    → FAIL. Источник и dst сверяются одним механизмом. Повреждённый dst
-    НЕ перезаписывается скриптом (данные пользователя) — FAIL + ДЕЙСТВИЕ.
+    Phase A проверяет runtime source; его копирование в work-folder является
+    отдельной Phase B preparation action (--prepare-format-agent). Финальная
+    Phase B только проверяет подготовленную копию.
     """
     _ensure_skill_path()
     import bootstrap
     root = bootstrap._resolve_root()
-    m = bootstrap.read_manifest(root)
-    ver = (m.get("active") or {}).get("python") if m else None
-    src = os.path.join(root, ver, "format-agent") if ver else None
+    manifest = bootstrap.read_manifest(root)
+    version = (manifest.get("active") or {}).get("python") if manifest else None
+    src = os.path.join(root, version, "format-agent") if version else None
     dst = os.path.join(work, "format-agent-skill")
 
-    if os.path.isdir(dst):
+    if not src or not os.path.isdir(src):
+        _line(_FAIL, "format-agent",
+              "нет активного runtime source/версии — набор не готов")
+        _line("ДЕЙСТВИЕ", "",
+              "агент: запустите Bootstrap --rebuild — bootstrap.ps1 (Windows) / bootstrap.sh (Linux)")
+        return
+
+    ok, detail = bootstrap.verify_format_agent(src, ignore_pycache=True)
+    if not ok:
+        _line(_FAIL, "format-agent", "набор в runtime не сверен: %s" % detail)
+        _line("ДЕЙСТВИЕ", "",
+              "агент: запустите Bootstrap --rebuild — bootstrap.ps1 (Windows) / bootstrap.sh (Linux)")
+        return
+
+    if os.path.exists(dst):
+        if not os.path.isdir(dst):
+            _line(_FAIL, "format-agent",
+                  "путь назначения существует, но не является каталогом: %s" % dst)
+            _line("ДЕЙСТВИЕ", "", "агент: устранить конфликт пути вручную; пользовательские данные не перезаписывать")
+            return
         ok, detail = bootstrap.verify_format_agent(dst, ignore_pycache=True)
         if ok:
             _line(_OK, "format-agent", "установлена в рабочей папке (%s)" % dst)
-            return
-        _line(_FAIL, "format-agent",
-              "копия в рабочей папке повреждена/неполна: %s" % detail)
-        _line("ДЕЙСТВИЕ", "",
-              "агент: устранить %s (удалить/переименовать самим или скопировать %s → %s), "
-              "затем запустите Bootstrap — bootstrap.ps1 (Windows) / bootstrap.sh (Linux)"
-              % (dst, src or "<runtime>", dst))
+        else:
+            _line(_FAIL, "format-agent",
+                  "копия в рабочей папке повреждена/неполна: %s" % detail)
+            _line("ДЕЙСТВИЕ", "",
+                  "агент: устранить %s вручную или переименовать; скрипт не перезаписывает данные"
+                  % dst)
         return
 
-    if not src:
-        _line(_FAIL, "format-agent", "нет активного рантайма/версии в манифесте — набор не готов")
-        _line("ДЕЙСТВИЕ", "", "агент: запустите Bootstrap — bootstrap.ps1 (Windows) / bootstrap.sh (Linux)")
+    if prepare:
+        try:
+            shutil.copytree(src, dst, ignore=shutil.ignore_patterns("__pycache__"))
+        except Exception as e:
+            _line(_FAIL, "format-agent", "копирование не удалось: %s" % str(e)[:120])
+            _line("ДЕЙСТВИЕ", "", "агент: проверить источник и права записи в рабочую папку")
+            return
+        ok, detail = bootstrap.verify_format_agent(dst, ignore_pycache=True)
+        if not ok:
+            _line(_FAIL, "format-agent", "копия не прошла сверку после копирования: %s" % detail)
+            _line("ДЕЙСТВИЕ", "", "агент: устранить неполную копию вручную и повторить явную подготовку")
+            return
+        _line("ИСПРАВЛЕНО", "format-agent",
+              "скопирован из проверенного runtime source в %s" % dst)
         return
-    ok, detail = bootstrap.verify_format_agent(src, ignore_pycache=True)
-    if not ok:
-        _line(_FAIL, "format-agent", "набор в рантайме не сверен: %s" % detail)
-        _line("ДЕЙСТВИЕ", "", "агент: запустите Bootstrap --rebuild — bootstrap.ps1 (Windows) / bootstrap.sh (Linux)")
+
+    if require_work_copy:
+        _line(_FAIL, "format-agent",
+              "копия в рабочей папке не подготовлена: %s" % dst)
+        _line("ДЕЙСТВИЕ", "",
+              "агент: после Phase A/view выполнить scripts/preflight.py --work <workdir> --prepare-format-agent")
         return
-    try:
-        shutil.copytree(src, dst, ignore=shutil.ignore_patterns("__pycache__"))
-    except Exception as e:
-        _line(_FAIL, "format-agent", "копирование не удалось: %s" % str(e)[:120])
-        _line("ДЕЙСТВИЕ", "", "агент: скопировать %s → %s вручную" % (src, dst))
-        return
-    ok, detail = bootstrap.verify_format_agent(dst, ignore_pycache=True)
-    if not ok:
-        _line(_FAIL, "format-agent", "копия не прошла сверку после копирования: %s" % detail)
-        _line("ДЕЙСТВИЕ", "", "агент: скопировать %s → %s вручную" % (src, dst))
-        return
-    _line(_OK, "format-agent", "скопирован из рантайма в %s" % dst)
+
+    _line(_OK, "format-agent",
+          "runtime source проверен; копирование в рабочую папку отложено до Phase B preparation",
+          required=False)
 
 
 BIZ_NAME = "_ТЗ_"          # бизнес-ТЗ: «Заказчик_ТЗ_{КОД}_V{ВЕРСИЯ}»
@@ -647,8 +698,10 @@ def _sample_kind(name):
     return "unknown"
 
 
-def check_samples_layout(work):
-    """Классификация образцов по типу (урок 2026-11-20). Эталон:
+def check_samples_layout(work, read_only=False):
+    """Классификация образцов; read_only=True запрещает mkdir/move в финальном Phase B.
+
+    Эталон:
     references/business/ — ТОЛЬКО бизнес-образцы, references/tech/ — ТОЛЬКО
     тех. Безопасность (PF-04):
       - обход ТОЛЬКО прямых файлов references/ + тех/business (без
@@ -713,6 +766,12 @@ def check_samples_layout(work):
                          "(приложения к ТЗ))"))
         return out
 
+    if read_only:
+        out.append(_line(_FAIL, "образцы",
+                         "раскладка требует подготовки (%d перенос(ов)); "
+                         "финальный Phase B работает только на чтение" % len(moves)))
+        return out
+
     os.makedirs(tech, exist_ok=True)
     os.makedirs(biz, exist_ok=True)
     for src, kind, dst in moves:
@@ -743,7 +802,7 @@ def check_samples_layout(work):
 
 def check_write(work):
     if not os.path.isdir(work):
-        _line(_FAIL, "рабочая папка", "не существует: %s" % work)
+        _line(_FAIL, "рабочая папка", "папка не существует: %s" % work)
         _line("ДЕЙСТВИЕ", "", "уточнить у пользователя путь к рабочей папке")
         return False
     try:
@@ -794,7 +853,7 @@ def _load_dep_template_full(template_path=None):
                 name = it.strip()
                 if not name:
                     continue
-                meta = {"name": name, "required": True, "platforms": None}
+                meta = {"name": name, "required": True, "platforms": None, "phase": "A"}
             elif isinstance(it, dict):
                 name = str(it.get("name") or "").strip()
                 if not name:
@@ -808,7 +867,10 @@ def _load_dep_template_full(template_path=None):
                             and all(isinstance(x, str) and x.strip() for x in plat)):
                         raise ValueError("запись %r: platforms должен быть непустым списком строк" % name)
                     plat = [x.strip() for x in plat]
-                meta = {"name": name, "required": req, "platforms": plat}
+                phase = it.get("phase", "A")
+                if phase not in ("A", "B"):
+                    raise ValueError("запись %r: phase должен быть точно A или B, получено %r" % (name, phase))
+                meta = {"name": name, "required": req, "platforms": plat, "phase": phase}
             else:
                 raise ValueError("запись секции %r имеет неподдерживаемый тип" % section)
             if meta["name"] in seen:
@@ -833,7 +895,8 @@ def check_powershell():
         if found:
             _line(_OK, "powershell", found)
             return
-    _line(_FAIL, "powershell", "не найден в PATH (powershell/pwsh)")
+    _line(_WARN, "powershell", "не найден в PATH (powershell/pwsh)",
+          required=False, user_message=False)
     _line("ДЕЙСТВИЕ", "", "агент: установить PowerShell (или выполнить проверки Windows вручную)")
 
 
@@ -846,7 +909,8 @@ def check_wscript():
     if found:
         _line(_OK, "wscript", found)
     else:
-        _line(_FAIL, "wscript", "не найден в PATH")
+        _line(_WARN, "wscript", "не найден в PATH",
+              required=False, user_message=False)
         _line("ДЕЙСТВИЕ", "", "агент: проверить установку Windows Script Host")
 
 
@@ -856,11 +920,11 @@ def _parse_pinned_row(name):
     return [p.strip() for p in tail.split(",") if p.strip()]
 
 
-_READY_KEYS = {"name", "enabled", "required", "platforms"}
+_READY_KEYS = {"name", "enabled", "required", "platforms", "id", "phase"}
 
 
 def _load_ready_file(path):
-    """Читает готовый файл — список (секция, имя, enabled, required, platforms)."""
+    """Читает готовый файл — список (секция, имя, enabled, required, platforms, phase)."""
     try:
         from yaml import safe_load
         with open(path, encoding="utf-8") as f:
@@ -915,6 +979,10 @@ def _load_ready_file(path):
                         return None, ("секция %r, запись %r: platforms должен быть "
                                       "непустым списком строк" % (section, name))
                     plat = [x.strip() for x in plat]
+                phase = it.get("phase", "A")
+                if phase not in ("A", "B"):
+                    return None, ("некорректная фаза в секции %r, записи %r: %r "
+                                  "(допустимы A/B)" % (section, name, phase))
             else:
                 name = _norm_dep_item(it)
                 if not name:
@@ -922,21 +990,27 @@ def _load_ready_file(path):
                 enabled = True
                 required = True
                 plat = None
+                phase = "A"
             if name in seen:
                 return None, "дублирующаяся запись: %r" % name
             seen.add(name)
-            rows.append((section, name, enabled, required, plat))
+            rows.append((section, name, enabled, required, plat, phase))
     return rows, None
 
 
 def check_deps(work, ready_path=None, template_path=None, dispatch=None,
-               _ctx=None):
+               _ctx=None, phase="all"):
     """Обход записей готового файла (references/deps.yaml) — порядок файла =
     порядок проверок. enabled: false → [SKIP], ТОЛЬКО для необязательной
     записи (обязательная — [FAIL]). Записи вне шаблона → [FAIL]
     (version-consistency). Платформа не подходит → [NOT_APPLICABLE] (не
     блокер, не SKIP). Обязательные записи шаблона, отсутствующие в готовом
-    файле, → [FAIL]."""
+    файле, → [FAIL].
+
+    phase ("A" | "B" | "all"): строка чужой фазы не диспетчеруется. В фазе A
+    будущие (B) строки → [DEFERRED] (не SKIP/PASS, не блокер); в фазе B
+    прошлые (A) строки пропускаются без зарегистрированного результата
+    (standalone-режим; same-run handoff — --phase B --run-id)."""
     if hasattr(sys.stdout, "reconfigure"):
         sys.stdout.reconfigure(encoding="utf-8", errors="replace")
     ready = ready_path or _DEFAULT_READY
@@ -952,10 +1026,13 @@ def check_deps(work, ready_path=None, template_path=None, dispatch=None,
                 _line("ДЕЙСТВИЕ", "", "агент: проверить references/deps.template.ru.yaml")]
     dispatch = dispatch or _deps_dispatch
     ctx = _ctx if _ctx is not None else {"runtime_py": None}
+    ctx["phase"] = phase
     target = _target()
     out = []
     seen_names = set()
-    for section, name, enabled, required, plat in rows:
+    deferred_rows = 0
+    past_rows = 0
+    for section, name, enabled, required, plat, ready_phase in rows:
         where = "[%s] %s" % (section, name)
         seen_names.add(name)
         tmpl = template_meta.get(name)
@@ -966,14 +1043,17 @@ def check_deps(work, ready_path=None, template_path=None, dispatch=None,
             continue
         tmpl_required = tmpl["required"]
         tmpl_platforms = tmpl["platforms"]
-        # required/platforms готового файла против шаблона — дрейф → FAIL
-        if tmpl_required != required or (tmpl_platforms or None) != (plat or None):
+        tmpl_phase = tmpl.get("phase", "A")
+        # required/platforms/phase ready-файла против шаблона — drift → FAIL.
+        if (tmpl_required != required
+                or (tmpl_platforms or None) != (plat or None)
+                or tmpl_phase != ready_phase):
             out.append(_line(_FAIL, "deps",
-                             "%s: required/platforms рассинхронились с шаблоном "
-                             "(шаблон: required=%s, platforms=%s; файл: required=%s, "
-                             "platforms=%s)"
-                             % (where, tmpl_required, tmpl_platforms,
-                                required, plat)))
+                             "%s: required/platforms/phase рассинхронизировались с шаблоном "
+                             "(шаблон: required=%s, platforms=%s, phase=%s; "
+                             "файл: required=%s, platforms=%s, phase=%s)"
+                             % (where, tmpl_required, tmpl_platforms, tmpl_phase,
+                                required, plat, ready_phase)))
             out.append(_line("ДЕЙСТВИЕ", "", "агент: пересоздать references/deps.yaml (gen_deps.py)"))
             continue
         # отключение обязательной записи запрещено
@@ -983,7 +1063,19 @@ def check_deps(work, ready_path=None, template_path=None, dispatch=None,
                              "запрещено" % where))
             out.append(_line("ДЕЙСТВИЕ", "", "агент: включить обязательную запись"))
             continue
-        # платформа не подходит → NOT_APPLICABLE (не SKIP, не FAIL)
+        row_phase = tmpl.get("phase", "A")
+        if phase != "all" and row_phase != phase:
+            if phase == "A" and row_phase == "B":
+                deferred_rows += 1
+                out.append(_line(_DEFERRED, "deps",
+                                 "%s: Phase B отложена (предстоит --phase B)" % where,
+                                 required=False))
+            else:
+                # Прошлая Phase A в standalone --phase B: не диспетчеруем
+                # и не регистрируем результат; same-run handoff — W06.
+                past_rows += 1
+            continue
+        # Фазовый фильтр предшествует optional SKIP и platform N/A.
         if tmpl_platforms and target not in tmpl_platforms:
             out.append(_line(_NOT_APPLICABLE, "deps",
                              "%s: не применимо на %s (platforms=%s)"
@@ -994,14 +1086,28 @@ def check_deps(work, ready_path=None, template_path=None, dispatch=None,
             out.append(_line(_SKIP, "deps", "%s: отключена" % where, required=False))
             continue
         try:
+            result_start = len(_RESULTS)
             lines = dispatch(name, work, ctx)
+            # Requiredness from deps.yaml applies to every concrete result emitted.
+            for result in _RESULTS[result_start:]:
+                result["required"] = bool(required)
             if lines:
                 out.extend(lines)
         except Exception as e:
             out.append(_line(_FAIL, "deps", "%s: проверка не удалась: %s"
                              % (where, str(e)[:120])))
-    # дрейф состава: обязательные записи шаблона, отсутствующие в файле
+    if phase == "B" and past_rows:
+        out.append(_line("ИНФОРМАЦИЯ", "deps",
+                         "Phase A не выполняется в standalone --phase B "
+                         "(standalone --phase B; handoff — --run-id): пропущено проверок: %d" % past_rows))
+    # дрейф состава: обязательные записи шаблона ТЕКУЩЕЙ фазы, отсутствующие
+    # в файле (Phase B строки в standalone --phase A не обязательны для
+    # удовлетворения — они DEFERRED; Phase A строки в standalone --phase B
+    # относятся к handoff W06 и не считаются обязательными)
     for _s, m in template_entries:
+        row_phase = m.get("phase", "A")
+        if phase != "all" and row_phase != phase:
+            continue
         if m["required"] and m["name"] not in seen_names:
             out.append(_line(_FAIL, "deps",
                              "шаблонная обязательная запись отсутствует в "
@@ -1022,7 +1128,7 @@ def _deps_dispatch(name, work, ctx):
     if name == "grilling":
         return _grilling_runtime_check()
     if name == "tz-1c-style":
-        return _skill_check(name, work)
+        return _skill_check(name, work, read_only=ctx.get("phase") in ("A", "all"))
     if name == "tz-rezultat-hz":
         return _check_self_skill()
     if name == "tz-rezultat-hz bootstrap (python runtime)":
@@ -1198,11 +1304,11 @@ _SKILL_REQUIRED_FILES = {
 }
 
 
-def _skill_check(name, work, extra_bases=None, bundle_dir=None):
-    """Одна строка skills: наличие скилла (авто-развёртывание из bundle).
+def _skill_check(name, work, extra_bases=None, bundle_dir=None, read_only=False):
+    """Проверка состава установленного скилла.
 
-    PF-10: «SKILL.md есть → OK» НЕДОСТАТОЧЕН: проверяется минимальный
-    состав (состав _SKILL_REQUIRED_FILES) и что frontmatter несёт это имя.
+    read_only=True запрещает развёртывание bundle в рабочую папку. Это режим
+    Phase A/all: при отсутствии установки возвращается блокирующий результат.
     """
     if hasattr(sys.stdout, "reconfigure"):
         # печать «→» при разворачивании из bundle падает в cp1251-пайп
@@ -1235,6 +1341,13 @@ def _skill_check(name, work, extra_bases=None, bundle_dir=None):
         return out
     src = os.path.join(bundle_dir, name)
     if os.path.isdir(src):
+        if read_only:
+            out.append(_line(_FAIL, "skills",
+                             "%s: доступен в bundle, но не установлен; "
+                             "Phase A не разворачивает файлы в рабочую папку" % name))
+            out.append(_line("ДЕЙСТВИЕ", "",
+                             "агент: выполнить установку скилла отдельным шагом до повторного Preflight"))
+            return out
         try:
             dst = os.path.join(bases[0], name)
             shutil.copytree(src, dst)
@@ -1333,12 +1446,104 @@ def _check_self_skill(skill_dir=None):
 _UNICA_PLUGIN_BASE = os.path.join("~", ".zcode", "cli", "plugins", "cache", "unica", "unica")
 _UNICA_RUNTIME_BASE = os.path.join("~", ".zcode", "cli", "plugins", "data", "unica@unica", "runtimes")
 
+_UNICA_VERSION_RE = re.compile(r"unica[\\/](\d+\.\d+\.\d+)")
+
+
+def _unica_config_path(config_path=None):
+    """config.json клиента ZCode: либо явная инъекция, либо дефолт."""
+    return os.path.expanduser(config_path or os.path.join("~", ".zcode", "cli", "config.json"))
+
+
+def _unica_mcp_server(config_path=None):
+    """mcp.servers.unica из config.json клиента (dict) или None."""
+    try:
+        with open(_unica_config_path(config_path), encoding="utf-8") as f:
+            cfg = json.load(f)
+    except Exception:
+        return None
+    mcp = cfg.get("mcp") if isinstance(cfg, dict) else None
+    servers = mcp.get("servers") if isinstance(mcp, dict) else None
+    srv = servers.get("unica") if isinstance(servers, dict) else None
+    return srv if isinstance(srv, dict) else None
+
+
+def _unica_declared_version(config_path=None):
+    """Заявленная версия плагина из config.json: enabledPlugins["unica@unica"]
+    (dict-запись с версией), иначе версия из mcp.servers.unica.command.
+    None — источник не читается/не содержит версии."""
+    try:
+        with open(_unica_config_path(config_path), encoding="utf-8") as f:
+            cfg = json.load(f)
+        plugins = cfg.get("plugins") if isinstance(cfg, dict) else None
+        enabled = plugins.get("enabledPlugins") if isinstance(plugins, dict) else None
+        if isinstance(enabled, dict):
+            ent = enabled.get("unica@unica")
+            if isinstance(ent, dict) and ent.get("version"):
+                return str(ent["version"])
+    except Exception:
+        pass
+    srv = _unica_mcp_server(config_path)
+    if srv:
+        command = srv.get("command")
+        if isinstance(command, str):
+            m = _UNICA_VERSION_RE.search(command)
+            if m:
+                return m.group(1)
+    return None
+
+
+def _unica_runtime_base(config_path=None):
+    """Эффективный runtime cache root: из env mcp.servers.unica.env
+    (UNICA_RUNTIME_CACHE_DIR) — тот же источник, что используется MCP-запуском,
+    иначе дефолт ~/.zcode/cli/plugins/data/unica@unica/runtimes."""
+    srv = _unica_mcp_server(config_path)
+    if srv:
+        env = srv.get("env") if isinstance(srv, dict) else None
+        if isinstance(env, dict):
+            value = env.get("UNICA_RUNTIME_CACHE_DIR")
+            if isinstance(value, str) and value.strip():
+                return os.path.expanduser(value.strip())
+    return os.path.expanduser(_UNICA_RUNTIME_BASE)
+
+
+def _unica_mcp_command(config_path=None):
+    """mcp.servers.unica.command из config.json (абсолютный путь) или None."""
+    srv = _unica_mcp_server(config_path)
+    if not srv:
+        return None
+    command = srv.get("command")
+    if not isinstance(command, str) or not command.strip():
+        return None
+    return os.path.expanduser(command.strip())
+
+
+def _unica_runtime_root_evidence(runtime_base, config_path=None):
+    """Доказательство согласованности runtime root: MCP command лежит под
+    эффективным runtime root. Возвращает (status, text) или None, если невозможно
+    проверить (command отсутствует — link-check его отловит)."""
+    command = _unica_mcp_command(config_path)
+    if not command:
+        return None
+    rbase = os.path.normpath(os.path.abspath(os.path.expanduser(runtime_base)))
+    cmd = os.path.normpath(os.path.abspath(command))
+    prefix = rbase + os.sep
+    try:
+        if cmd == rbase or cmd.lower().startswith(prefix.lower()):
+            return (_OK, "runtime root согласован с mcp.servers.unica: %s" % rbase)
+    except Exception:
+        pass
+    return (_WARN,
+            "MCP command не лежит под эффективным runtime root: %s (root: %s)" % (cmd, rbase))
+
 
 def _unica_target():
-    """Платформенный таргет артефактов рантайма (win-x64 | linux-x64 | darwin-arm64)."""
+    """Платформенный таргет артефактов рантайма (win-x64 | linux-x64 | darwin-arm64).
+
+    Windows: только x64-архитектура (AMD64/x86_64) — остальные (ARM64 и
+    неизвестные) не классифицируются как win-x64."""
     import platform
     sysname, machine = platform.system(), platform.machine()
-    if sysname == "Windows":
+    if sysname == "Windows" and machine in ("AMD64", "x86_64"):
         return "win-x64"
     if sysname == "Linux":
         return "linux-x64" if machine in ("x86_64", "AMD64") else None
@@ -1347,9 +1552,13 @@ def _unica_target():
     return None
 
 
-def _unica_plugin_root(plugin_base=None):
-    """Кэш плагина + runtime-manifest.json. Версия — из каталогов (не хардкод).
-    Возвращает (plugin_root, manifest_dict); (None, None) — кэша нет."""
+def _unica_plugin_root(plugin_base=None, declared_version=None,
+                       config_path=None):
+    """Кэш плагина + runtime-manifest.json. Выбор версии — по заявленной
+    версии из config.json (enabledPlugins/mcp command), НЕ по максимальному
+    имени каталога; инъекция (тесты с подменённым кэшем без своего
+    config.json) сохраняет прежний fallback. Возвращает (plugin_root,
+    manifest_dict); (None, None) — кэша нет/версия не найдена."""
     base = os.path.expanduser(plugin_base or _UNICA_PLUGIN_BASE)
     if not os.path.isdir(base):
         return None, None
@@ -1357,10 +1566,23 @@ def _unica_plugin_root(plugin_base=None):
     if not versions:
         return None, None
 
-    def _verkey(v):
-        return [int(x) for x in v.split(".") if x.isdigit()] or [0]
-    versions.sort(key=_verkey)
-    root = os.path.join(base, versions[-1])
+    if plugin_base is None and declared_version is None:
+        declared_version = _unica_declared_version(config_path)
+    if declared_version:
+        if declared_version not in versions:
+            # заявленная версия отсутствует в кэше — выбирать по макс. имени запрещено
+            return None, None
+        root = os.path.join(base, declared_version)
+    elif plugin_base is None:
+        # продовый путь без заявленной версии (config не читается/не содержит
+        # версии) — выбор по макс. имени запрещён
+        return None, None
+    else:
+        # инъекция в тестах: каталог кэша подменён, версия не заявлена
+        def _verkey(v):
+            return [int(x) for x in v.split(".") if x.isdigit()] or [0]
+        versions.sort(key=_verkey)
+        root = os.path.join(base, versions[-1])
     mpath = os.path.join(root, "runtime-manifest.json")
     if not os.path.isfile(mpath):
         return root, None
@@ -1507,11 +1729,16 @@ def _unica_bootstrap(plugin_root, target):
     return os.path.join(plugin_root, "bootstrap", "bin", target, exe)
 
 
+_UNICA_PREFETCH_DIAGNOSTIC = ""
+
+
 def _unica_prefetch(plugin_root, target, proxy, timeout=300):
-    """Докачка рантайма: bootstrap prefetch с прокси в окружении subprocess.
-    Возвращает True, если bootstrap завершился с кодом 0."""
+    """Докачка рантайма через bootstrap; сохраняет ограниченную диагностику."""
+    global _UNICA_PREFETCH_DIAGNOSTIC
+    _UNICA_PREFETCH_DIAGNOSTIC = ""
     boot = _unica_bootstrap(plugin_root, target)
     if not os.path.isfile(boot):
+        _UNICA_PREFETCH_DIAGNOSTIC = "bootstrap executable отсутствует: %s" % boot
         return False
     env = dict(os.environ)
     if proxy:
@@ -1520,8 +1747,28 @@ def _unica_prefetch(plugin_root, target, proxy, timeout=300):
     try:
         r = subprocess.run([boot, "prefetch", "--plugin-root", plugin_root],
                            capture_output=True, timeout=timeout, env=env)
+        chunks = []
+        for label, value in (("stdout", r.stdout), ("stderr", r.stderr)):
+            if value:
+                if isinstance(value, bytes):
+                    value = value.decode("utf-8", "replace")
+                chunks.append("%s: %s" % (label, str(value).strip()))
+        diagnostic = "\n".join(chunks)
+        diagnostic = re.sub(r"(?i)(https?://)[^/@\s]+@", r"\1***@", diagnostic)
+        _UNICA_PREFETCH_DIAGNOSTIC = diagnostic[-1600:]
+        if not _UNICA_PREFETCH_DIAGNOSTIC:
+            _UNICA_PREFETCH_DIAGNOSTIC = "bootstrap exit code=%s" % r.returncode
         return r.returncode == 0
-    except Exception:
+    except subprocess.TimeoutExpired as e:
+        _UNICA_PREFETCH_DIAGNOSTIC = "bootstrap prefetch timeout after %s seconds" % timeout
+        partial = e.stderr or e.stdout
+        if partial:
+            if isinstance(partial, bytes):
+                partial = partial.decode("utf-8", "replace")
+            _UNICA_PREFETCH_DIAGNOSTIC += ": " + str(partial)[-1200:]
+        return False
+    except Exception as e:
+        _UNICA_PREFETCH_DIAGNOSTIC = "%s: %s" % (type(e).__name__, str(e)[:1200])
         return False
 
 
@@ -1615,8 +1862,9 @@ def _unica_index_verdict(msg):
     прогрева, unica-live-session-warmup §4). Готовность — только OK:
     OK — валидный результат (индекс готов); FAIL — ошибка RPC / isError /
     invalid_state (невалидный v8project.yaml); WORKING — асинхронный ответ
-    (taskId), индекс НЕ готов — опрашивать unica_task_result с шагом 7 с;
-    WARN — пустая/неоднозначная сигнатура (не готов, повтор через 7 с)."""
+    (taskId), индекс НЕ готов — агент опрашивает unica_task_result с бэкоффом
+    вариант C (retryAfterMs 1-30 с, fallback 2/4/8/16/30 с, ≤20 опросов / ≤5 мин);
+    WARN — пустая/неоднозначная сигнатура (не готов)."""
     if "error" in msg:
         return ("FAIL",
                 "проба вернула ошибку: %s" % json.dumps(msg["error"], ensure_ascii=False)[:120])
@@ -1634,7 +1882,7 @@ def _unica_index_verdict(msg):
     if "invalid_state" in txt or "is present but invalid" in txt:
         return ("FAIL", "конфигурация проекта невалидна (invalid_state)")
     # асинхронный ответ «working» (taskId) — НЕ готовность: индекс строится
-    # в RAM живой сессии; агент опрашивает unica_task_result с шагом 7 с
+    # в RAM живой сессии; агент опрашивает unica_task_result (бэкофф вариант C)
     sc = result.get("structuredContent")
     if isinstance(sc, dict) and (sc.get("status") == "working"
                                  or ("taskId" in sc and "result" not in sc
@@ -1650,6 +1898,448 @@ def _unica_index_verdict(msg):
         # пустая сигнатура — не факт готовности, но и не ошибка: INCOMPLETE-сигнал
         return ("WARN", "проба ответила пустой сигнатурой — индекс, вероятно, не готов")
     return ("OK", "")
+
+
+# ---- W09: первый вызов индексации и native task wait (бэкофф вариант C) ----
+# Контракт — unica-initial-setup-process W09/Стадия 8:
+# первый живой unica.search пришёл (и должен прийти) ТОЛЬКО после успешного
+# final read-only Phase B; polling сохраняется исходный taskId;
+# retryAfterMs-first (1-30 с), fallback 2/4/8/16/30 с (потолок 30 с);
+# не более 20 опросов и 5 мин общего ожидания; waitMs native task-result
+# не более 7000 мс; cancellation и provider_absent — незамедлительная остановка.
+# Ничего не выдумывает о формате ответа: детекция терпима, точные поля
+# ответа не хватает без живой сессии — это INCOMPLETE риск, не PASS.
+UNICA_WAIT_MAX_POLLS = 20
+UNICA_WAIT_MAX_TOTAL_MS = 300_000
+UNICA_WAIT_MAX_WAIT_MS = 7000
+UNICA_WAIT_MIN_DELAY_SECONDS = 1
+UNICA_WAIT_MAX_DELAY_SECONDS = 30
+UNICA_WAIT_FALLBACK_DELAYS = (2, 4, 8, 16, 30)
+
+
+def _unica_payload_walk(payload, _depth=0, _seen=None):
+    """Глубокое обход по вложенному payload: yield (key, value) для каждого
+    элемента dict/список/скаляра (ограниченная глубина против циклов)."""
+    if _seen is None:
+        _seen = set()
+    if _depth > 12:
+        return
+    if isinstance(payload, dict):
+        if id(payload) in _seen:
+            return
+        _seen.add(id(payload))
+        for k, v in payload.items():
+            yield k, v
+            yield from _unica_payload_walk(v, _depth + 1, _seen)
+    elif isinstance(payload, list):
+        if id(payload) in _seen:
+            return
+        _seen.add(id(payload))
+        for v in payload:
+            yield from _unica_payload_walk(v, _depth + 1, _seen)
+
+
+def _unica_task_id_from(payload):
+    """Ищет исходный taskId в payload (любое вложение, structuredContent/content/text).
+    Возвращает строку taskId или None."""
+    if not isinstance(payload, dict):
+        return None
+    for key, value in _unica_payload_walk(payload):
+        if isinstance(key, str) and key == "taskId" and isinstance(value, str) and value.strip():
+            return value.strip()
+    return None
+
+
+def _unica_retry_after_ms_from(payload):
+    """Ищет retryAfterMs (любой регистр/эквивалент) в любом месте ответа.
+    Возвращает положительное число мс или None."""
+    if not isinstance(payload, dict):
+        return None
+    for key, value in _unica_payload_walk(payload):
+        if isinstance(key, str) and key.lower() in ("retryafterms", "retry_after_ms",
+                                                     "retryaftertimems", "retryaftermilliseconds"):
+            try:
+                ms = float(value)
+            except (TypeError, ValueError):
+                continue
+            if ms > 0:
+                return ms
+    return None
+
+
+def _unica_wait_delay_ms(payload, poll_index):
+    """retryAfterMs-first: 1-30 с; иначе fallback 2/4/8/16/30 с (потолок 30)."""
+    hint = _unica_retry_after_ms_from(payload)
+    if hint is not None:
+        sec = max(UNICA_WAIT_MIN_DELAY_SECONDS,
+                  min(UNICA_WAIT_MAX_DELAY_SECONDS, hint / 1000.0))
+        return int(sec * 1000)
+    idx = min(max(int(poll_index), 0), len(UNICA_WAIT_FALLBACK_DELAYS) - 1)
+    return UNICA_WAIT_FALLBACK_DELAYS[idx] * 1000
+
+
+def _unica_wait_is_error(payload):
+    """True только для явной ошибки transport/task."""
+    if not isinstance(payload, dict):
+        return False
+    for key, value in _unica_payload_walk(payload):
+        if isinstance(key, str) and key.lower() == "error" and value:
+            return True
+        if isinstance(key, str) and key.lower() == "iserror" and value is True:
+            return True
+        if isinstance(key, str) and key.lower() in ("status", "state") and isinstance(value, str):
+            if value.strip().lower() in ("failed", "error", "errored", "cancelled", "canceled"):
+                return True
+    return False
+
+
+def _unica_wait_result_present(payload):
+    """Признак завершения по terminal status; ok:true — только transport success."""
+    if not isinstance(payload, dict) or _unica_wait_is_error(payload):
+        return False
+    states = []
+    for key, value in _unica_payload_walk(payload):
+        if isinstance(key, str) and key.lower() in ("status", "state") and isinstance(value, str):
+            states.append(value.strip().lower())
+    # Pending state takes precedence over an outer MCP ok:true wrapper.
+    if any(v in ("working", "pending", "indexing", "running") for v in states):
+        return False
+    return any(v in ("done", "complete", "completed", "finished", "ok", "success", "succeeded")
+               for v in states)
+
+
+def _unica_wait_is_pending(payload):
+    """True, если ответ явно описывает ожидание (dependencyPending/indexing/
+    work.status=working / taskId без результата)."""
+    if not isinstance(payload, dict):
+        return False
+    for key, value in _unica_payload_walk(payload):
+        if isinstance(value, str):
+            low = value.lower()
+            if "dependencypending" in low or "indexing" in low or "provider_absent" in low:
+                return True
+            if low.strip() == "working" or low.startswith("working:"):
+                return True
+        if isinstance(key, str) and key.lower() in ("status", "state", "work") and isinstance(value, str):
+            if value.lower() in ("working", "pending", "indexing", "running"):
+                return True
+    if _unica_task_id_from(payload) and not _unica_wait_result_present(payload):
+        return True
+    return False
+
+
+def _unica_wait_is_provider_absent(payload):
+    """True, если ответ явно сообщает provider_absent."""
+    if not isinstance(payload, dict):
+        return False
+    for _k, value in _unica_payload_walk(payload):
+        if isinstance(value, str) and "provider_absent" in value.lower():
+            return True
+    return False
+
+
+def _unica_wait_is_search_retry(payload):
+    """dependencyPending/indexing без taskId требует повторить search после паузы."""
+    if not isinstance(payload, dict):
+        return False
+    for _key, value in _unica_payload_walk(payload):
+        if isinstance(value, str):
+            low = value.strip().lower()
+            if "dependencypending" in low or low == "indexing" or low.startswith("indexing:"):
+                return True
+    return False
+
+
+def _unica_wait_decision(polls_done, elapsed_ms, payload, cancelled=False,
+                         expected_task_id=None):
+    """Решение следующего шага ожидания (W09).
+
+    expected_task_id — исходный taskId первого async-ответа. Если poll-ответ
+    его не повторяет, возвращается исходный ID; другой ID блокирует polling.
+    Ожидание никогда само по себе не означает readiness.
+    """
+    actual_task_id = _unica_task_id_from(payload)
+    if cancelled:
+        return {"action": "stop", "reason": "cancellation", "delay_ms": 0,
+                "task_id": expected_task_id or actual_task_id}
+    if _unica_wait_is_provider_absent(payload):
+        return {"action": "stop", "reason": "provider_absent", "delay_ms": 0,
+                "task_id": expected_task_id or actual_task_id}
+    if _unica_wait_is_error(payload):
+        return {"action": "stop", "reason": "task_error", "delay_ms": 0,
+                "task_id": expected_task_id or actual_task_id}
+
+    if expected_task_id is not None:
+        expected = str(expected_task_id).strip()
+        if not expected:
+            return {"action": "stop", "reason": "invalid_expected_task_id",
+                    "delay_ms": 0, "task_id": None}
+        if actual_task_id is not None and actual_task_id != expected:
+            return {"action": "stop", "reason": "task_id_mismatch",
+                    "delay_ms": 0, "task_id": expected}
+        task_id = expected
+    else:
+        task_id = actual_task_id
+
+    # Успех на последнем разрешённом poll должен быть принят; ok:true без
+    # terminal status не считается завершённым task.
+    if _unica_wait_result_present(payload):
+        return {"action": "stop", "reason": "result_present",
+                "delay_ms": 0, "task_id": task_id}
+    if polls_done >= UNICA_WAIT_MAX_POLLS:
+        return {"action": "stop", "reason": "max_polls_reached",
+                "delay_ms": 0, "task_id": task_id}
+    if elapsed_ms >= UNICA_WAIT_MAX_TOTAL_MS:
+        return {"action": "stop", "reason": "max_total_wait_reached",
+                "delay_ms": 0, "task_id": task_id}
+    if not _unica_wait_is_pending(payload):
+        return {"action": "stop", "reason": "not_pending",
+                "delay_ms": 0, "task_id": task_id}
+    if task_id is None and not _unica_wait_is_search_retry(payload):
+        return {"action": "stop", "reason": "missing_task_id",
+                "delay_ms": 0, "task_id": None}
+    return {"action": "wait", "reason": "pending",
+            "mode": "task_poll" if task_id else "search_retry",
+            "delay_ms": _unica_wait_delay_ms(payload, polls_done),
+            "task_id": task_id}
+
+
+def _unica_wait_native_wait_ms(payload, poll_index):
+    """Bounded waitMs для native task-result (≤7000 мс)."""
+    delay = _unica_wait_delay_ms(payload, poll_index)
+    return max(0, min(UNICA_WAIT_MAX_WAIT_MS, delay))
+
+
+# ---- W10: control search, пагинация unica.check, metadata readiness ----
+# Политические решения этого блока сверены с реальными ответами Unica
+# (2026-12-06, workspace uninitialized): unica.check возвращает
+#   {ok, summary, data: {status, ready, discoveredReady, repositoryReady,
+#                        readinessState, checks[], diagnosticCount,
+#                        diagnostics[{code,message}]}, next[...],
+#    page: {stoppedBy: "complete"}}
+# page.stoppedBy === "complete" — маркер завершения пагинации; ready/
+# repositoryReady — отдельные логические поля. Свежий не-ready evidence
+# содержит status failed + diagnostic source_roots_missing: Stage 11 не
+# допускается. Несверенная форма — INCOMPLETE, не PASS.
+
+def _unica_check_page_evidence(page):
+    """Извлекает сверенные и защищающие формы evidence страницы check.
+    Возвращает dict с ключами status/ready/repositoryReady/readinessState/
+    stoppedBy/diagnosticCodes/checksCount; нет признаков — {}."""
+    if not isinstance(page, dict):
+        return {}
+    data = page.get("data") if isinstance(page.get("data"), dict) else None
+    if data is not None:
+        page_obj = page.get("page") if isinstance(page.get("page"), dict) else {}
+        return {
+            "status": data.get("status"),
+            "ready": data.get("ready") is True,
+            "repositoryReady": data.get("repositoryReady") is True,
+            "readinessState": data.get("readinessState"),
+            "stoppedBy": page_obj.get("stoppedBy") or page.get("stoppedBy"),
+            "diagnostics": data.get("diagnostics") if isinstance(data.get("diagnostics"), list) else None,
+            "diagnosticCount": data.get("diagnosticCount"),
+            "diagnosticCodes": [
+                d.get("code") for d in (data.get("diagnostics") or [])
+                if isinstance(d, dict) and d.get("code")
+            ],
+            "checks": data.get("checks") if isinstance(data.get("checks"), list) else None,
+            "checksCount": len(data.get("checks") or []) if isinstance(data.get("checks"), list) else -1,
+        }
+    # fallback (не сверенная форма): защищающий обход
+    return {}
+
+
+_UNICA_SUCCESS_STATES = frozenset((
+    "ok", "ready", "success", "succeeded", "passed", "pass",
+    "complete", "completed",
+))
+_UNICA_FAILURE_STATES = frozenset((
+    "failed", "not_run", "notrun", "error", "errored", "not_ready",
+    "working", "pending", "indexing", "incomplete", "partial", "cancelled", "canceled",
+))
+
+
+def _unica_check_page_verdict_ok(page):
+    """Страница валидна только при явном ok:true и успешном data.status."""
+    if not isinstance(page, dict) or page.get("ok") is not True:
+        return False
+    ev = _unica_check_page_evidence(page)
+    status = ev.get("status")
+    if not isinstance(status, str) or status.strip().lower() not in _UNICA_SUCCESS_STATES:
+        return False
+    readiness_state = ev.get("readinessState")
+    if not isinstance(readiness_state, str) or readiness_state.strip().lower() not in _UNICA_SUCCESS_STATES:
+        return False
+    for key, value in _unica_payload_walk(page):
+        if isinstance(key, str) and key.lower() in ("status", "state") and isinstance(value, str):
+            if value.strip().lower() in _UNICA_FAILURE_STATES:
+                return False
+    return True
+
+
+def _unica_check_page_has_ready_flags(page):
+    """Возвращает только явно присутствующие ready/repositoryReady flags."""
+    if not isinstance(page, dict):
+        return False, False
+    ev = _unica_check_page_evidence(page)
+    return ev.get("ready") is True, ev.get("repositoryReady") is True
+
+
+def _unica_check_page_diagnostics(page):
+    """Возвращает исходный diagnostics[]; None означает отсутствие evidence."""
+    ev = _unica_check_page_evidence(page)
+    return ev.get("diagnostics")
+
+
+def _unica_check_page_complete(page):
+    """Только явный page.stoppedBy=complete подтверждает конец пагинации."""
+    if not isinstance(page, dict):
+        return False
+    ev = _unica_check_page_evidence(page)
+    return ev.get("stoppedBy") == "complete"
+
+
+def _unica_check_item_ok(item):
+    """Каждая непустая checks[] запись должна иметь явный положительный verdict."""
+    if not isinstance(item, dict) or item.get("ok") is False:
+        return False
+    states = []
+    for key, value in _unica_payload_walk(item):
+        if isinstance(key, str) and key.lower() in ("status", "verdict", "outcome", "result") and isinstance(value, str):
+            states.append(value.strip().lower())
+    if any(state in _UNICA_FAILURE_STATES for state in states):
+        return False
+    if states:
+        return all(state in _UNICA_SUCCESS_STATES for state in states)
+    return item.get("ok") is True
+
+
+def _unica_check_pages_complete(pages):
+    """Проверяет полную последовательность страниц без пропусков и циклов.
+
+    Поддерживаются два фактически используемых представления:
+    1) каждая page-запись уже имеет stoppedBy=complete и не несёт cursor;
+    2) промежуточные записи имеют nextCursor/next, последняя — stoppedBy=complete.
+    Неизвестные/не-словарные записи всегда означают INCOMPLETE.
+    """
+    if not isinstance(pages, list) or not pages:
+        return False
+    if any(not isinstance(page, dict) for page in pages):
+        return False
+
+    def has_continuation(page):
+        cursor = page.get("nextCursor") or page.get("next")
+        return bool(cursor or page.get("hasMore") or page.get("has_more"))
+
+    # Некоторые Unica responses return each collected page as independently
+    # complete. Accept this only when no page advertises further pagination.
+    if all(_unica_check_page_complete(page) and not has_continuation(page)
+           for page in pages):
+        return not _unica_check_page_has_cursor_loop(pages)
+
+    # Cursor-chain representation: every non-terminal page must expose its
+    # outgoing cursor; the terminal page must be explicitly complete.
+    for page in pages[:-1]:
+        if _unica_check_page_complete(page) or not has_continuation(page):
+            return False
+    last = pages[-1]
+    if has_continuation(last):
+        return False
+    return (_unica_check_page_complete(last)
+            and not _unica_check_page_has_cursor_loop(pages))
+
+
+def _unica_control_symbol_from_text(text):
+    """Извлекает имя существующей BSL-процедуры/функции из реально прочитанного модуля."""
+    if not isinstance(text, str):
+        return None
+    m = re.search(
+        r"(?:Процедура|Функция|Метод|Procedure|Function|Method)\s+"
+        r"([A-Za-z_А-Яа-яЁё][A-Za-z0-9_А-Яа-яЁё]*)\s*\(",
+        text, re.IGNORECASE)
+    return m.group(1) if m else None
+
+
+def _unica_control_search_params(symbol):
+    """Точный control search: corpus text + role symbol."""
+    if not isinstance(symbol, str) or not symbol.strip():
+        return None
+    return {"query": symbol.strip(), "corpus": "text", "role": "symbol"}
+
+
+def _unica_control_search_valid(results):
+    """Search валиден только при явном непустом hit/result payload, не content-text."""
+    if not isinstance(results, dict):
+        return False
+    hit_fields = ("hits", "matches", "results", "items")
+    for key, value in _unica_payload_walk(results):
+        if not isinstance(key, str):
+            continue
+        low_key = key.lower()
+        if low_key == "error" and value:
+            return False
+        if low_key == "iserror" and value is True:
+            return False
+        if low_key == "ok" and value is False:
+            return False
+        if low_key in ("status", "state") and isinstance(value, str):
+            if value.strip().lower() in _UNICA_FAILURE_STATES | {"empty"}:
+                return False
+    for key, value in _unica_payload_walk(results):
+        if not isinstance(key, str):
+            continue
+        low_key = key.lower()
+        if low_key in hit_fields and isinstance(value, (list, tuple)) and any(bool(item) for item in value):
+            return True
+        if low_key in ("count", "total", "totalhits") and isinstance(value, int) and not isinstance(value, bool):
+            if value > 0:
+                return True
+    return False
+
+
+def _unica_readiness_stage11_ok(control_search_results, check_pages, metadata_read_ok):
+    """Stage 11 gate: control search, все страницы/checks, diagnostics и metadata."""
+    if not _unica_control_search_valid(control_search_results):
+        return False
+    if not _unica_check_pages_complete(check_pages):
+        return False
+    for page in check_pages:
+        ev = _unica_check_page_evidence(page)
+        if not ev or not _unica_check_page_verdict_ok(page):
+            return False
+        if ev.get("ready") is not True or ev.get("repositoryReady") is not True:
+            return False
+        diagnostics = ev.get("diagnostics")
+        if not isinstance(diagnostics, list) or diagnostics:
+            return False
+        diagnostic_count = ev.get("diagnosticCount")
+        if diagnostic_count is not None:
+            if isinstance(diagnostic_count, bool) or diagnostic_count != len(diagnostics):
+                return False
+        checks = ev.get("checks")
+        if not isinstance(checks, list) or not all(_unica_check_item_ok(item) for item in checks):
+            return False
+    return metadata_read_ok is True
+
+
+def _unica_check_page_has_cursor_loop(pages, seen_cursors=None):
+    """Обнаружение повторного nextCursor/next; current cursor не считается next."""
+    if not isinstance(pages, list):
+        return False
+    if seen_cursors is None:
+        seen_cursors = set()
+    for page in pages:
+        if not isinstance(page, dict):
+            continue
+        cursor = page.get("nextCursor") or page.get("next")
+        if cursor is not None:
+            key = json.dumps(cursor, sort_keys=True, ensure_ascii=False, default=str)
+            if key in seen_cursors:
+                return True
+            seen_cursors.add(key)
+    return False
+
 
 
 def _wait_for_response(resp, want_id, timeout, progress_every=30):
@@ -1750,7 +2440,7 @@ def _check_unica_v8project(work):
     """
     path = os.path.join(work, "v8project.yaml")
     if not os.path.isfile(path):
-        return [_line(_WARN, "Unica v8project", "нет v8project.yaml — создаст find_config (Шаг 1 п.4)")]
+        return [_line(_WARN, "Unica v8project", "нет v8project.yaml — создаётся агентом в стадии 2 по фактическим данным unica.view {} (Шаг 1 п.4)")]
     try:
         from yaml import safe_load
         with open(path, encoding="utf-8") as f:
@@ -1916,7 +2606,18 @@ def _check_unica_plugin_link(plugin_base=None, config_path=None):
 
     versions = [d for d in (os.listdir(base) if os.path.isdir(base) else [])
                 if os.path.isdir(os.path.join(base, d))]
-    cache_version = max(versions, key=lambda v: [int(x) for x in v.split(".") if x.isdigit()]) if versions else None
+    if declared_version:
+        # заявленная версия — единственный источник выбора кэша плагина;
+        # отсутствие точного каталога = обновление не применено
+        if declared_version not in versions:
+            lines.append(_line(_FAIL, "Unica link",
+                               "обновление не применено: кэш не содержит заявленной "
+                               "версии v%s" % declared_version))
+            lines.append(_line("ДЕЙСТВИЕ", "", "перезапусти ZCode"))
+            return lines, False
+        cache_version = declared_version
+    else:
+        cache_version = max(versions, key=lambda v: [int(x) for x in v.split(".") if x.isdigit()]) if versions else None
     if cache_version and declared_version and cache_version != declared_version:
         lines.append(_line(_FAIL, "Unica link",
                            "обновление не применено: кэш v%s, заявлено v%s"
@@ -1935,15 +2636,15 @@ def _check_unica_session(work, log_path=None, session_id=None):
     сверяет события unica: последнее `mcp.server.connected` с
     sessionId == активной сессии (env ZCODE_SESSION_ID) и workspaceKey
     рабочей папки, без `failed`/`closed` после → [OK]; иначе [FAIL]
-    (перезапуск сессии); нет ZCODE_SESSION_ID → [WARN] (не блокер —
-    подтверждение живым вызовом обязанность агента). Возвращает [строки]."""
-    session_id = session_id or os.environ.get("ZCODE_SESSION_ID") \
-        or os.environ.get("CLAUDE_CODE_SESSION_ID")
+    (перезапуск сессии); нет evidence активной сессии ZCode →
+    [INCOMPLETE] и блокер (поддерживаемый host — только ZCode). Возвращает [строки]."""
+    session_id = session_id or os.environ.get("ZCODE_SESSION_ID")
     if not session_id:
-        return [_line(_WARN, "Unica session",
-                      "ID активной сессии недоступен (харнесс не ZCode) — "
-                      "агент подтвердит доступность инструмента живым вызовом",
-                      required=False)]
+        return [_line(_INCOMPLETE, "Unica session",
+                      "нет evidence активной сессии ZCode (ZCODE_SESSION_ID) — "
+                      "поддерживается только ZCode; проверка не пройдена, "
+                      "не принимайте за PASS",
+                      required=True)]
     if log_path is None:
         import datetime
         log_dir = os.path.join("~", ".zcode", "cli", "log")
@@ -2043,72 +2744,161 @@ def _unica_plugin_block(work, plugin_base=None, do_handshake=True):
 
 def _runtime_cache_slice(plugin_root, manifest, runtime_base=None,
                          network=None, extra_lines=None):
-    """Единый фрагмент «unica runtime (unica.exe)»: целостность кэша
-    рантайма (файлы + sha256), незавершённые докачки, дополнительные строки
-    (v8project.yaml — только в check_unica), сеть/прокси и авто-исправление."""
+    """Проверяет runtime по runtime-manifest; prefetch считается успешным
+    только после повторной проверки наличия и SHA-256 каждого файла."""
     lines = []
     target = _unica_target()
-    rbase = os.path.expanduser(runtime_base or _UNICA_RUNTIME_BASE)
-    missing = []
-    for artifact, art in (manifest.get("artifacts") or {}).items():
-        t = (art.get("targets") or {}).get(target)
-        if not t:
-            continue
-        ver = art.get("version")
-        sha = (t.get("asset") or {}).get("sha256")
-        art_dir = os.path.join(rbase, artifact, "%s--%s" % (ver, sha), target)
-        ready = os.path.join(art_dir, ".ready.json")
-        bad = None
-        for f in (t.get("files") or []):
-            fp = os.path.join(art_dir, f["path"])
-            if not os.path.isfile(fp):
-                bad = ("рассинхрон: .ready.json заявляет готовность, но %s нет" % f["path"]
-                       if os.path.exists(ready) else "%s отсутствует" % f["path"])
-                break
-            if _sha256(fp) != f.get("sha256"):
-                bad = "%s: хеш не совпадает" % f["path"]
-                break
-        if bad:
-            missing.append(artifact)
-            lines.append(_line(_FAIL, "Unica runtime", "%s: %s" % (artifact, bad)))
-        else:
-            lines.append(_line(_OK, "Unica runtime",
-                               "%s v%s: %d файл(ов) проверено" % (artifact, ver, len(t.get("files") or []))))
-    partial = os.path.join(rbase, ".partial")
-    if os.path.isdir(partial):
-        for sub in sorted(os.listdir(partial)):
-            sp = os.path.join(partial, sub)
-            if os.path.isdir(sp) and os.listdir(sp):
-                lines.append(_line(_WARN, "Unica runtime",
-                                   "незавершённая докачка: .partial/%s" % sub))
+    rbase = os.path.expanduser(
+        runtime_base or _unica_runtime_base())
+
+    def emit(status, name, detail="", **kwargs):
+        line = _line(status, name, detail, **kwargs)
+        lines.append(line)
+        return line
+
+    if runtime_base is None:
+        # Продовый путь: доказывать согласованность MCP command и эффективного
+        # runtime root (один cache root для Preflight / bootstrap / MCP).
+        evidence = _unica_runtime_root_evidence(rbase)
+        if evidence:
+            emit(evidence[0], "Unica runtime", evidence[1], required=False,
+                 user_message=False)
+
+    def inspect_artifacts(mset):
+        inspected = []
+        for artifact, art in (mset.get("artifacts") or {}).items():
+            t = (art.get("targets") or {}).get(target)
+            if not t:
+                continue
+            ver = art.get("version")
+            sha = (t.get("asset") or {}).get("sha256")
+            art_dir = os.path.join(rbase, artifact, "%s--%s" % (ver, sha), target)
+            ready = os.path.join(art_dir, ".ready.json")
+            issue = None
+            for entry in (t.get("files") or []):
+                rel = entry.get("path")
+                if not isinstance(rel, str) or not rel:
+                    issue = "manifest содержит некорректный путь файла"
+                    break
+                fp = os.path.join(art_dir, rel)
+                if not os.path.isfile(fp):
+                    issue = ("рассинхрон: .ready.json заявляет готовность, но %s нет" % rel
+                             if os.path.exists(ready) else "%s отсутствует" % rel)
+                    break
+                try:
+                    actual = _sha256(fp)
+                except OSError as e:
+                    issue = "%s: файл недоступен для проверки: %s" % (rel, str(e)[:120])
+                    break
+                if actual != entry.get("sha256"):
+                    issue = "%s: хеш не совпадает (SHA-256)" % rel
+                    break
+            inspected.append({
+                "artifact": artifact,
+                "version": ver,
+                "file_count": len(t.get("files") or []),
+                "issue": issue,
+            })
+        return inspected
+
+    def emit_inspection(inspected):
+        for row in inspected:
+            if row["issue"]:
+                emit(_FAIL, "Unica runtime",
+                      "%s: %s" % (row["artifact"], row["issue"]))
+            else:
+                emit(_OK, "Unica runtime",
+                      "%s v%s: %d файл(ов) проверено" %
+                      (row["artifact"], row["version"], row["file_count"]))
+
+    initial = inspect_artifacts(manifest)
+    missing = [row for row in initial if row["issue"]]
     if extra_lines:
         lines.extend(extra_lines)
+    partial = os.path.join(rbase, ".partial")
+
+    def report_partial():
+        if os.path.isdir(partial):
+            for sub in sorted(os.listdir(partial)):
+                sp = os.path.join(partial, sub)
+                if os.path.isdir(sp) and os.listdir(sp):
+                    emit(_WARN, "Unica runtime",
+                          "незавершённая докачка: .partial/%s" % sub)
+
     if not missing:
-        # PF-12: локальный рантайм готов и докачка не нужна — сеть НЕ
-        # проверяем (no-network НЕ значит FAIL для готового локального
-        # рантайма). Сетевая диагностика откладывается до реальной потребности.
+        emit_inspection(initial)
+        report_partial()
         return lines
-    # сеть нужна только для докачки отсутствия
+
     if network is not None:
         proxied, net_lines = network
     else:
         proxied, net_lines = _check_unica_network()
     lines.extend(net_lines)
-    if missing:
-        if proxied:
-            lines.append(_line("ДЕЙСТВИЕ", "",
-                               "докачиваю рантайм через прокси %s (bootstrap prefetch)…" % proxied))
-            if _unica_prefetch(plugin_root, target, proxied):
-                lines.append(_line("ИСПРАВЛЕНО", "Unica runtime",
-                                   "рантайм докачан через прокси %s" % proxied))
-            else:
-                lines.append(_line(_FAIL, "Unica runtime", "докачка через прокси не удалась"))
-                lines.append(_line("ДЕЙСТВИЕ", "", "агент: доложить пользователю (прокси не докачал)"))
-        else:
-            lines.append(_line("ДЕЙСТВИЕ", "",
-                               "агент: рантайм отсутствует, живого прокси нет — доложить пользователю"))
-    return lines
 
+    if not proxied:
+        emit_inspection(initial)
+        emit("ДЕЙСТВИЕ", "",
+              "агент: отсутствует доступный прокси; проверьте сеть и runtime cache")
+        report_partial()
+        return lines
+
+    emit("ДЕЙСТВИЕ", "",
+          "докачиваю runtime через bootstrap prefetch (target=%s)" % target)
+    if not _unica_prefetch(plugin_root, target, proxied):
+        emit_inspection(initial)
+        emit(_FAIL, "Unica runtime", "bootstrap prefetch завершился ошибкой")
+        emit("ДЕЙСТВИЕ", "",
+              "агент: изучите диагностику bootstrap; не запускайте workspace-вызовы")
+        diagnostic = globals().get("_UNICA_PREFETCH_DIAGNOSTIC", "")
+        if diagnostic:
+            emit("ДИАГНОСТИКА", "Unica prefetch", diagnostic, required=False,
+                  user_message=False)
+        report_partial()
+        return lines
+
+    # Bootstrap exit code 0 is not sufficient: freshly re-read
+    # runtime-manifest.json from the selected plugin root and verify every
+    # declared file digest before clearing the blocker. Reusing the stale
+    # in-memory manifest would accept files that were declared after it was
+    # read.
+    fresh_manifest = None
+    try:
+        with open(os.path.join(plugin_root, "runtime-manifest.json"),
+                  encoding="utf-8") as f:
+            fresh_manifest = json.load(f)
+    except Exception:
+        fresh_manifest = None
+    if not isinstance(fresh_manifest, dict):
+        emit(_FAIL, "Unica runtime",
+              "после prefetch runtime-manifest.json не читается снова")
+        emit("ДЕЙСТВИЕ", "",
+              "агент: проверьте runtime-manifest.json и runtime cache; "
+              "код 0 bootstrap не подтверждает установку")
+        report_partial()
+        return lines
+    refreshed = inspect_artifacts(fresh_manifest)
+    remaining = [row for row in refreshed if row["issue"]]
+    emit_inspection(refreshed)
+    if remaining:
+        names = ", ".join(row["artifact"] for row in remaining)
+        emit(_FAIL, "Unica runtime",
+              "bootstrap завершился с кодом 0, но артефакты не прошли повторную проверку: %s" %
+              names)
+        emit("ДЕЙСТВИЕ", "",
+              "агент: проверьте runtime-manifest.json, runtime cache path, распаковку и .partial; "
+              "код 0 bootstrap не подтверждает установку")
+        diagnostic = globals().get("_UNICA_PREFETCH_DIAGNOSTIC", "")
+        if diagnostic:
+            emit("ДИАГНОСТИКА", "Unica prefetch", diagnostic, required=False,
+                  user_message=False)
+        report_partial()
+        return lines
+
+    emit(_FIXED, "Unica runtime",
+          "bootstrap prefetch завершён; все объявленные файлы и SHA-256 повторно проверены")
+    report_partial()
+    return lines
 
 def _unica_runtime_cache_slice(plugin_root, manifest, runtime_base=None,
                                network=None):
@@ -2138,11 +2928,9 @@ def _check_unica_v8project_row(work):
 
 def check_unica(work, plugin_base=None, runtime_base=None,
                 do_handshake=True, network=None):
-    """Диагностика Unica (MCP-плагин) одним вызовом: кэш плагина, кэш
-    рантайма (целостность + рассинхрон .ready.json), v8project.yaml,
-    сеть/прокси, живой handshake. Авто-исправление: рантайм отсутствует и
-    есть живой прокси → докачка через него (bootstrap prefetch). Плоский
-    отчёт [OK]/[FAIL]/[ДЕЙСТВИЕ]/[ИСПРАВЛЕНО]; интерактив — нет."""
+    """Host/runtime диагностика Unica: плагин, runtime, сеть/прокси,
+    handshake и активная сессия. Workspace v8project проверяется отдельно
+    по Phase B dependency row; этот helper не должен запускать её."""
     lines = []
     link_lines, _link_ok = _check_unica_plugin_link(plugin_base)
     lines.extend(link_lines)
@@ -2177,8 +2965,7 @@ def check_unica(work, plugin_base=None, runtime_base=None,
     # кэш рантайма: бинарники по манифесту + целостность + рассинхрон,
     # незавершённые докачки, сеть/прокси, авто-исправление — единым фрагментом
     lines.extend(_runtime_cache_slice(plugin_root, manifest, runtime_base,
-                                      network,
-                                      extra_lines=_check_unica_v8project(work)))
+                                      network))
     # живой handshake (финальная проверка «Unica работает») — доказывает
     # работоспособность бинарника кэша, не сессию и не индекс
     if do_handshake:
@@ -2200,7 +2987,31 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--work", required=True, help="рабочая папка проекта пользователя")
     ap.add_argument("--harness", default="zcode", choices=["zcode", "claude-code", "codex", "other"])
+    ap.add_argument("--phase", choices=["A", "B", "all"], default="all",
+                    help="A — только Phase A (Phase B → DEFERRED, код 2); "
+                         "B — только Phase B; all — обе фазы (дефолт)")
+    ap.add_argument("--run-id", default=None, metavar="RUN_ID",
+                    help="W06: token same-run handoff (--phase B only); "
+                         "получен от Phase A ([PHASE_A_HANDOFF])")
+    ap.add_argument("--prepare-format-agent", action="store_true",
+                    help="явно скопировать проверенный runtime format-agent в <work>/format-agent-skill; отдельный шаг Phase B preparation")
     args = ap.parse_args()
+    if args.prepare_format_agent:
+        if args.phase != "all" or args.run_id:
+            ap.error("--prepare-format-agent запускается отдельно, без --phase B и --run-id")
+        print("== PREPARE FORMAT-AGENT ==")
+        _reset_results()
+        if check_write(args.work):
+            check_format_agent(args.work, prepare=True)
+        _print_final_report("all")
+        sys.exit(_final_exit_code("all"))
+    if args.run_id and args.phase != "B":
+        print("[FAIL] --run-id допустим только с --phase B")
+        sys.exit(1)
+    if args.phase == "B" and not args.run_id:
+        print("[FAIL] финальный --phase B требует --run-id из успешной Phase A")
+        print("ДЕЙСТВИЕ: повторить Phase A и передать тот же run_id в Phase B")
+        sys.exit(1)
 
     print("== PREFLIGHT tz-rezultat-hz ==")
     _reset_results()
@@ -2212,96 +3023,1138 @@ def main():
         _line(_FAIL, "preflight", "непредвиденная ошибка: %s" % str(e)[:200])
         _line("ДЕЙСТВИЕ", "", "агент: запустить preflight заново; ошибка не должна маскироваться")
     finally:
-        _print_final_report()
-    exit_code = _final_exit_code()
-    if (exit_code != 0 and not has_emitted_blocking_user_message()
-            and not _CHILD_BLOCKING_MESSAGE_FORWARDED):
+        _print_final_report(args.phase, getattr(args, "run_id", None))
+        if getattr(args, "run_id", None) and args.phase == "B":
+            _cleanup_handoff(args.run_id)
+    exit_code = _final_exit_code(args.phase)
+    if exit_code == 1 and not has_emitted_blocking_user_message():
         emit_user_message("preflight_unexpected")
     sys.exit(exit_code)
 
 
-def _print_final_report():
+def _print_final_report(phase="all", run_id=None):
     print("== КОНЕЦ ОТЧЁТА ==")
     blocking = _blocking_results()
     warns = sum(1 for r in _RESULTS if r["status"] == _WARN)
-    print("проверок: %d; обязательных FAIL/INCOMPLETE/SKIP: %d; WARN: %d"
-          % (len(_RESULTS), len(blocking), warns))
+    deferred = sum(1 for r in _RESULTS if r["status"] == _DEFERRED)
+    print("проверок: %d; обязательных FAIL/INCOMPLETE/SKIP: %d; WARN: %d; DEFERRED: %d"
+          % (len(_RESULTS), len(blocking), warns, deferred))
     if blocking:
         print("блокеры:")
         for b in blocking[:10]:
             print("  [%s] %s" % (b["status"], b["name"]))
         print("действий: выполнить ДЕЙСТВИЯ из отчёта; ничего не запускать поверх [FAIL]")
+    elif phase == "A":
+        if _HANDOFF_STATE == "ok":
+            print("Phase A завершена; handoff записан — Phase B в отдельном процессе: --phase B --run-id <token>")
+        elif _HANDOFF_STATE == "fail":
+            print("Phase A НЕ завершилась безопасно — handoff не создан (%s); "
+                  "Phase B запускать нельзя, повторите Phase A" % _HANDOFF_ERROR)
+        else:
+            print("Phase A завершена; проект ещё не готов (Phase B не выполнялась)")
     else:
-        print("блокеров нет — можно действовать; WARN — допустимы, см. отчёт")
+        print("блокеров нет — запрошенный объём завершён; WARN — допустимы, см. отчёт")
+    if phase == "B":
+        if run_id:
+            print("Примечание: Phase B с handoff (same-run) — стабильные Phase A строки перефиксированы, "
+                  "session-bound перепроверены; финальный read-only Phase B — в W08.")
+        else:
+            print("Примечание: standalone --phase B — промежуточная проверка, а не подтверждение полной готовности Unica. "
+                  "Same-run handoff — --phase B --run-id <token>; финальный read-only Phase B — в W08.")
 
+
+
+# Same-run handoff (W06): Phase A -> Phase B, separate processes.
+HANDOFF_SCHEMA = "tz-preflight-phase-a/v1"
+HANDOFF_MAX_TTL_SECONDS = 4 * 3600
+_HANDOFF_RUN_RE = re.compile(r"^[0-9a-f]{32}$")
+_HANDOFF_STATE = "none"  # none | ok | fail
+_HANDOFF_ERROR = ""
+
+
+def _canonical_json(obj):
+    return json.dumps(obj, sort_keys=True, separators=(",", ":"),
+                      ensure_ascii=False)
+
+
+def _sha256_bytes(b):
+    return hashlib.sha256(b).hexdigest()
+
+
+def _sha256_text(t):
+    return hashlib.sha256(t.encode("utf-8")).hexdigest()
+
+
+def _rfc3339(dt):
+    return dt.strftime("%Y-%m-%dT%H:%M:%S") + "Z"
+
+
+def _work_root_sha256(work):
+    return _sha256_text(os.path.realpath(os.path.normpath(work)))
+
+
+def _host_fingerprint_sha256():
+    import platform
+    return _sha256_text(_canonical_json({
+        "system": platform.system(),
+        "machine": platform.machine(),
+        "platform": sys.platform,
+        "python_version": platform.python_version(),
+        "python_implementation": platform.python_implementation(),
+    }))
+
+
+def _deps_sha256():
+    parts = []
+    for rel in ("references/deps.yaml", "references/deps.template.ru.yaml"):
+        p = os.path.join(_SKILL_DIR, rel)
+        try:
+            with open(p, "rb") as f:
+                parts.append(f.read())
+        except Exception:
+            parts.append(None)
+    payload = _canonical_json({
+        "deps_hash": _sha256_bytes(parts[0] or b""),
+        "template_hash": _sha256_bytes(parts[1] or b""),
+        "deps_present": parts[0] is not None,
+        "template_present": parts[1] is not None,
+    })
+    return _sha256_text(payload)
+
+
+def _build_sha256():
+    here = os.path.dirname(os.path.abspath(__file__))
+    try:
+        with open(os.path.join(here, "preflight.py"), "rb") as f:
+            src_bytes = f.read()
+    except Exception:
+        src_bytes = b""
+    return _sha256_text(_canonical_json({
+        "schema": HANDOFF_SCHEMA,
+        "source_sha256": _sha256_bytes(src_bytes),
+    }))
+
+
+# --- Same-run handoff: per-row input fingerprints (W06 corrective) ---
+# Each fingerprint reflects the REAL inputs of the corresponding check.
+# Fingerprints contain only hashes and safe version/size markers — no
+# secrets, file contents, or absolute paths.
+
+
+def _handoff_base_dir():
+    return os.path.join(tempfile.gettempdir(), "tz-rezultat-hz", "preflight")
+
+
+def _handoff_sidecar_path(run_id):
+    return os.path.join(_handoff_base_dir(), run_id, "phase-a.json")
+
+
+def _is_reparse_point(path):
+    """Windows reparse point (junction/symlink). False outside Windows or on error."""
+    if sys.platform != "win32":
+        return False
+    try:
+        import ctypes
+        attrs = ctypes.windll.kernel32.GetFileAttributesW(path)
+        if attrs == 0xFFFFFFFF:
+            return False
+        return bool(attrs & 0x400)  # FILE_ATTRIBUTE_REPARSE_POINT
+    except Exception:
+        return False
+
+
+def _cleanup_handoff(run_id):
+    """Best-effort sidecar removal (terminal Phase B or expiry).
+
+    Security: an invalid run_id (absolute path, `..`, extra symbols,
+    newline) must NOT touch the filesystem at all. A valid run_id must
+    stay inside the handoff base dir, and a run dir that is itself a
+    symlink/reparse point (и поэтому может указывать на ДРУГУЮ рабочую
+    папку внутри базовой директории) не трогаем никогда.
+    """
+    if not isinstance(run_id, str) or not _HANDOFF_RUN_RE.fullmatch(run_id):
+        return
+    try:
+        base = _handoff_base_dir()
+        p = os.path.join(base, run_id)
+        if not os.path.lexists(p):
+            return
+        import stat
+        try:
+            st = os.lstat(p)
+        except Exception:
+            return
+        if stat.S_ISLNK(st.st_mode):
+            return
+        if _is_reparse_point(p):
+            return
+        base_real = os.path.realpath(base)
+        real = os.path.realpath(p)
+        if os.path.dirname(real) != base_real or os.path.basename(real) != run_id:
+            return
+        f = os.path.join(real, "phase-a.json")
+        if os.path.isfile(f) and not os.path.islink(f):
+            try:
+                os.remove(f)
+            except Exception:
+                pass
+        try:
+            os.rmdir(real)
+        except Exception:
+            pass
+    except Exception:
+        pass
+
+
+def _active_python_path():
+    try:
+        _ensure_skill_path()
+        import bootstrap
+        root = bootstrap._resolve_root()
+        m = bootstrap.read_manifest(root)
+        return bootstrap.active_python(root, m)
+    except Exception:
+        return None
+
+
+def _skill_dir_for(name, work):
+    home = os.path.expanduser("~")
+    for b in (os.path.join(work, ".zcode", "skills"),
+              os.path.join(home, ".zcode", "skills"),
+              os.path.join(home, ".agents", "skills")):
+        d = os.path.join(b, name)
+        if os.path.isfile(os.path.join(d, "SKILL.md")):
+            return d
+    return None
+
+
+def _sha256_file(path):
+    h = hashlib.sha256()
+    with open(path, "rb") as f:
+        for chunk in iter(lambda: f.read(1 << 20), b""):
+            h.update(chunk)
+    return h.hexdigest()
+
+
+def _fingerprint_file_bytes(path):
+    try:
+        return "file:" + _sha256_file(path)
+    except FileNotFoundError:
+        return "file:missing"
+    except Exception:
+        return None
+
+def _fingerprint_file_stat(path):
+    try:
+        st = os.stat(path)
+        return "stat:%d:%d" % (st.st_size, int(st.st_mtime))
+    except FileNotFoundError:
+        return "stat:missing"
+    except Exception:
+        return None
+
+def _tree_fingerprint(path):
+    """Hash the complete tree; incomplete traversal or a link => unknown."""
+    import stat
+    original = os.path.abspath(path)
+    try:
+        root_stat = os.lstat(original)
+        if (stat.S_ISLNK(root_stat.st_mode) or not stat.S_ISDIR(root_stat.st_mode)
+                or _is_reparse_point(original)):
+            return None
+        abs_path = os.path.realpath(original)
+    except Exception:
+        return None
+    entries = []
+
+    def _walk_error(error):
+        raise error
+
+    try:
+        for root_, dirs, files in os.walk(
+                abs_path, topdown=True, followlinks=False, onerror=_walk_error):
+            kept_dirs = []
+            for dirname in sorted(dirs):
+                if dirname == "__pycache__":
+                    continue
+                dp = os.path.join(root_, dirname)
+                st = os.lstat(dp)
+                if (stat.S_ISLNK(st.st_mode) or not stat.S_ISDIR(st.st_mode)
+                        or _is_reparse_point(dp)):
+                    return None
+                rel = os.path.relpath(dp, abs_path).replace(os.sep, "/")
+                entries.append(["D", rel])
+                kept_dirs.append(dirname)
+            dirs[:] = kept_dirs
+            for fn in sorted(files):
+                if fn.endswith((".pyc", ".pyo")):
+                    continue
+                fp = os.path.join(root_, fn)
+                st = os.lstat(fp)
+                if (stat.S_ISLNK(st.st_mode) or not stat.S_ISREG(st.st_mode)
+                        or _is_reparse_point(fp)):
+                    return None
+                rel = os.path.relpath(fp, abs_path).replace(os.sep, "/")
+                entries.append(["F", rel, st.st_size, _sha256_file(fp)])
+    except Exception:
+        return None
+    entries.sort(key=lambda e: (e[1], e[0]))
+    return "tree:%d:%s" % (len(entries), _sha256_text(_canonical_json(entries)))
+
+def _fingerprint_harness(harness):
+    if not harness:
+        return None
+    return "harness:" + _sha256_text(str(harness))
+
+
+_FP_RUNTIME_PROBE = (
+    "import sys, platform, json\n"
+    "print(json.dumps({"
+    "'v': platform.python_version(), "
+    "'i': platform.python_implementation(), "
+    "'s': platform.system(), "
+    "'m': platform.machine(), "
+    "'vi': list(sys.version_info[:3]), "
+    "'ver': sys.version}))"
+)
+
+
+def _fingerprint_runtime_row():
+    """Hash the active interpreter binary and isolated runtime probe."""
+    py = _active_python_path()
+    if not py:
+        return None
+    try:
+        st = os.stat(py)
+        binary_sha = _sha256_file(py)
+        r = subprocess.run([py, "-I", "-c", _FP_RUNTIME_PROBE],
+                           capture_output=True, text=True,
+                           encoding="utf-8", errors="replace", timeout=60)
+        if getattr(r, "returncode", 0) != 0:
+            return None
+        info = None
+        for ln in (r.stdout or "").splitlines():
+            ln = ln.strip()
+            if ln.startswith("{"):
+                try:
+                    info = json.loads(ln)
+                    break
+                except Exception:
+                    info = None
+        if not isinstance(info, dict) or not info.get("v"):
+            return None
+        payload = {"exe": os.path.basename(py), "size": st.st_size,
+                   "mtime_ns": getattr(st, "st_mtime_ns", int(st.st_mtime * 1e9)),
+                   "binary_sha256": binary_sha, "info": info}
+        return "runtime:" + _sha256_text(_canonical_json(payload))
+    except Exception:
+        return None
+
+def _fingerprint_pinned_row(packages=None):
+    """Repeat Phase A imports and hash all files from pinned distributions."""
+    py = _active_python_path()
+    if not py:
+        return None
+    packages = tuple(packages or _pinned_default_for())
+    module_map = {
+        p: _PINNED_IMPORT.get(str(p).strip().lower(), str(p).strip().lower())
+        for p in packages
+    }
+    probe = (
+        "import hashlib, importlib, importlib.metadata as md, json, os\n"
+        "packages = %s\n"
+        "module_map = %s\n"
+        "out = {}\n"
+        "for package in packages:\n"
+        "    module_name = module_map[package]\n"
+        "    importlib.import_module(module_name)\n"
+        "    dist = md.distribution(package)\n"
+        "    dist_files = dist.files\n"
+        "    if not dist_files: raise RuntimeError('distribution files unavailable')\n"
+        "    records = []\n"
+        "    for rel in dist_files:\n"
+        "        rel_text = str(rel).replace(chr(92), '/')\n"
+        "        fp = str(dist.locate_file(rel))\n"
+        "        if os.path.islink(fp) or not os.path.isfile(fp): raise RuntimeError('distribution file unavailable')\n"
+        "        h = hashlib.sha256()\n"
+        "        with open(fp, 'rb') as file_handle:\n"
+        "            for chunk in iter(lambda: file_handle.read(1048576), b''): h.update(chunk)\n"
+        "        records.append([rel_text, os.path.getsize(fp), h.hexdigest()])\n"
+        "    out[package] = {'version': dist.version, 'module': module_name, 'files': sorted(records)}\n"
+        "print(json.dumps(out, sort_keys=True))"
+        % (repr(list(packages)), repr(module_map))
+    )
+    try:
+        # Same normal import environment as the Phase A package checker.
+        r = subprocess.run([py, "-c", probe], capture_output=True, text=True,
+                           encoding="utf-8", errors="replace", timeout=120)
+        if getattr(r, "returncode", 0) != 0:
+            return None
+        info = None
+        for ln in (r.stdout or "").splitlines():
+            ln = ln.strip()
+            if ln.startswith("{"):
+                try:
+                    info = json.loads(ln)
+                    break
+                except Exception:
+                    info = None
+        if not isinstance(info, dict) or set(info) != set(packages):
+            return None
+        return "pinned:" + _sha256_text(_canonical_json(info))
+    except Exception:
+        return None
+
+def _winword_present():
+    if shutil.which("winword") or shutil.which("winword.exe"):
+        return True
+    try:
+        import winreg
+        for hkey in (winreg.HKEY_LOCAL_MACHINE, winreg.HKEY_CURRENT_USER):
+            for sub in (r"SOFTWARE\Microsoft\Windows\CurrentVersion\App Paths\winword.exe",
+                        r"SOFTWARE\WOW6432Node\Microsoft\Windows\CurrentVersion\App Paths\winword.exe"):
+                try:
+                    with winreg.OpenKey(hkey, sub):
+                        return True
+                except Exception:
+                    continue
+    except Exception:
+        pass
+    return False
+
+
+def _fingerprint_word_com():
+    """Office/COM state is not cheaply fingerprintable; rerun the real checker."""
+    if _target() != "win-x64":
+        return "wordcom:not-applicable"
+    return None
+
+def _fingerprint_executable(name, candidates):
+    """Hash the actual executable; distinguish absence from unreadable inputs."""
+    import stat
+    try:
+        for candidate in candidates:
+            path = candidate if os.path.lexists(candidate) else shutil.which(candidate)
+            if not path:
+                continue
+            try:
+                st = os.stat(path)
+            except FileNotFoundError:
+                continue
+            if not stat.S_ISREG(st.st_mode):
+                return None
+            return "%s:exe:%s:%d:%s" % (
+                name, os.path.basename(path), st.st_size, _sha256_file(path))
+        return "%s:absent" % name
+    except Exception:
+        return None
+
+def _fingerprint_libreoffice():
+    try:
+        if _target() not in ("win-x64", "linux-x64"):
+            return "libreoffice:not-applicable"
+        return _fingerprint_executable("libreoffice", _soffice_candidates())
+    except Exception:
+        return None
+
+
+def _fingerprint_powershell():
+    try:
+        if _target() != "win-x64":
+            return "powershell:not-applicable"
+        return _fingerprint_executable("powershell",
+                                       ("powershell", "pwsh", "powershell.exe"))
+    except Exception:
+        return None
+
+
+def _fingerprint_wscript():
+    try:
+        if _target() != "win-x64":
+            return "wscript:not-applicable"
+        return _fingerprint_executable("wscript", ("wscript.exe", "wscript"))
+    except Exception:
+        return None
+
+
+def _fingerprint_grilling():
+    try:
+        _ensure_skill_path()
+        import bootstrap
+        root = bootstrap._resolve_root()
+        manifest = bootstrap.read_manifest(root)
+        if not manifest:
+            return None
+        gd = bootstrap.grilling_dir(root, manifest)
+        if not gd:
+            return None
+        tree_fp = _tree_fingerprint(gd)
+        if tree_fp is None:
+            return None
+        bootstrap_fp = _fingerprint_file_bytes(os.path.join(_SKILL_DIR, "bootstrap.py"))
+        if bootstrap_fp is None:
+            return None
+        manifest_fp = _sha256_text(_canonical_json(manifest))
+        return "grilling:" + _sha256_text(tree_fp + "|" + manifest_fp + "|" + bootstrap_fp)
+    except Exception:
+        return None
+
+def _fingerprint_skills_row(detail, work):
+    d = (detail or "").lower()
+    if "self-skill" in d or "tz-rezultat-hz" in d:
+        parts = [
+            _fingerprint_file_bytes(os.path.join(_SKILL_DIR, "SKILL.md")),
+            _fingerprint_file_bytes(os.path.join(_SKILL_DIR, "scripts", "preflight.py")),
+        ]
+        if any(part is None for part in parts):
+            return None
+        return "self-skill:" + ",".join(parts)
+    skill_dir = _skill_dir_for("tz-1c-style", work)
+    if skill_dir is None:
+        return "tz-1c-style:missing"
+    parts = [
+        _fingerprint_file_bytes(os.path.join(skill_dir, "SKILL.md")),
+        _fingerprint_file_bytes(os.path.join(skill_dir, "style-card.md")),
+    ]
+    if any(part is None for part in parts):
+        return None
+    return "tz-1c-style:" + ",".join(parts)
+
+def _fingerprint_settings(work):
+    fingerprint = _fingerprint_file_bytes(os.path.join(work, "settings.yaml"))
+    return "settings:" + fingerprint if fingerprint is not None else None
+
+def _fingerprint_format_agent(work):
+    dst = os.path.join(work, "format-agent-skill")
+    if os.path.lexists(dst):
+        if not os.path.isdir(dst):
+            return None
+        fp = _tree_fingerprint(dst)
+        return "format-agent:" + fp if fp is not None else None
+    try:
+        _ensure_skill_path()
+        import bootstrap
+        root = bootstrap._resolve_root()
+        manifest = bootstrap.read_manifest(root)
+        version = (manifest.get("active") or {}).get("python") if manifest else None
+        src = os.path.join(root, version, "format-agent") if version else None
+        if src and os.path.lexists(src):
+            if not os.path.isdir(src):
+                return None
+            fp = _tree_fingerprint(src)
+            return "format-agent:src:" + fp if fp is not None else None
+    except Exception:
+        return None
+    return None
+
+def _fingerprint_v8project(work):
+    fingerprint = _fingerprint_file_bytes(os.path.join(work, "v8project.yaml"))
+    return "v8project:" + fingerprint if fingerprint is not None else None
+
+def _fingerprint_render():
+    word_fp = _fingerprint_word_com()
+    lo_fp = _fingerprint_libreoffice()
+    if word_fp is None or lo_fp is None:
+        return None
+    return "render:" + _sha256_text(word_fp + "|" + lo_fp)
+
+def _fingerprint_unica_plugin():
+    """Hash actual plugin configuration, runtime manifest and bootstrap."""
+    try:
+        plugin_root, _manifest = _unica_plugin_root()
+        if plugin_root is None:
+            return "unica-plugin:absent"
+        parts = []
+        for component in (".mcp.json", "runtime-manifest.json"):
+            path = os.path.join(plugin_root, component)
+            if not os.path.lexists(path):
+                parts.append(component + ":absent")
+            elif not os.path.isfile(path):
+                return None
+            else:
+                parts.append("%s:file:%s" % (component, _sha256_file(path)))
+        target = _unica_target()
+        bootstrap_path = _unica_bootstrap(plugin_root, target)
+        if os.path.lexists(bootstrap_path) and not os.path.isfile(bootstrap_path):
+            return None
+        if os.path.isfile(bootstrap_path):
+            parts.append("bootstrap:file:%s" % _sha256_file(bootstrap_path))
+        else:
+            parts.append("bootstrap:absent")
+        return "unica-plugin:" + _sha256_text("|".join(parts))
+    except Exception:
+        return None
+
+def _fingerprint_unica_bootstrap():
+    try:
+        plugin_root, _manifest = _unica_plugin_root()
+        if plugin_root is None:
+            return "unica-bootstrap:absent"
+        bootstrap_path = _unica_bootstrap(plugin_root, _unica_target())
+        if not os.path.lexists(bootstrap_path):
+            return "unica-bootstrap:absent"
+        if not os.path.isfile(bootstrap_path):
+            return None
+        st = os.stat(bootstrap_path)
+        return "unica-bootstrap:file:%d:%s" % (st.st_size, _sha256_file(bootstrap_path))
+    except Exception:
+        return None
+
+def _fingerprint_unica_runtime():
+    """Fingerprint actual artifacts, manifest and .partial state."""
+    import stat
+    try:
+        plugin_root, manifest = _unica_plugin_root()
+        if plugin_root is None or manifest is None:
+            return None
+        target = _unica_target()
+        runtime_base = _unica_runtime_base()
+        manifest_fp = _fingerprint_file_bytes(
+            os.path.join(plugin_root, "runtime-manifest.json"))
+        if manifest_fp is None:
+            return None
+        artifacts = []
+        for artifact, art in sorted((manifest.get("artifacts") or {}).items()):
+            target_entry = (art.get("targets") or {}).get(target)
+            if not target_entry:
+                continue
+            version = art.get("version")
+            asset_sha = (target_entry.get("asset") or {}).get("sha256")
+            artifact_dir = os.path.join(
+                runtime_base, artifact, "%s--%s" % (version, asset_sha), target)
+            file_rows = []
+            for entry in (target_entry.get("files") or []):
+                rel = entry.get("path")
+                if not isinstance(rel, str) or not rel:
+                    return None
+                full_path = os.path.join(artifact_dir, rel)
+                try:
+                    file_stat = os.lstat(full_path)
+                    if stat.S_ISLNK(file_stat.st_mode) or not stat.S_ISREG(file_stat.st_mode):
+                        return None
+                    actual = _sha256_file(full_path)
+                except FileNotFoundError:
+                    actual = "missing"
+                except Exception:
+                    return None
+                file_rows.append([rel.replace(os.sep, "/"),
+                                  entry.get("sha256"), actual])
+            ready_fp = _fingerprint_file_bytes(
+                os.path.join(artifact_dir, ".ready.json"))
+            if ready_fp is None:
+                return None
+            artifacts.append([artifact, version, asset_sha, ready_fp, file_rows])
+        partial = os.path.join(runtime_base, ".partial")
+        try:
+            os.lstat(partial)
+        except FileNotFoundError:
+            partial_fp = "absent"
+        except Exception:
+            return None
+        else:
+            partial_fp = _tree_fingerprint(partial)
+            if partial_fp is None:
+                return None
+        payload = {"manifest": manifest_fp, "target": target,
+                   "artifacts": artifacts, "partial": partial_fp}
+        return "unica-runtime:" + _sha256_text(_canonical_json(payload))
+    except Exception:
+        return None
+
+def _fingerprint_unica_link():
+    cfg = os.path.expanduser(os.path.join("~", ".zcode", "cli", "config.json"))
+    fingerprint = _fingerprint_file_bytes(cfg)
+    return "unica-link:" + fingerprint if fingerprint is not None else None
+
+def _check_input_fingerprint(row, work, harness=None):
+    """Deterministic fingerprint of real inputs; None means revalidate."""
+    name = (row.get("name") or "").lower()
+    detail = row.get("detail") or ""
+    try:
+        if name == "харнесс":
+            return _fingerprint_harness(harness or detail)
+        if name == "runtime":
+            return _fingerprint_runtime_row()
+        if name == "pinned packages":
+            packages = [part.strip() for part in detail.split(";") if part.strip()]
+            return _fingerprint_pinned_row(packages or _pinned_default_for())
+        if name == "word com":
+            return _fingerprint_word_com()
+        if name == "libreoffice":
+            return _fingerprint_libreoffice()
+        if name == "powershell":
+            return _fingerprint_powershell()
+        if name == "wscript":
+            return _fingerprint_wscript()
+        if name == "grilling":
+            return _fingerprint_grilling()
+        if name == "skills":
+            return _fingerprint_skills_row(detail, work)
+        if name == "settings":
+            return _fingerprint_settings(work)
+        if name == "format-agent":
+            return _fingerprint_format_agent(work)
+        if name == "рендер":
+            return _fingerprint_render()
+        if name in ("unica", "unica plugin"):
+            return _fingerprint_unica_plugin()
+        if name == "unica bootstrap":
+            return _fingerprint_unica_bootstrap()
+        if name == "unica runtime":
+            return _fingerprint_unica_runtime()
+        if name == "unica link":
+            return _fingerprint_unica_link()
+        if name == "unica v8project":
+            return _fingerprint_v8project(work)
+        return None
+    except Exception:
+        return None
+
+def _session_bound_marker(name):
+    # Session/live-state rows are never reused: they are revalidated in the
+    # current process/session. "Unica warmup" is NOT a check — it is an
+    # informational message and is excluded from the payload entirely.
+    return "revalidate" if (name or "").lower() in (
+        "unica session", "unica handshake") else "stable"
+
+
+def _build_handoff_body(args, run_id=None):
+    """Build handoff rows with unique transport IDs and stable logical names."""
+    import secrets
+    import datetime
+    run_id = run_id or secrets.token_hex(16)
+    created = datetime.datetime.now(datetime.timezone.utc)
+    expires = created + datetime.timedelta(seconds=HANDOFF_MAX_TTL_SECONDS)
+    work_sha = _work_root_sha256(args.work)
+    host_sha = _host_fingerprint_sha256()
+    deps_sha = _deps_sha256()
+    build_sha = _build_sha256()
+    harness = getattr(args, "harness", None)
+    eligible = [
+        result for result in _RESULTS
+        if result["status"] not in (_DEFERRED, "ИНФОРМАЦИЯ")
+        and (result.get("name") or "").lower() != "unica warmup"
+    ]
+    name_totals = {}
+    for result in eligible:
+        result_name = result.get("name") or ""
+        name_totals[result_name] = name_totals.get(result_name, 0) + 1
+    name_seen = {}
+    used_ids = set()
+    checks = []
+    for result in eligible:
+        check_name = result.get("name") or ""
+        name_seen[check_name] = name_seen.get(check_name, 0) + 1
+        occurrence = name_seen[check_name]
+        candidate = (check_name if name_totals[check_name] == 1
+                     else "%s#%d" % (check_name, occurrence))
+        base_candidate = candidate
+        collision = 1
+        while candidate in used_ids:
+            candidate = "%s~%d" % (base_candidate, collision)
+            collision += 1
+        used_ids.add(candidate)
+        marker = _session_bound_marker(check_name)
+        fingerprint = None
+        if marker == "stable":
+            fingerprint = _check_input_fingerprint(
+                {"name": check_name, "status": result["status"],
+                 "required": bool(result["required"]),
+                 "detail": result.get("detail") or ""},
+                args.work, harness=harness)
+            if fingerprint is None:
+                marker = "revalidate"
+        row = {
+            "id": candidate,
+            "check_name": check_name,
+            "verdict": result["status"],
+            "requiredness": bool(result["required"]),
+            "input_fingerprint": fingerprint or "",
+            "marker": marker,
+        }
+        if marker == "stable" and check_name.lower() == "skills":
+            row["hint"] = ("self-skill" if "tz-rezultat-hz" in (result.get("detail") or "")
+                           else "tz-1c-style")
+        if check_name.lower() == "pinned packages":
+            row["hint"] = result.get("detail") or ""
+        checks.append(row)
+    body = {
+        "schema": HANDOFF_SCHEMA,
+        "run_id": run_id,
+        "created_at_utc": _rfc3339(created),
+        "expires_at_utc": _rfc3339(expires),
+        "work_root_sha256": work_sha,
+        "host_fingerprint_sha256": host_sha,
+        "deps_sha256": deps_sha,
+        "preflight_build_sha256": build_sha,
+        "harness": harness or "",
+        "checks": checks,
+    }
+    session_id = os.environ.get("ZCODE_SESSION_ID")
+    if session_id:
+        body["session_id_sha256"] = _sha256_text(session_id)
+    body["payload_sha256"] = _sha256_text(_canonical_json({
+        key: value for key, value in body.items() if key != "payload_sha256"}))
+    return body, created, expires
+
+def _write_handoff(body):
+    """Atomic temp->fsync->rename write in a per-user temp dir. Best-effort
+    restrictive permissions. Returns (ok, error_text)."""
+    try:
+        base = os.path.join(tempfile.gettempdir(), "tz-rezultat-hz",
+                            "preflight", body["run_id"])
+        os.makedirs(base, mode=0o700)
+        try:
+            os.chmod(base, 0o700)
+        except Exception:
+            pass
+        target = os.path.join(base, "phase-a.json")
+        tmp_fd, tmp_path = tempfile.mkstemp(prefix=".phase-a-", dir=base)
+        try:
+            with os.fdopen(tmp_fd, "wb") as f:
+                f.write(json.dumps(body, ensure_ascii=False, indent=2).encode("utf-8"))
+                f.flush()
+                os.fsync(f.fileno())
+            try:
+                os.chmod(tmp_path, 0o600)
+            except Exception:
+                pass
+            os.rename(tmp_path, target)
+        finally:
+            try:
+                if os.path.exists(tmp_path):
+                    os.remove(tmp_path)
+            except Exception:
+                pass
+        return True, None
+    except Exception as e:
+        return False, "запись handoff не удалась: %s" % str(e)[:160]
+
+
+def _emit_handoff(args):
+    """Phase A only: build + write + emit the single machine line.
+    Returns (ok, error_text)."""
+    try:
+        body, created, expires = _build_handoff_body(args)
+        ok, err = _write_handoff(body)
+        if not ok:
+            return False, err
+        print("[PHASE_A_HANDOFF] run_id=%s expires_at_utc=%s"
+              % (body["run_id"], body["expires_at_utc"]))
+        return True, None
+    except Exception as e:
+        return False, "handoff: %s" % str(e)[:160]
+
+
+def _validate_handoff(run_id, work):
+    """Returns (kind, payload_or_error). kind: ok | malformed | missing |
+    checksum | expired | future | work | host | deps | build."""
+    import datetime
+    if not run_id or not _HANDOFF_RUN_RE.fullmatch(run_id):
+        return "malformed", "run_id не в формате 32-символьного lowercase hex"
+    path = _handoff_sidecar_path(run_id)
+    if not os.path.isfile(path):
+        return "missing", "файл handoff отсутствует"
+    try:
+        with open(path, "rb") as f:
+            raw = f.read()
+        payload = json.loads(raw.decode("utf-8"))
+    except Exception as e:
+        return "malformed", "handoff не читается (JSON некорректен): %s" % str(e)[:120]
+    if not isinstance(payload, dict):
+        return "malformed", "handoff — не JSON-объект"
+    if payload.get("schema") != HANDOFF_SCHEMA:
+        return "malformed", "неподдерживаемая схема handoff: %s" % payload.get("schema")
+    if payload.get("run_id") != run_id:
+        return "malformed", "run_id в файле отличается от переданного"
+    body_copy = {k: v for k, v in payload.items() if k != "payload_sha256"}
+    if _sha256_text(_canonical_json(body_copy)) != payload.get("payload_sha256"):
+        return "checksum", "payload_sha256 не совпадает (файл повреждён или изменён)"
+    for key in ("created_at_utc", "expires_at_utc", "work_root_sha256",
+                "host_fingerprint_sha256", "deps_sha256",
+                "preflight_build_sha256"):
+        if not isinstance(payload.get(key), str) or not payload[key]:
+            return "malformed", "поле %s отсутствует или не является строкой" % key
+    for key in ("work_root_sha256", "host_fingerprint_sha256",
+                "deps_sha256", "preflight_build_sha256", "payload_sha256"):
+        if not isinstance(payload.get(key), str) or not re.fullmatch(r"[0-9a-f]{64}", payload[key]):
+            return "malformed", "поле %s должно быть SHA-256 hex64" % key
+    stamp_re = re.compile(r"^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$")
+    if (not stamp_re.fullmatch(payload["created_at_utc"])
+            or not stamp_re.fullmatch(payload["expires_at_utc"])):
+        return "malformed", "created/expires_at_utc должны быть RFC3339 UTC с суффиксом Z"
+    try:
+        created = datetime.datetime.strptime(
+            payload["created_at_utc"], "%Y-%m-%dT%H:%M:%SZ").replace(tzinfo=datetime.timezone.utc)
+        expires = datetime.datetime.strptime(
+            payload["expires_at_utc"], "%Y-%m-%dT%H:%M:%SZ").replace(tzinfo=datetime.timezone.utc)
+    except Exception:
+        return "malformed", "created/expires_at_utc не читаются"
+    checks = payload.get("checks")
+    if not isinstance(checks, list):
+        return "malformed", "поле checks отсутствует или не является списком"
+    ids = set()
+    for row in checks:
+        if not isinstance(row, dict):
+            return "malformed", "строка checks — не объект"
+        if not isinstance(row.get("id"), str) or not row.get("id"):
+            return "malformed", "строка checks: нет id"
+        if not isinstance(row.get("verdict"), str) or not row.get("verdict"):
+            return "malformed", "строка checks: нет verdict"
+        if not isinstance(row.get("requiredness"), bool):
+            return "malformed", "строка checks: requiredness должен быть bool"
+        if not isinstance(row.get("input_fingerprint"), str):
+            return "malformed", "строка checks: input_fingerprint должен быть строкой"
+        if row.get("marker") not in ("stable", "revalidate"):
+            return "malformed", "строка checks: неизвестный marker"
+        if "check_name" in row and (
+                not isinstance(row.get("check_name"), str) or not row.get("check_name")):
+            return "malformed", "строка checks: check_name должен быть непустой строкой"
+        if row["marker"] == "stable" and not row.get("input_fingerprint"):
+            return "malformed", "stable-строка checks не содержит input_fingerprint"
+        if row["id"] in ids:
+            return "malformed", "дубликат id строки checks: %s" % row["id"]
+        ids.add(row["id"])
+    now = datetime.datetime.now(datetime.timezone.utc)
+    if created > now + datetime.timedelta(seconds=5):
+        return "future", "created_at_utc в будущем"
+    if expires <= created:
+        return "malformed", "expires_at_utc не строго больше created_at_utc"
+    if (expires - created).total_seconds() > HANDOFF_MAX_TTL_SECONDS:
+        return "malformed", "интервал TTL превышает %d секунд" % HANDOFF_MAX_TTL_SECONDS
+    if now >= expires:
+        return "expired", "handoff истёк (expires_at_utc=%s)" % payload.get("expires_at_utc")
+    if payload.get("work_root_sha256") != _work_root_sha256(work):
+        return "work", "рабочая папка не совпадает с Phase A"
+    if payload.get("host_fingerprint_sha256") != _host_fingerprint_sha256():
+        return "host", "хост не совпадает с Phase A (платформа/интерпретатор)"
+    if payload.get("deps_sha256") != _deps_sha256():
+        return "deps", "deps.yaml/шаблон изменились с Phase A"
+    if payload.get("preflight_build_sha256") != _build_sha256():
+        return "build", "реализация Preflight изменилась с Phase A"
+    return "ok", payload
+
+
+def _session_mismatch_flag(payload):
+    current_sid = os.environ.get("ZCODE_SESSION_ID")
+    stored = payload.get("session_id_sha256")
+    return bool(stored) and (not current_sid
+                             or _sha256_text(current_sid) != stored)
+
+
+def _row_synthetic(row, harness):
+    return {"name": row.get("check_name") or row.get("id", ""),
+            "status": row.get("verdict"),
+            "required": bool(row.get("requiredness")),
+            "detail": row.get("hint") or ""}
+
+def _reuse_stable_rows(payload, work=None, harness=None):
+    """Reuse stable rows only when their real inputs still match."""
+    reused = 0
+    skipped = []
+    session_mismatch = _session_mismatch_flag(payload)
+    harness = harness if harness is not None else payload.get("harness")
+    work = work if work is not None else ""
+    for row in payload.get("checks", []):
+        if not isinstance(row, dict):
+            continue
+        marker = row.get("marker")
+        verdict = row.get("verdict")
+        if marker != "stable" or verdict not in (_OK, _WARN, _NOT_APPLICABLE, _FIXED):
+            continue
+        expected = _check_input_fingerprint(
+            _row_synthetic(row, harness), work, harness=harness)
+        if expected is None or expected != row.get("input_fingerprint"):
+            skipped.append(row.get("id") or "?")
+            continue
+        check_name = row.get("check_name") or row.get("id")
+        print("[%s] %s: (reused from Phase A, same run)" % (verdict, check_name))
+        _register(verdict, check_name, bool(row.get("requiredness")))
+        reused += 1
+    return reused, session_mismatch, skipped
+
+def _revalidate_session_bound(work):
+    """Валидирует session-bound строки свежим вызовом (всегда)."""
+    # чекер печатает строки сам (через _line) — не повторяем печать
+    return _check_unica_session(work)
+
+
+def _revalidate_row(row, work, harness=None):
+    """Run the matching checker; success requires a freshly registered result."""
+    name = (row.get("check_name") or row.get("id") or "").lower().strip()
+    before = len(_RESULTS)
+    try:
+        if name == "settings":
+            check_settings(work)
+        elif name == "runtime":
+            _runtime_python_slice()
+        elif name == "pinned packages":
+            hint = row.get("hint") or ""
+            packages = [part.strip() for part in str(hint).split(";") if part.strip()]
+            _pinned_probe_slice(py=_active_python_path(),
+                                packages=packages or _pinned_default_for())
+        elif name == "unica runtime":
+            _check_unica_runtime_row(work)
+        elif name == "unica v8project":
+            _check_unica_v8project(work)
+        elif name == "unica session":
+            _check_unica_session(work)
+        elif name == "unica handshake":
+            plugin_root, _manifest = _unica_plugin_root()
+            if plugin_root is None:
+                _line(_FAIL, "Unica handshake", "кэш плагина не найден")
+            else:
+                _check_unica_handshake(plugin_root, _unica_target())
+        elif name == "grilling":
+            _grilling_runtime_check()
+        elif name == "word com":
+            check_word_com()
+        elif name == "libreoffice":
+            check_libreoffice()
+        elif name == "powershell":
+            check_powershell()
+        elif name == "wscript":
+            check_wscript()
+        else:
+            return False
+    except Exception:
+        return False
+    fresh = [result for result in _RESULTS[before:]
+             if (result.get("name") or "").lower().strip() == name]
+    if not fresh:
+        return False
+    for result in fresh:
+        result["required"] = bool(row.get("requiredness"))
+    return True
+
+def _phase_b_handoff(args):
+    """Consume same-run Phase A evidence; required stale rows block Phase B."""
+    run_id = args.run_id
+    kind, payload_or_error = _validate_handoff(run_id, args.work)
+    if kind != "ok":
+        _line(_FAIL, "handoff", "%s (%s)" % (kind, payload_or_error), user_message=False)
+        _line("ДЕЙСТВИЕ", "",
+              "агент: повторить Phase A (--phase A) и передать --run-id в Phase B; "
+              "handoff невалидный — не принимай Phase A за PASS")
+        return False
+    payload = payload_or_error
+    session_mismatch = _session_mismatch_flag(payload)
+    harness = payload.get("harness")
+    work = args.work
+    reused = 0
+    revalidated = 0
+    skipped = []
+    revalidated_groups = set()
+    for row in payload.get("checks", []):
+        if not isinstance(row, dict):
+            continue
+        check_name = row.get("check_name") or row.get("id") or "?"
+        verdict = row.get("verdict")
+        required = bool(row.get("requiredness"))
+        marker = row.get("marker")
+        # A single runtime checker may emit several rows for one dependency.
+        if check_name in revalidated_groups:
+            continue
+        if marker == "stable" and verdict in (_OK, _WARN, _NOT_APPLICABLE, _FIXED):
+            expected = _check_input_fingerprint(
+                _row_synthetic(row, harness), work, harness=harness)
+            if expected is not None and expected == row.get("input_fingerprint"):
+                print("[%s] %s: (reused from Phase A, same run)" % (verdict, check_name))
+                _register(verdict, check_name, required)
+                reused += 1
+                continue
+        if _revalidate_row(row, work, harness):
+            revalidated += 1
+            if check_name == "Unica runtime":
+                revalidated_groups.add(check_name)
+            continue
+        skipped.append(row.get("id") or check_name)
+        _line(_INCOMPLETE, check_name,
+              "перепроверка невозможна: fingerprint изменился или источник непроверяем",
+              required=required)
+    if session_mismatch:
+        print("Сессия изменилась с Phase A — session-bound результаты перепроверены; "
+              "стабильные строки сохранены")
+    print("Phase A rows reused (same run): %d" % reused)
+    if revalidated:
+        print("Phase A rows revalidated (same run): %d" % revalidated)
+    if skipped:
+        print("Phase A rows not reusable (no re-check mechanism): %s" % ", ".join(skipped))
+    blocking = _blocking_results()
+    if blocking:
+        _line(_INCOMPLETE, "handoff",
+              "обязательным результатам не удалось переподтвердить — Phase B остановлена: "
+              "%s" % ", ".join("%s[%s]" % (item["name"], item["status"])
+                                for item in blocking[:5]),
+              required=True)
+        _line("ДЕЙСТВИЕ", "",
+              "агент: привести проект к готовности (см. результаты выше), "
+              "повторить Phase A и пройти handoff снова")
+        return False
+    if reused == 0 and revalidated == 0 and skipped:
+        _line("ИНФОРМАЦИЯ", "handoff",
+              "Phase A строки не переиспользованы и не перепроверены — "
+              "Phase B не заявляет готовность сверх того, что перепроверено",
+              required=False)
+    return True
 
 def _main_body(args):
-    check_harness(args.harness)
-    # В2: find_config ДО всего остального — если v8project.yaml создан
-    # (exit 42, нужен перезапуск), ни один вызов Unica не тратится:
-    # полный потерянный круг «preflight → unica → перезапуск» исключён
-    fc = os.path.join(os.path.dirname(os.path.abspath(__file__)),
-                      "find_config.py")
-    fc_args = [sys.executable, "-I", fc, "--path", args.work,
-               "--work", args.work, "--harness", args.harness]
-    try:
-        r = subprocess.run(fc_args, capture_output=True, text=True,
-                           encoding="utf-8", errors="replace",
-                           timeout=120)
-        if (r.stdout or "").strip():
-            print(r.stdout.strip())
-        if (r.stderr or "").strip():
-            print(r.stderr.strip(), file=sys.stderr)
-        if r.returncode == 42:
-            sys.exit(42)
-        if r.returncode != 0:
-            # Дочерний find_config уже вывел готовое сообщение; не дублировать.
-            # Если дочерний процесс не смог этого сделать, родитель выдаст fallback.
-            child_has_message = "[USER_MESSAGE]" in (r.stdout or "")
-            if child_has_message:
-                global _CHILD_BLOCKING_MESSAGE_FORWARDED
-                _CHILD_BLOCKING_MESSAGE_FORWARDED = True
-            _line(_FAIL, "find_config",
-                  "не удался (код %d) — критическая ошибка поиска связки" % r.returncode,
-                  user_message=False if child_has_message else "find_config_failed")
-            _line("ДЕЙСТВИЕ", "",
-                  "агент: проверить путь и запустить find_config вручную (код %d)" % r.returncode)
-            return
-    except Exception as e:
-        _line(_FAIL, "find_config", "запуск не удался: %s" % str(e)[:120])
-        _line("ДЕЙСТВИЕ", "", "агент: запустить find_config вручную")
-        return
-    # R1: проверка доступности рабочей папки ДО тяжёлых проверок —
-    # при неудаче тяжёлые проверки (Unica/сеть) не выполняются.
+    # R1/W02: check_write ДО внешних/процессовых зависимостей и
+    # deps-dispatch (Unica/рендер/COM), зависящих от рабочей папки.
     ok = check_write(args.work)
     if not ok:
         return
-    # Порядок проверок задаёт references/deps.yaml. Первая строка —
-    # unica MCP plugin: регистрация, handshake и живая сессия.
+    phase = getattr(args, "phase", "all")
+    if phase in ("all", "A"):
+        check_harness(args.harness)
+    # W06: Phase B with --run-id consumes the same-run handoff BEFORE any
+    # further check: stable rows are reused, session-bound rows revalidated.
+    # Invalid handoff → abort immediately (exit 1, rerun Phase A).
+    if phase == "B" and getattr(args, "run_id", None):
+        consumed = _phase_b_handoff(args)
+        if not consumed:
+            return
+    # Порядок проверок задаёт references/deps.yaml (фаза A/B по шаблону).
+    # Первая строка — unica MCP plugin: регистрация, handshake и живая сессия.
     # Индекс прогревает агент первым живым unica.search после preflight.
-    check_deps(args.work)
-    _check_renderer_verdict()
-    check_settings(args.work)
-    check_format_agent(args.work)
-    check_projects(args.work)
-    # раскладка образцов: строки уже напечатаны внутри (_line печатает
-    # сразу)
-    check_samples_layout(args.work)
-    # раскладка проектов (урок 2026-11-19): исправимое скрипт делает сам
-    _ensure_skill_path()
-    import check_layout
-    if os.path.exists(os.path.join(args.work, "projects")):
-        check_layout.OUT.clear()
-        layout_ok = True
-        for name in sorted(os.listdir(os.path.join(args.work, "projects"))):
-            p = os.path.join(args.work, "projects", name)
-            if os.path.isdir(p):
-                layout_ok = check_layout.check_project(p, args.work) and layout_ok
-        for _ln in check_layout.OUT:
-            print(_ln)
-        if not layout_ok:
-            _register(_FAIL, "раскладка проектов", required=True)
-            emit_user_message("project_layout_invalid")
+    check_deps(args.work, phase=phase)
+    if phase in ("all", "A"):
+        _check_renderer_verdict()
+        check_settings(args.work)
+    if phase == "A":
+        check_format_agent(args.work, require_work_copy=False)
+    if phase in ("all", "B"):
+        check_format_agent(args.work, require_work_copy=True)
+        check_projects(args.work)
+        # раскладка образцов: строки уже напечатаны внутри (_line печатает
+        # сразу)
+        check_samples_layout(args.work, read_only=(phase in ("B", "all")))
+        _ensure_skill_path()
+        import check_layout
+        if os.path.exists(os.path.join(args.work, "projects")):
+            check_layout.OUT.clear()
+            layout_ok = True
+            for name in sorted(os.listdir(os.path.join(args.work, "projects"))):
+                p = os.path.join(args.work, "projects", name)
+                if os.path.isdir(p):
+                    layout_ok = check_layout.check_project(
+                        p, args.work, read_only=(phase in ("B", "all"))) and layout_ok
+            for _ln in check_layout.OUT:
+                print(_ln)
+            if not layout_ok:
+                _register(_FAIL, "раскладка проектов", required=True)
+                emit_user_message("project_layout_invalid")
+    # W06: emit the same-run handoff for Phase B in a separate process.
+    # Running only on a clean Phase A path (no blockers); failure is fail-closed.
+    if phase == "A" and not _blocking_results():
+        global _HANDOFF_STATE, _HANDOFF_ERROR
+        ok, err = _emit_handoff(args)
+        if ok:
+            _HANDOFF_STATE = "ok"
+        else:
+            _HANDOFF_STATE = "fail"
+            _HANDOFF_ERROR = err or "handoff не записан"
+            _line(_FAIL, "handoff", _HANDOFF_ERROR, user_message=False)
 
 
 if __name__ == "__main__":
