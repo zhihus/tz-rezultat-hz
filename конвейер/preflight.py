@@ -11,9 +11,8 @@ OK/FAIL по каждой позиции + готовые действия. Мо
 
 Код возврата: 0 — запрошенный объём завершён (Phase A в --phase A невозможен —
 см. 2); 1 — есть обязательный [FAIL]/[INCOMPLETE]/[SKIP] или блокировка;
-2 — Phase A прошла, но Phase B отложена/не выполнена (--phase A);
-код 42 из старого контракта удалён (find_config 42 — отдельный сигнал, не
-прокидывается наружу).
+2 — Phase A прошла, но Phase B отложена/не выполнена (--phase A).
+find_config выполняется отдельно в Phase B preparation после первого unica.view; Preflight его не запускает.
 
 Режимы фаз (--phase):
   A    — только Phase A; Phase B строки печатаются как DEFERRED, отчёт
@@ -79,8 +78,6 @@ _FIXED = "ИСПРАВЛЕНО"
 # [OK]/[FAIL]/[WARN]/[SKIP]/[NOT_APPLICABLE]/[INCOMPLETE]/[ИСПРАВЛЕНО] даёт
 # один результат; ДЕЙСТВИЕ/прогресс-строки в реестр НЕ попадают.
 _RESULTS = []
-_CHILD_BLOCKING_MESSAGE_FORWARDED = False
-_PROJECT_SELECTION_PAUSED = False
 
 
 def _register(status, name, required=None, detail=""):
@@ -119,8 +116,6 @@ def _user_message_for(status, name, detail, required=None):
         return "powershell_unavailable"
     if n == "wscript":
         return "wscript_unavailable"
-    if n == "find_config":
-        return "find_config_failed"
     if n == "рендер":
         return "renderers_unavailable"
     if n == "раскладка проектов":
@@ -181,12 +176,8 @@ def _line(status, name, detail="", required=None, user_message=None):
 
 
 def _reset_results():
-    global _CHILD_BLOCKING_MESSAGE_FORWARDED
-    global _PROJECT_SELECTION_PAUSED
     global _HANDOFF_STATE, _HANDOFF_ERROR
     _RESULTS.clear()
-    _CHILD_BLOCKING_MESSAGE_FORWARDED = False
-    _PROJECT_SELECTION_PAUSED = False
     _HANDOFF_STATE = "none"
     _HANDOFF_ERROR = ""
 
@@ -200,11 +191,11 @@ def _blocking_results():
 def _final_exit_code(phase="all"):
     """Итоговый код возврата (контракт 0/1/2):
     1 — обязательные FAIL/INCOMPLETE/SKIP;
-    2 — Phase B отложена либо выбор проекта приостановил подготовку;
+    2 — Phase A прошла, Phase B ещё не выполнялась (--phase A);
     0 — запрошенный объём завершён."""
     if _blocking_results():
         return 1
-    if phase == "A" or _PROJECT_SELECTION_PAUSED:
+    if phase == "A":
         return 2
     return 0
 
@@ -2286,10 +2277,6 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--work", required=True, help="рабочая папка проекта пользователя")
     ap.add_argument("--harness", default="zcode", choices=["zcode", "claude-code", "codex", "other"])
-    ap.add_argument("--config-path", default=None,
-                    help="путь к выбранной конфигурации для find_config; по умолчанию --work")
-    ap.add_argument("--project-name", default=None,
-                    help="явно выбранное имя проекта из projects.yaml для find_config")
     ap.add_argument("--phase", choices=["A", "B", "all"], default="all",
                     help="A — только Phase A (Phase B → DEFERRED, код 2); "
                          "B — только Phase B; all — обе фазы (дефолт)")
@@ -2319,8 +2306,7 @@ def main():
         if getattr(args, "run_id", None) and args.phase == "B":
             _cleanup_handoff(args.run_id)
     exit_code = _final_exit_code(args.phase)
-    if (exit_code == 1 and not has_emitted_blocking_user_message()
-            and not _CHILD_BLOCKING_MESSAGE_FORWARDED):
+    if exit_code == 1 and not has_emitted_blocking_user_message():
         emit_user_message("preflight_unexpected")
     sys.exit(exit_code)
 
@@ -2337,9 +2323,6 @@ def _print_final_report(phase="all", run_id=None):
         for b in blocking[:10]:
             print("  [%s] %s" % (b["status"], b["name"]))
         print("действий: выполнить ДЕЙСТВИЯ из отчёта; ничего не запускать поверх [FAIL]")
-    elif _PROJECT_SELECTION_PAUSED:
-        print("Подготовка приостановлена: требуется явный выбор конфигурации и/или проекта; "
-              "после выбора повторите Preflight с --config-path и/или --project-name.")
     elif phase == "A":
         if _HANDOFF_STATE == "ok":
             print("Phase A завершена; handoff записан — Phase B в отдельном процессе: --phase B --run-id <token>")
@@ -3395,10 +3378,8 @@ def _phase_b_handoff(args):
     return True
 
 def _main_body(args):
-    global _CHILD_BLOCKING_MESSAGE_FORWARDED, _PROJECT_SELECTION_PAUSED
-    # R1/W02: check_write ДО любых внешних/процессовых зависимостей —
-    # find_config, deps-dispatch (Unica/рендер/COM), дорогие проверки не
-    # стартуют, пока рабочая папка недоступна для записи.
+    # R1/W02: check_write ДО внешних/процессовых зависимостей и
+    # deps-dispatch (Unica/рендер/COM), зависящих от рабочей папки.
     ok = check_write(args.work)
     if not ok:
         return
@@ -3411,56 +3392,6 @@ def _main_body(args):
     if phase == "B" and getattr(args, "run_id", None):
         consumed = _phase_b_handoff(args)
         if not consumed:
-            return
-    # W07: find_config отвечает только за association/selection в
-    # projects.yaml. Он запускается после check_write в orchestration path
-    # (--phase all); Phase B verification остаётся read-only (W08).
-    fc = os.path.join(os.path.dirname(os.path.abspath(__file__)),
-                      "find_config.py")
-    config_path = getattr(args, "config_path", None) or args.work
-    fc_args = [sys.executable, "-I", fc, "--path", config_path,
-               "--work", args.work]
-    project_name = getattr(args, "project_name", None)
-    if project_name:
-        fc_args.extend(["--name", project_name])
-    if phase == "all":
-        try:
-            r = subprocess.run(fc_args, capture_output=True, text=True,
-                               encoding="utf-8", errors="replace",
-                               timeout=120)
-            if (r.stdout or "").strip():
-                print(r.stdout.strip())
-            if (r.stderr or "").strip():
-                print(r.stderr.strip(), file=sys.stderr)
-            if r.returncode == 3:
-                # Неоднозначность — ожидаемое состояние выбора, не ошибка и
-                # не повод для MCP restart. Останавливаем весь последующий
-                # dispatch, чтобы не заявлять готовность и не менять проект.
-                if "[USER_MESSAGE]" in (r.stdout or ""):
-                    _CHILD_BLOCKING_MESSAGE_FORWARDED = True
-                _PROJECT_SELECTION_PAUSED = True
-                _line(_WARN, "find_config",
-                      "ассоциация неоднозначна — требуется явный выбор конфигурации и/или проекта",
-                      user_message=False)
-                _line("ДЕЙСТВИЕ", "",
-                      "агент: запросить выбор у пользователя и повторить Preflight с "
-                      "--config-path <путь> и/или --project-name <имя>")
-                return
-            if r.returncode != 0:
-                # Дочерний find_config уже вывел готовое сообщение; не дублировать.
-                # Если дочерний процесс не смог этого сделать, родитель выдаст fallback.
-                child_has_message = "[USER_MESSAGE]" in (r.stdout or "")
-                if child_has_message:
-                    _CHILD_BLOCKING_MESSAGE_FORWARDED = True
-                _line(_FAIL, "find_config",
-                      "не удался (код %d) — критическая ошибка поиска связки" % r.returncode,
-                      user_message=False if child_has_message else "find_config_failed")
-                _line("ДЕЙСТВИЕ", "",
-                      "агент: проверить путь и запустить find_config вручную (код %d)" % r.returncode)
-                return
-        except Exception as e:
-            _line(_FAIL, "find_config", "запуск не удался: %s" % str(e)[:120])
-            _line("ДЕЙСТВИЕ", "", "агент: запустить find_config вручную")
             return
     # Порядок проверок задаёт references/deps.yaml (фаза A/B по шаблону).
     # Первая строка — unica MCP plugin: регистрация, handshake и живая сессия.
