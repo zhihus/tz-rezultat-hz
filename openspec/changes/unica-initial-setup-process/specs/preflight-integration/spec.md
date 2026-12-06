@@ -72,26 +72,7 @@ host-only Unica helper.
   sample, layout and Git checks
 
 ### Requirement: Unica Phase A verifies complete manifest runtime dependency closure
-The Unica Phase A row MUST validate the complete runtime artifact set from
-the selected plugin's `runtime-manifest.json` for the current host target.
-Every manifest-declared file for every applicable artifact MUST exist at the
-manifest-derived runtime path and match its declared SHA-256. A present main
-`unica.exe`, an MCP command path, a successful handshake, or an older cached
-artifact version MUST NOT substitute for missing dependencies.
-
-When a required artifact/file is missing or invalid, Phase A MUST invoke the
-selected plugin's supported `unica-bootstrap prefetch --plugin-root <plugin-root>`
-using the same effective runtime cache root as the checker and MCP server.
-After prefetch, it MUST re-read the manifest and verify the entire applicable
-artifact set. Bootstrap exit code 0 without full post-install verification is
-FAIL/INCOMPLETE, not PASS. The shared Unica Phase A result may be PASS with
-`TRANSPORT_READY` only after runtime dependency closure, MCP initialize and
-active-session transport evidence all pass.
-
-This host-level cache installation MAY write only to the external Unica
-runtime cache; it MUST NOT mutate project/workspace files. It MUST NOT use
-manual downloads, pip, hardcoded component versions or a separate copy of the
-manifest in `references/deps.yaml`.
+The Unica Phase A row MUST verify every file of each host-applicable artifact in the selected plugin's `runtime-manifest.json`, at its manifest-derived path and SHA-256, using the same effective runtime root as the checker and MCP. Missing/invalid files require supported prefetch and full revalidation. `TRANSPORT_READY` requires runtime closure, MCP initialize and active-session transport to pass. Writes are limited to the external Unica runtime cache.
 
 #### Scenario: Unica main executable exists but an applicable artifact is missing
 - **WHEN** the main Unica executable is valid but another manifest-declared
@@ -327,7 +308,7 @@ readiness remain later gates.
 - **THEN** the common result is PASS with TRANSPORT_READY detail, not a new
   top-level result status or a workspace/index-ready claim
 
-### Requirement: find_config exit 3 pauses Phase B preparation
+### Requirement: find_config exit 3 is a project-selection warning
 
 `find_config.py` is a separate Phase B preparation action. The orchestrator
 runs it once only after Phase A succeeds and the first live `unica.view {}`
