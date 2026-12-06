@@ -78,7 +78,7 @@ run("missing-pyyaml-exit-1", _missing_yaml_code == 1)
 missing = os.path.join(tempfile.gettempdir(), "pf-no-such-dir-xyz123")
 r = invoke("--path", missing)
 run("missing-path-exit-2", r.returncode == 2)
-run("missing-path-report", "папка не существует" in (r.stdout or ""))
+run("missing-path-report", "папка конфигурации не существует" in (r.stdout or ""))
 
 with tempfile.TemporaryDirectory() as td:
     afile = os.path.join(td, "a-file.txt")
@@ -103,7 +103,7 @@ with tempfile.TemporaryDirectory() as td:
     make_config_hit(td)
     r = invoke("--path", td, "--work", td)
     run("no-manifest-exit-3", r.returncode == 3)
-    run("no-manifest-report", "манифеста projects.yaml нет" in (r.stdout or ""))
+    run("no-manifest-report", "манифест projects.yaml отсутствует" in (r.stdout or ""))
 
 with tempfile.TemporaryDirectory() as td:
     make_config_hit(td)
@@ -151,7 +151,7 @@ with tempfile.TemporaryDirectory() as td:
     write_manifest(td, "projects:\n- name: Тест\n")
     r = invoke("--path", td, "--work", td)
     run("multi-cf-exit-3", r.returncode == 3)
-    run("multi-cf-report", "несколько каталогов cf" in (r.stdout or ""))
+    run("multi-cf-report", "несколько каталогов основной конфигурации" in (r.stdout or ""))
 
 # --- 2: ошибка обхода каталогов не маскируется как частичный успех ----------
 with tempfile.TemporaryDirectory() as td:

@@ -242,11 +242,9 @@ The Phase B orchestrator MUST preserve the documented `find_config.py` exit
 contract: 0 = association found/current or successfully registered; 1 = missing
 PyYAML; 2 = invalid, missing or unreadable input/work-folder path; 3 = no
 unambiguous association; 4 = unexpected script failure with diagnostics.
-Exit 3 MUST be reported as WARN, not FAIL. It MUST pause project-scoped
-preparation (including `v8project.yaml` and Git mutations) until the user
-selects the project. It MUST NOT trigger an MCP restart or be interpreted as
-successful association. Exit 1, 2 or 4 and undocumented exit codes are
-FAIL/INCOMPLETE with diagnostics.
+Exit 3 MUST be reported as WARN, not FAIL. In the `--phase all` orchestration path, Preflight MUST forward the existing `config_association_required` user message, stop every subsequent dependency/project check and preparation action, and return Preflight exit 2 (pending). Its final report MUST say that preparation is paused, never that the requested volume completed. It MUST NOT trigger an MCP restart or be interpreted as successful association.
+
+The Preflight entry point MUST accept `--config-path <path>` (defaults to `--work`) and `--project-name <name>`. It MUST pass these values to `find_config.py` as `--path` and `--name`, respectively. After the user explicitly selects the needed configuration path and/or project name, the agent reruns Preflight with those arguments. Project-scoped preparation may continue only after `find_config.py` returns 0. Exit 1, 2 or 4 and undocumented child exit codes are FAIL/INCOMPLETE with diagnostics.
 
 #### Scenario: ambiguous association returns exit 3
 
@@ -258,9 +256,8 @@ FAIL/INCOMPLETE with diagnostics.
 
 #### Scenario: user resolves the association
 
-- **WHEN** the user explicitly selects a project after exit 3
-- **THEN** project association is recorded/verified and Phase B preparation
-  may continue in its defined order
+- **WHEN** the user explicitly selects the required configuration path and/or project name after exit 3
+- **THEN** the agent reruns Preflight with `--config-path` and/or `--project-name`; the values reach `find_config.py` as `--path` and/or `--name`, and preparation may continue only after exit 0
 
 #### Scenario: script failure is not downgraded to WARN
 

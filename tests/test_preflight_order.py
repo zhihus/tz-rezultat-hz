@@ -1,23 +1,22 @@
 # -*- coding: utf-8 -*-
-"""Тесты В1–В3 (preflight-unica): порядок find_config → Юника, прогрев
-индекса, сеть «не блокер».
+"""Тесты W07–W08 и preflight-unica: выбор проекта, read-only Phase B,
+порядок запуска Unica и same-run handoff.
 
-В2: без v8project.yaml preflight сначала запускает find_config (v8project
-создан → перезапуск) и НЕ делает ни одного вызова Unica (в отчёте нет
-строк «Unica») — полный потерянный круг «preflight → unica → перезапуск»
-исключён. W02: код 42 больше НЕ прокидывается наружу — preflight
-останавливается с «перезапустите» в выводе и кодом 1 (контракт 0/1/2).
-В1 (unica-live-session-warmup §3): при живом v8project.yaml check_unica НЕ
-прогревает индекс отдельным процессом — прогрев первым живым вызовом в
-активной сессии (оркестрация скилла); в отчёте информационная строка.
-В3: недоступность прямого HTTPS при рабочем прокси — WARN «не блокер»,
-не FAIL (handshake через прокси достаточен).
+Exit 3 find_config — WARN + пауза до явного выбора, без Unica и без
+проектных проверок/мутаций. Явный config/project selection передаётся
+через --config-path/--project-name. Phase B остаётся read-only и требует
+same-run --run-id. Warm-up выполняется первым live unica.search в сессии.
+Недоступность прямого HTTPS при рабочем прокси — WARN «не блокер».
 """
 import os
 import subprocess
 import sys
 import tempfile
 import unittest
+import io
+import sys
+from contextlib import redirect_stdout
+from types import SimpleNamespace
 from unittest import mock
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -38,22 +37,67 @@ def _mkwork():
 
 
 class TestOrder(unittest.TestCase):
-    def test_v2_findconfig_before_unica(self):
+    def test_exit3_warn_pauses_before_unica(self):
         work = _mkwork()
-        cf = os.path.join(work, "cf")
-        os.makedirs(cf, exist_ok=True)
-        open(os.path.join(cf, "Configuration.xml"), "w", encoding="utf-8").write("<Configuration/>")
+        for name in ("a", "b"):
+            cf = os.path.join(work, name, "cf")
+            os.makedirs(cf, exist_ok=True)
+            with open(os.path.join(cf, "Configuration.xml"), "w",
+                      encoding="utf-8") as stream:
+                stream.write("<Configuration/>")
         r = subprocess.run([PY, "-I", PF, "--work", work, "--harness", "zcode"],
                            capture_output=True, text=True, encoding="utf-8",
                            errors="replace")
         out = (r.stdout or "") + (r.stderr or "")
-        # W02: код 42 удалён из контракта preflight — перезапуск означает 1
-        self.assertEqual(r.returncode, 1, out[-500:])
-        self.assertNotEqual(r.returncode, 42, "preflight протащил код 42")
-        self.assertIn("перезапус", out.lower())
-        self.assertEqual(out.count("[USER_MESSAGE]"), 1,
-                         "find_config restart message must not trigger a duplicate generic message")
-        self.assertNotIn("Unica", out, "preflight тронул Unica до find_config")
+        self.assertEqual(r.returncode, 2, out[-700:])
+        self.assertIn("[WARN] find_config", out)
+        self.assertNotIn("[FAIL] find_config", out)
+        self.assertIn("Подготовка проекта приостановлена", out)
+        self.assertIn("--config-path", out)
+        self.assertNotIn("Unica", out, "preflight продолжил проверки после exit 3")
+        self.assertNotIn("перезапуск", out.lower())
+        self.assertEqual(out.count("[USER_MESSAGE]"), 1)
+
+    def test_preflight_forwards_explicit_association_selection(self):
+        import preflight
+
+        work = _mkwork()
+        config_path = os.path.join(work, "selected-config")
+        os.makedirs(config_path, exist_ok=True)
+        child_result = SimpleNamespace(returncode=0, stdout="", stderr="")
+        captured = io.StringIO()
+        saved_argv = sys.argv[:]
+        try:
+            with mock.patch.object(preflight, "check_write", return_value=True), \\
+                 mock.patch.object(preflight, "check_harness"), \\
+                 mock.patch.object(preflight, "check_deps"), \\
+                 mock.patch.object(preflight, "_check_renderer_verdict"), \\
+                 mock.patch.object(preflight, "check_settings"), \\
+                 mock.patch.object(preflight, "check_format_agent"), \\
+                 mock.patch.object(preflight, "check_projects"), \\
+                 mock.patch.object(preflight, "check_samples_layout"), \\
+                 mock.patch.object(preflight, "_ensure_skill_path"), \\
+                 mock.patch.object(preflight.subprocess, "run",
+                                    return_value=child_result) as child_run:
+                sys.argv = [PF, "--work", work, "--harness", "zcode",
+                            "--config-path", config_path,
+                            "--project-name", "Проект Б"]
+                with redirect_stdout(captured):
+                    try:
+                        preflight.main()
+                    except SystemExit as exc:
+                        exit_code = exc.code
+            self.assertEqual(exit_code, 0, captured.getvalue()[-500:])
+        finally:
+            sys.argv = saved_argv
+
+        command = child_run.call_args.args[0]
+        self.assertIn("--path", command)
+        self.assertEqual(command[command.index("--path") + 1], config_path)
+        self.assertIn("--work", command)
+        self.assertEqual(command[command.index("--work") + 1], work)
+        self.assertIn("--name", command)
+        self.assertEqual(command[command.index("--name") + 1], "Проект Б")
 
     def test_phase_b_requires_same_run_handoff(self):
         work = _mkwork()
