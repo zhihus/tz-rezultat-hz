@@ -79,9 +79,10 @@ Use the selected plugin's `runtime-manifest.json` as the sole Unica runtime inve
 
 #### Scenario: основной executable установлен, дополнительные артефакты отсутствуют
 - **WHEN** `unica.exe` соответствует manifest, но один или несколько других
-  target-applicable artifacts/files отсутствуют
-- **THEN** Phase A не проходит; штатный prefetch запускается и PASS выдаётся
-  только после проверки всех manifest-файлов и их SHA-256
+  target-applicable artifacts/files отсутствуют или имеют неверный SHA-256
+- **THEN** запустить `unica-bootstrap prefetch --plugin-root <selected-plugin-root>`
+  с текущей сетью/прокси и runtime root MCP; перечитать manifest и проверить весь
+  набор применимых файлов, а не только отсутствовавшие
 
 #### Scenario: bootstrap вернул exit code 0, но dependency closure неполна
 - **WHEN** после prefetch хотя бы один требуемый файл отсутствует или имеет
@@ -190,7 +191,7 @@ project association, `v8project.yaml`, Git и остальных project-scoped 
 - **THEN** `unica.search` — первым вызовом индексации; аналитические действия — только после зелёного `unica.check`
 
 ### Requirement: Стадия 8 — ожидание по контракту Unica
-Ожидание MUST использовать текущий контракт Unica: native MCP Tasks, если доступны, иначе объявленную task-result operation. Агент сохраняет исходный `taskId`, не повторяет исходный вызов и соблюдает wait/deadline и ограничения текущей схемы; `waitMs ≤ 7000 мс` — только проверенный сейчас предел, не постоянный SLA.
+Ожидание MUST использовать текущий контракт Unica: native MCP Tasks, если доступны, иначе объявленную task-result operation. Агент сохраняет исходный `taskId`, не повторяет исходный вызов и соблюдает polling interval, wait/deadline и ограничения текущей схемы; `waitMs ≤ 7000 мс` — только проверенный сейчас предел, не постоянный SLA.
 
 #### Scenario: native Tasks
 - **WHEN** хост поддерживает native MCP Tasks
@@ -255,7 +256,13 @@ project association, `v8project.yaml`, Git и остальных project-scoped 
 - **THEN** символ получен из реального `unica.view {}` + `unica.view {at}`; поиск выполняется `corpus: text` + `role: symbol`; пустой/ошибочный результат ≠ готовность
 
 ### Requirement: Стадия 9 — unica.check со всеми страницами
-`unica.check {}` MUST be read across all pages. PASS requires `page.stoppedBy: complete`, an explicit positive verdict for every `checks[]` entry, an explicitly empty `diagnostics[]` (and matching `diagnosticCount` when present), and both `ready: true` and `repositoryReady: true`. Incomplete pages/Tasks, failed, NotRun or unknown verdicts block analysis; `ok: true` does not override them.
+`readinessState` MUST быть прочитан. `unica.check {}` MUST быть разобран по всем страницам. PASS требует `page.stoppedBy: complete`, явного положительного verdict каждой `checks[]`, явно пустого `diagnostics[]` (и совпадающего `diagnosticCount`, если он есть), а также `ready: true` и `repositoryReady: true` (`ready` — структура workspace, `repositoryReady` — Git). Неполные страницы/Tasks, failed, NotRun или неизвестный verdict блокируют анализ; `ok: true` не отменяет их.
+
+#### Scenario: полнота пагинации
+- **WHEN** `unica.check {}` возвращает несколько страниц с cursor/`next`
+- **THEN** агент проходит каждый курсор до конца; отсутствие курсора само по себе
+  не доказывает полноту, её подтверждает только последняя страница с
+  `page.stoppedBy: complete`
 
 #### Scenario: все страницы зелёные
 - **WHEN** все страницы `unica.check {}` дают зелёный вердикт и `page.stoppedBy: complete`
