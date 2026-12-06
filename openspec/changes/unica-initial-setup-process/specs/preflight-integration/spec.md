@@ -71,6 +71,39 @@ host-only Unica helper.
 - **THEN** every enabled Phase B check runs, including non-Unica project,
   sample, layout and Git checks
 
+### Requirement: Unica Phase A verifies complete manifest runtime dependency closure
+The Unica Phase A row MUST validate the complete runtime artifact set from
+the selected plugin's `runtime-manifest.json` for the current host target.
+Every manifest-declared file for every applicable artifact MUST exist at the
+manifest-derived runtime path and match its declared SHA-256. A present main
+`unica.exe`, an MCP command path, a successful handshake, or an older cached
+artifact version MUST NOT substitute for missing dependencies.
+
+When a required artifact/file is missing or invalid, Phase A MUST invoke the
+selected plugin's supported `unica-bootstrap prefetch --plugin-root <plugin-root>`
+using the same effective runtime cache root as the checker and MCP server.
+After prefetch, it MUST re-read the manifest and verify the entire applicable
+artifact set. Bootstrap exit code 0 without full post-install verification is
+FAIL/INCOMPLETE, not PASS. The shared Unica Phase A result may be PASS with
+`TRANSPORT_READY` only after runtime dependency closure, MCP initialize and
+active-session transport evidence all pass.
+
+This host-level cache installation MAY write only to the external Unica
+runtime cache; it MUST NOT mutate project/workspace files. It MUST NOT use
+manual downloads, pip, hardcoded component versions or a separate copy of the
+manifest in `references/deps.yaml`.
+
+#### Scenario: Unica main executable exists but an applicable artifact is missing
+- **WHEN** the main Unica executable is valid but another manifest-declared
+  artifact for the current target is missing or has a mismatched digest
+- **THEN** the Unica Phase A row cannot PASS and performs the supported
+  manifest-driven prefetch/revalidation path
+
+#### Scenario: runtime remains incomplete after prefetch
+- **WHEN** bootstrap exits zero but at least one required manifest file remains
+  absent or has a mismatched SHA-256
+- **THEN** the Unica Phase A row is FAIL/INCOMPLETE and no Phase A handoff is issued
+
 ### Requirement: Phase B has a preparation stage and a verification dispatch
 
 Phase B orchestration begins immediately after Phase A passes and the first

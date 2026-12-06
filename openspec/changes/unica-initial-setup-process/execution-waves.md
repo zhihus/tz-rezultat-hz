@@ -19,6 +19,7 @@ W00 — исходное состояние и базовые проверки
 → W08 — read-only Phase B после подготовки workspace  
 → W09 — запуск индексации и ожидание задачи  
 → W10 — полный readiness tail Unica  
+→ W06R — corrective closure: полный набор Unica runtime dependencies  
 → W11 — durable progress, fingerprints и resume  
 → W12 — пост-readiness gates и статусы сообщений  
 → W13 — Step 3 samples pack и сохранение ответов  
@@ -277,9 +278,31 @@ W00 — исходное состояние и базовые проверки
 
 **Evidence (2026-12-06, workspace uninitialized):** helper contracts implemented and proven by focused tests (control symbol selection, exact control search params, multi-page completeness, ready AND repositoryReady, verdicts, cursor-loop detection, metadata gate). Live control-symbol selection from an actually-read BSL module is INCOMPLETE — workspace has no source roots (`unica.view {}` → `sourceSets: []`, `effectiveSourceSet: null`; `unica.check {}` → `status: "failed"` + `source_roots_missing` despite `ok: true`). Re-run the live part after a v8project.yaml/source-set exists.
 
+## W06R. Корректирующее закрытие полного набора Unica runtime dependencies
+
+**Статус:** обязательная retroactive correction к W06, добавленная после live-диагностики: manifest требовал дополнительные артефакты, которых не было в runtime cache. W06–W10 сохраняют фактические отметки; W06R закрывает обнаруженный пробел и блокирует продолжение.
+
+**Зависит от:** W10 (реализация readiness tail уже принята); W06R MUST завершиться до W11 и до возобновления live Phase A/первого workspace-вызова Unica.  
+**Основной файл:** `.zcode/skills/tz-rezultat-hz/scripts/preflight.py`.  
+**Тесты:** `tests/test_preflight_unica_pf12.py`, `tests/test_preflight_unica.py`, `tests/test_preflight_unica_mcp.py`.
+
+**Действия и критерии:**
+- использовать выбранный plugin root и его `runtime-manifest.json`; не выбирать manifest по максимальному имени каталога/версии;
+- enumerировать все artifacts с target-записью для фактической host-платформы и все их manifest-declared files; версии и SHA брать только из manifest, не hardcode;
+- вычислять ожидаемый путь каждого файла из одного эффективного runtime root; доказать, что Preflight, официальный Unica bootstrap и MCP command используют согласованный cache root;
+- полная локальная проверка без сети: каждый требуемый файл существует и SHA-256 совпадает; устаревшие каталоги не удовлетворяют требованию;
+- если любой файл отсутствует/повреждён — вызвать поддерживаемый bootstrap Unica prefetch один раз для выбранного plugin root; не вызывать его, если полный cache уже валиден;
+- после prefetch перечитать manifest и перепроверить **весь** применимый набор, включая ранее валидные artifacts; exit code 0 без полной closure — FAIL/INCOMPLETE;
+- проверить, что handoff Phase A не создаётся и workspace operations не запускаются при неполном наборе;
+- не смешивать Unica `runtime-manifest.json`, общий `references/deps.yaml` и `bootstrap/manifest.json` Python/runtime самого skill;
+- покрыть multi-artifact fixture (включая основной Unica binary и не менее двух дополнительных artifacts), сценарии partial prefetch, stale version, SHA mismatch, ready cache/no-network и единую runtime-root конфигурацию;
+- focused tests выполнить в этой волне; реальный сетевой prefetch не запускать из unit tests.
+
+**Граница:** не закреплять текущие имена/версии (например, `bsl-analyzer` или `v8-runner`) в production logic; их появление и версии определяет manifest. Не изменять исходники/дистрибутив самого внешнего Unica plugin.
+
 ## W11. Durable progress, fingerprints и resume
 
-**Зависит от:** W10.  
+**Зависит от:** W06R.  
 **Основные файлы:** scripts/tz_common.py, scripts/check_progress.py, scripts/final_gate.py.  
 **Тесты:** test_check_progress.py, test_progress_hooks.py, test_source_inventory_fingerprint.py (ADD), test_final_gate_f10.py.
 
